@@ -39,11 +39,18 @@ def main():
         sys.exit(0)
 
     want = sys.argv[1]
-    for n in root.iter('node'):
-        if node_text(n) == want:
-            x, y = center(n)
-            print(x, y)
-            sys.exit(0)
+    nodes = list(root.iter('node'))
+    # 先精确匹配；再退回包含匹配（双向），兼容「‹ 返回」等带前缀文本
+    for exact in (True, False):
+        for n in nodes:
+            t = node_text(n)
+            if not t:
+                continue
+            hit = (t == want) if exact else (want in t or t in want)
+            if hit:
+                x, y = center(n)
+                print(x, y)
+                sys.exit(0)
     sys.exit(1)
 
 
