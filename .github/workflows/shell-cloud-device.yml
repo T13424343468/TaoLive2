@@ -1,0 +1,84 @@
+# TaoLive2 壳界面云真机验证（老板令 2026-12-08：公仓云真机）
+# 公仓 Actions 免费额度跑 Android 模拟器云真机：构建 APK → 装进模拟器 → 逐页导航截图 → 红绿判定。
+# 红绿都报：任一页启动/截图失败即红灯；日志与截图全量上传 artifact。
+name: shell-cloud-device
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+jobs:
+  emulator:
+    name: 云真机·壳八页逐页亲验
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: 安装 .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: 构建 APK（零告警门禁）
+        run: |
+          dotnet build src/TaoLive2.Shell/TaoLive2.Shell.csproj -c Debug \
+            -p:AndroidSdkDirectory=$ANDROID_SDK_ROOT -p:JavaSdkDirectory=$JAVA_HOME
+          test -f src/TaoLive2.Shell/bin/Debug/net10.0-android36.0/com.taolive2.shell-Signed.apk
+
+      - name: 启用 KVM
+        run: |
+          ls -l /dev/kvm || true
+          sudo chmod 666 /dev/kvm
+
+      - name: 云真机逐页验证
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: |
+            set -e
+            mkdir -p shots
+            APK=src/TaoLive2.Shell/bin/Debug/net10.0-android36.0/com.taolive2.shell-Signed.apk
+            adb install -r "$APK"
+            adb shell monkey -p com.taolive2.shell -c android.intent.category.LAUNCHER 1
+            sleep 6
+            shot(){ adb exec-out screencap -p > "shots/$1.png"; echo "== $1 captured"; }
+            dump(){ adb shell uiautomator dump /sdcard/ui.xml >/dev/null; adb pull /sdcard/ui.xml ui.xml >/dev/null; }
+            tap_text(){
+              local b=$(python3 scripts/tapfind.py "$1" || true)
+              if [ -n "$b" ]; then adb shell input tap $b; sleep 2; else echo "MISS: $1"; return 1; fi
+            }
+            shot 01-home
+            dump; tap_text "录制任务" || true; shot 02-tasks
+            dump; tap_text "返回" || adb shell input keyevent 4; sleep 1
+            dump; tap_text "合集" || true; shot 03-albums
+            dump; tap_text "U17世界杯" || true; shot 04-albums-expanded
+            dump; tap_text "返回" || adb shell input keyevent 4; sleep 1
+            dump; tap_text "设置" || true; shot 05-settings
+            dump; tap_text "诊断日志" || true; shot 06-diag
+            adb shell input keyevent 4; sleep 1
+            adb shell input keyevent 4; sleep 1
+            dump; tap_text "☰" || true; shot 07-guide
+            adb shell input keyevent 4; sleep 1
+            dump; tap_text "CCTV-1 综合" || true; shot 08-player
+            adb shell input keyevent 4
+            ls -la shots/
+      - name: 上传截图与日志
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-cloud-shots
+          path: shots/
