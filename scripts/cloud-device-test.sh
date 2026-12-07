@@ -36,22 +36,21 @@ tap_text(){
 
 shot 01-home
 dump; tap_text "录制任务"; shot 02-tasks
-
-# 回放弹层（可选验）：展开合集 → ▶ 进回放页（续播选择弹层）→ 从头播放
-dump; tap_text "U17世界杯" || true; sleep 1
-dump; PB=$(python3 scripts/tapfind.py "▶" 2>/dev/null || true)
-if [ -n "$PB" ]; then
-  adb shell input tap $PB; sleep 2; shot 02b-recplay-resume
-  dump; RB=$(python3 scripts/tapfind.py "从头播放" 2>/dev/null || true)
-  if [ -n "$RB" ]; then adb shell input tap $RB; sleep 2; shot 02c-recplay; fi
-  # 弹层若还在先退键收层，再退键回录制任务
-  dump; if python3 scripts/tapfind.py "从头播放" >/dev/null 2>&1; then adb shell input keyevent 4; sleep 1; fi
-  adb shell input keyevent 4; sleep 1
-fi
 dump; tap_text "返回"; sleep 1
 
 dump; tap_text "合集"; shot 03-albums
-dump; tap_text "U17世界杯" || true; shot 04-albums-expanded
+dump; tap_text "U17世界杯" || true; sleep 1
+# 回放弹层（可选验）：展开合集 → ▶ 进回放页（续播选择弹层）→ 从头播放
+dump; PB=$(python3 scripts/tapfind.py "▶" 2>/dev/null || true)
+if [ -n "$PB" ]; then
+  adb shell input tap $PB; sleep 2; shot 04b-recplay-resume
+  dump; RB=$(python3 scripts/tapfind.py "从头播放" 2>/dev/null || true)
+  if [ -n "$RB" ]; then adb shell input tap $RB; sleep 2; shot 04c-recplay; fi
+  # 弹层若还在先退键收层，再退键回合集页
+  dump; if python3 scripts/tapfind.py "从头播放" >/dev/null 2>&1; then adb shell input keyevent 4; sleep 1; fi
+  adb shell input keyevent 4; sleep 1
+fi
+shot 04-albums-expanded
 dump; tap_text "返回"; sleep 1
 dump; tap_text "设置"; shot 05-settings
 adb shell input swipe 160 500 160 150 300; sleep 1

@@ -61,9 +61,9 @@ public class MainActivity : Activity
     }
 
     /// <summary>页面切换（入栈）；系统返回键逐级回退（三键导航），栈空在主页退出。</summary>
-    private void Show(string key)
+    private void Show(string key, bool push = true)
     {
-        if (key != _current) _navStack.Push(_current);
+        if (push && key != _current) _navStack.Push(_current);
         _current = key;
         foreach (var (k, v) in _pages) v.Visibility = k == key ? ViewStates.Visible : ViewStates.Gone;
         if (key == "recplay") ShowResumeDialog(); // v3.1 口径：打开文件先弹续播选择
@@ -72,13 +72,13 @@ public class MainActivity : Activity
     /// <summary>页头「返回」钮与系统返回键同一口径：逐级回退。</summary>
     private void GoBack()
     {
-        if (_navStack.Count > 0) Show(_navStack.Pop());
+        if (_navStack.Count > 0) Show(_navStack.Pop(), push: false);
         else Finish();
     }
 
     public override void OnBackPressed()
     {
-        if (_navStack.Count > 0) Show(_navStack.Pop());
+        if (_navStack.Count > 0) Show(_navStack.Pop(), push: false);
         else Finish();
     }
 
