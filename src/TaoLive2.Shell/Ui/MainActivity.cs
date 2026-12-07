@@ -61,7 +61,7 @@ public class MainActivity : Activity
         foreach (var (k, v) in _pages) v.Visibility = k == key ? ViewStates.Visible : ViewStates.Gone;
     }
 
-    private LinearLayout PageShell(string title, string subtitle, Action<LinearLayout> buildBody, bool withBack = true)
+    private LinearLayout PageShell(string title, string subtitle, Action<LinearLayout> buildBody, bool withBack = true, bool scrollBody = false)
     {
         var page = new LinearLayout(this) { Orientation = Orientation.Vertical };
         page.SetPadding(0, 0, 0, 0);
@@ -86,7 +86,17 @@ public class MainActivity : Activity
         var body = new LinearLayout(this) { Orientation = Orientation.Vertical };
         body.SetPadding((int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 12), (int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 16));
         buildBody(body);
-        page.AddView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f));
+        if (scrollBody)
+        {
+            // 长内容页（设置等）：套 ScrollView，小屏也能触达底部入口
+            var sv = new ScrollView(this);
+            sv.AddView(body, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
+            page.AddView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f));
+        }
+        else
+        {
+            page.AddView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f));
+        }
         return page;
     }
 
@@ -322,7 +332,7 @@ public class MainActivity : Activity
             AddEntryRow(c3, "进阶调优", null, () => ShowToast(this, "原型演示：打开进阶调优（内核开关与阈值）"));
             AddEntryRow(c3, "关于·开源许可", null, () => ShowToast(this, "原型演示：打开关于·开源许可"));
             body.AddView(c3);
-        }, withBack: true);
+        }, withBack: true, scrollBody: true);
     }
 
     private void AddSwitchRow(LinearLayout card, string a, string b)
