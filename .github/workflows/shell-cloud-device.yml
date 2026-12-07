@@ -28,6 +28,9 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      - name: 安装 Android 工作负载
+        run: dotnet workload install android
+
       - name: 构建 APK（零告警门禁）
         run: |
           dotnet build src/TaoLive2.Shell/TaoLive2.Shell.csproj -c Debug \
