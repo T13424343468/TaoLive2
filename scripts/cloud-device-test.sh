@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# TaoLive2 壳八页云真机逐页亲验（公仓 Actions Android 模拟器）。
-# 红绿都报：任一页启动/截图失败即红灯；截图全量上传 artifact。
+# TaoLive2 壳云真机逐页亲验（公仓 Actions Android 模拟器）。
+# 红绿都报：任一必验页启动/截图失败即红灯；截图全量上传 artifact。
 # dump 修复：uiautomator dump 的自定义路径参数在部分系统版本被忽略，
 # 统一走默认路径 /sdcard/window_dump.xml，pull 后校验文件大小，MISS 时打印实际文本清单。
+# 五项补齐（da58be8）适配：三键导航逐级回退（诊断→设置→主页）、回放弹层（续播选择）、
+# 节目单官方 EPG（行尾 ☰，等官方接口回包再截）、真实台标（01-home 截图可见）。
 set -u
 mkdir -p shots
 APK=src/TaoLive2.Shell/bin/Debug/net10.0-android36.0/com.taolive2.shell-Signed.apk
@@ -34,7 +36,20 @@ tap_text(){
 
 shot 01-home
 dump; tap_text "录制任务"; shot 02-tasks
+
+# 回放弹层（可选验）：展开合集 → ▶ 进回放页（续播选择弹层）→ 从头播放
+dump; tap_text "U17世界杯" || true; sleep 1
+dump; PB=$(python3 scripts/tapfind.py "▶" 2>/dev/null || true)
+if [ -n "$PB" ]; then
+  adb shell input tap $PB; sleep 2; shot 02b-recplay-resume
+  dump; RB=$(python3 scripts/tapfind.py "从头播放" 2>/dev/null || true)
+  if [ -n "$RB" ]; then adb shell input tap $RB; sleep 2; shot 02c-recplay; fi
+  # 弹层若还在先退键收层，再退键回录制任务
+  dump; if python3 scripts/tapfind.py "从头播放" >/dev/null 2>&1; then adb shell input keyevent 4; sleep 1; fi
+  adb shell input keyevent 4; sleep 1
+fi
 dump; tap_text "返回"; sleep 1
+
 dump; tap_text "合集"; shot 03-albums
 dump; tap_text "U17世界杯" || true; shot 04-albums-expanded
 dump; tap_text "返回"; sleep 1
@@ -42,13 +57,16 @@ dump; tap_text "设置"; shot 05-settings
 adb shell input swipe 160 500 160 150 300; sleep 1
 dump; tap_text "诊断日志" || true; shot 06-diag
 adb shell input swipe 160 150 160 500 300; sleep 1
+# 三键逐级回退：诊断 → 设置 → 主页
 dump; tap_text "返回"; sleep 1
-dump; tap_text "☰" || true; shot 07-guide
+dump; tap_text "返回"; sleep 1
+# 节目单（官方 EPG）：行尾 ☰ 进节目单，等官方接口回包再截
+dump; tap_text "☰" || true; sleep 6; shot 07-guide
 dump; tap_text "返回"; sleep 1
 dump; tap_text "CCTV-1 综合" || true; shot 08-player
 dump; tap_text "返回"; sleep 1
 
 echo "===== 云真机逐页结果 ====="
 ls -la shots/
-if [ "$FAIL" = "0" ]; then echo "GREEN: 八页全部截图成功"; else echo "RED: 存在失败页，见日志"; fi
+if [ "$FAIL" = "0" ]; then echo "GREEN: 全部页面截图成功"; else echo "RED: 存在失败页，见日志"; fi
 exit $FAIL
