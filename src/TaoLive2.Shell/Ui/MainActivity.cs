@@ -29,11 +29,15 @@ public class MainActivity : Activity
     private string _tab = "全部";
     private readonly ISet<string> _booked = new HashSet<string>();
     private readonly ISet<string> _expanded = new HashSet<string>();
+    // 三键导航（2026-12-08 老板令「三键导航」）：页面回退栈，系统返回键逐级回退，手势/三键通用
+    private readonly Stack<string> _navStack = new();
+    private string _current = "home";
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
         _channels = Catalog.Build();
+        ChannelLogos.Init(this);
         _favs = new Favorites(GetDir("data", FileCreationMode.Private)!.AbsolutePath);
 
         _root = new FrameLayout(this);
@@ -56,9 +60,26 @@ public class MainActivity : Activity
         Show("home");
     }
 
+    /// <summary>页面切换（入栈）；系统返回键逐级回退（三键导航），栈空在主页退出。</summary>
     private void Show(string key)
     {
+        if (key != _current) _navStack.Push(_current);
+        _current = key;
         foreach (var (k, v) in _pages) v.Visibility = k == key ? ViewStates.Visible : ViewStates.Gone;
+        if (key == "recplay") ShowResumeDialog(); // v3.1 口径：打开文件先弹续播选择
+    }
+
+    /// <summary>页头「返回」钮与系统返回键同一口径：逐级回退。</summary>
+    private void GoBack()
+    {
+        if (_navStack.Count > 0) Show(_navStack.Pop());
+        else Finish();
+    }
+
+    public override void OnBackPressed()
+    {
+        if (_navStack.Count > 0) Show(_navStack.Pop());
+        else Finish();
     }
 
     private LinearLayout PageShell(string title, string subtitle, Action<LinearLayout> buildBody, bool withBack = true, bool scrollBody = false)
@@ -74,7 +95,7 @@ public class MainActivity : Activity
         {
             var back = Text("‹ 返回", 14, InkGlass.Azure);
             back.SetPadding(0, 0, (int)InkGlass.Dp(this, 10), 0);
-            back.Click += (_, _) => Show("home");
+            back.Click += (_, _) => GoBack();
             head.AddView(back);
         }
         var tt = new LinearLayout(this) { Orientation = Orientation.Vertical };
@@ -135,12 +156,15 @@ public class MainActivity : Activity
     }
 
     // ---------- 新主界面 ----------
-    private ListView _list = default!;
+    private ChannelListView _list = default!;
     private ListView? _guideList;
     private TextView? _guideTitle;
     private TextView? _guideSub;
     private Channel? _guideChannel;
     private LinearLayout? _emptyBox;
+    // 正式 EPG（2026-12-08 老板令）：官方节目单内存缓存（台名+日期 → 全天档），灌首页正播行与节目单页
+    private readonly Dictionary<string, List<Epg.Item>> _epgCache = new();
+    private int _epgSeq;
 
     private View BuildHome()
     {
@@ -179,12 +203,21 @@ public class MainActivity : Activity
         RenderTabs(tabViews);
         page.AddView(tabsRow, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
 
-        // 频道列表（双入口：点行=播放；行尾节目单图标=进节目单）
-        _list = new ListView(this) { Divider = null };
-        _list.Adapter = new ChannelAdapter(this, _channels, _favs, () => _tab,
+        // 频道列表（双入口：点行=播放；行尾节目单图标=进节目单；收藏页签长按已收藏台=拿起拖动）
+        _list = new ChannelListView(this) { Divider = null };
+        var ad = new ChannelAdapter(this, _channels, _favs, () => _tab,
             ch => Show("player"),
             ch => { _favs.Toggle(ch.Name); RefillMain(); },
-            ch => { _guideChannel = ch; OpenGuide(ch); });
+            ch => { _guideChannel = ch; OpenGuide(ch); },
+            (ChannelListView)_list);
+        ad.DragEnabled = true;
+        ad.OnMoveFav = (from, to) => { _favs.Move(from, to); ad.Refill(); };
+        ad.DragStarted = () => ShowToast(this, "拖动排序：跟手换位，松手落位");
+        ad.LiveLookup = ch => _epgCache.TryGetValue($"{ch.Name}|{DateTime.Now:yyyyMMdd}", out var items)
+            ? items.FirstOrDefault(e => e.IsLive)?.Name : null;
+        _list.Adapter = ad;
+        _list.OnDragMove = y => ad.DragMove(y);
+        _list.OnDragEnd = () => ad.DragEnd();
         // 空态
         _emptyBox = new LinearLayout(this) { Orientation = Orientation.Vertical };
         _emptyBox.SetPadding((int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 24), (int)InkGlass.Dp(this, 16), 0);
@@ -250,13 +283,49 @@ public class MainActivity : Activity
         }
     }
 
-    // ---------- 节目单（频道子级：入口=首页频道行尾节目单图标，进该台；只出当天） ----------
+    // ---------- 节目单（频道子级：入口=首页频道行尾节目单图标，进该台；只出当天；正式 EPG=央视网官方接口） ----------
     private void OpenGuide(Channel ch)
     {
         _guideTitle!.Text = "频道节目单 · " + ch.Name;
-        _guideSub!.Text = $"当前频道的当天（{DateTime.Now:MM-dd}）节目（节目单是频道的子级数据）";
+        var day = DateTime.Now;
+        var cacheKey = $"{ch.Name}|{day:yyyyMMdd}";
+        int seq = ++_epgSeq;
+        if (_epgCache.TryGetValue(cacheKey, out var cached))
+        {
+            _guideSub!.Text = $"官方节目单 · {day:MM-dd}（已同步）";
+            ((GuideAdapter)_guideList!.Adapter!).SetItems(cached);
+            Show("guide");
+            return;
+        }
+        // 先出演示档占位，官方数据回来即替换（官方无数据的台不硬造，保持演示档并注明）
+        _guideSub!.Text = $"当天（{day:MM-dd}）节目 · 官方节目单同步中…";
         ((GuideAdapter)_guideList!.Adapter!).Refill(ch);
         Show("guide");
+        Task.Run(() =>
+        {
+            List<Epg.Item>? items = null;
+            string? note = null;
+            var cid = CntvEpg.CntvId(ch);
+            if (cid is not null)
+            {
+                var entries = CntvEpg.Fetch(cid);
+                if (entries is not null) items = Epg.FromCntv(ch.Name, entries);
+                else note = "官方接口暂无本台数据 · 当前为演示档";
+            }
+            else note = "官方接口未覆盖本台 · 当前为演示档";
+            RunOnUiThread(() =>
+            {
+                if (seq != _epgSeq) return; // 换台后旧节目单作废（源码代数口径）
+                if (items is not null)
+                {
+                    _epgCache[cacheKey] = items;
+                    _guideSub!.Text = $"官方节目单 · {day:MM-dd}（已同步）";
+                    ((GuideAdapter)_guideList!.Adapter!).SetItems(items);
+                    RefillMain(); // 首页正播行同步吃上官方数据
+                }
+                else _guideSub!.Text = $"当天（{day:MM-dd}）节目 · {note}";
+            });
+        });
     }
 
     private View BuildGuide()
@@ -268,7 +337,7 @@ public class MainActivity : Activity
         head.Background = InkGlass.GlassBar(this);
         var back = Text("‹ 返回", 14, InkGlass.Azure);
         back.SetPadding(0, 0, (int)InkGlass.Dp(this, 10), 0);
-        back.Click += (_, _) => Show("home");
+        back.Click += (_, _) => GoBack();
         head.AddView(back);
         var tt = new LinearLayout(this) { Orientation = Orientation.Vertical };
         _guideTitle = Text("频道节目单 · CCTV-1 综合", 18, InkGlass.Ink, bold: true);
@@ -296,7 +365,7 @@ public class MainActivity : Activity
     // ---------- 设置 ----------
     private View BuildSettings()
     {
-        return PageShell("设置", "手势版：系统侧滑返回关闭本页", body =>
+        return PageShell("设置", "手势/三键通用：系统返回键逐级回退", body =>
         {
             // 卡1 通用（源码 SettingsUi 全量原有项）
             var c1 = GlassCard();
@@ -564,7 +633,18 @@ public class MainActivity : Activity
         });
     }
 
-    // ---------- 录制回放（v3.0 独立设计；v3.1 完整本地回放——壳层先落结构，交互随细化轮补齐） ----------
+    // ---------- 录制回放（v3.1 完整本地回放：±10秒/倍速/循环/比例/静音/信息/续播弹层全交互） ----------
+    private string _speed = "1.0x";
+    private int _loop;                       // 0 单个循环 / 1 列表循环 / 2 播完停止
+    private string _ratio = "适应";
+    private bool _muted;
+    private int _posSec;                     // 播放位置（秒，壳层演示账）
+    private TextView? _posLabel;
+    private TextView? _speedLabel;
+    private static readonly string[] LoopNames = ["单个循环", "列表循环", "播完停止"];
+    private static readonly string[] Ratios = ["适应", "拉伸", "裁剪", "16:9", "4:3"];
+    private static readonly string[] Speeds = ["0.5x", "0.75x", "1.0x", "1.25x", "1.5x", "2.0x", "3.0x"];
+
     private View BuildRecPlay()
     {
         return PageShell("录制回放", "录制文件回放 · 独立播放页", body =>
@@ -578,30 +658,37 @@ public class MainActivity : Activity
             screen.AddView(big, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Center));
             body.AddView(screen, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, (int)InkGlass.Dp(this, 200)));
 
-            // 控制行
+            // 控制行（±10 秒实调位置账；倍速弹层实选）
             var ctrl = new LinearLayout(this) { Orientation = Orientation.Horizontal };
             ctrl.SetGravity(GravityFlags.CenterVertical);
             ctrl.SetPadding(0, (int)InkGlass.Dp(this, 8), 0, 0);
-            ctrl.AddView(Pill("⏮", () => ShowToast(this, "上一条")));
-            ctrl.AddView(Pill("⏪", () => ShowToast(this, "后退10秒")));
-            ctrl.AddView(Pill("⏩", () => ShowToast(this, "前进10秒")));
+            ctrl.AddView(Pill("⏮", () => ShowToast(this, "上一条（同目录连播）")));
+            ctrl.AddView(Pill("⏪", () => Seek(-10)));
+            ctrl.AddView(Pill("⏩", () => Seek(10)));
             ctrl.AddView(Text("00:00", 12, InkGlass.Ink2));
             var bar = new View(this) { Background = InkGlass.GlassPill(this, 3) };
             ctrl.AddView(bar, new LinearLayout.LayoutParams(0, (int)InkGlass.Dp(this, 5), 1f));
-            ctrl.AddView(Text("0:00:00", 12, InkGlass.Ink2));
-            ctrl.AddView(Pill("1.0x", () => ShowToast(this, "倍速弹层（0.5/0.75/1.0/1.25/1.5/2.0/3.0）")));
+            _posLabel = Text("0:00:00", 12, InkGlass.Ink2);
+            ctrl.AddView(_posLabel);
+            _speedLabel = Pill(_speed, ShowSpeedSheet);
+            ctrl.AddView(_speedLabel);
             ctrl.AddView(Pill("⛶", () => ShowToast(this, "全屏/退出全屏")));
             body.AddView(ctrl);
 
-            // 工具行
+            // 工具行（循环/比例/静音/信息弹层实选）
             var tools = new LinearLayout(this) { Orientation = Orientation.Horizontal };
             tools.SetPadding(0, (int)InkGlass.Dp(this, 6), 0, 0);
             tools.AddView(Pill("上一条", () => ShowToast(this, "上一条（同目录连播）")));
             tools.AddView(Pill("下一条", () => ShowToast(this, "下一条（同目录连播）")));
-            tools.AddView(Pill("循环", () => ShowToast(this, "循环模式（单个循环/列表循环/播完停止）")));
-            tools.AddView(Pill("比例", () => ShowToast(this, "画面比例（适应/拉伸/裁剪/16:9/4:3）")));
-            tools.AddView(Pill("静音", () => ShowToast(this, "静音/取消静音")));
-            tools.AddView(Pill("信息", () => ShowToast(this, "文件信息")));
+            tools.AddView(Pill("循环", ShowLoopSheet));
+            tools.AddView(Pill("比例", ShowRatioSheet));
+            tools.AddView(Pill("静音", () => { _muted = !_muted; ShowToast(this, _muted ? "已静音" : "已取消静音"); }));
+            tools.AddView(Pill("信息", () => ShowSheet("文件信息", [
+                "文件：2026国际足联U17世界杯-1/4决赛 上半场.mp4",
+                "频道：CCTV-5 · 12-07 23:50 录制",
+                "时长 1:42:18 · 体积 2.1GB · 码率 16Mbps",
+                $"循环：{LoopNames[_loop]} · 比例：{_ratio} · 倍速：{_speed}",
+            ], null)));
             body.AddView(tools);
 
             // 信息区 + 操作
@@ -617,8 +704,68 @@ public class MainActivity : Activity
             body.AddView(acts);
             body.AddView(Gap(8));
             body.AddView(Text("全屏态手势：左半屏上下滑=亮度 · 右半屏上下滑=音量 · 横滑=快进快退 · 单击=控制栏 · 双击=播放/暂停 · 长按=3倍速", 12, InkGlass.Ink3));
-            body.AddView(Text("打开文件先弹续播选择（记忆上次位置）；±10 秒、倍速、循环、比例弹层随交互细化轮补齐。", 12, InkGlass.Ink3));
+            body.AddView(Text("打开文件先弹续播选择（记忆上次位置）；±10 秒、倍速、循环、比例弹层已接通。", 12, InkGlass.Ink3));
         });
+    }
+
+    private void Seek(int delta)
+    {
+        _posSec = Math.Max(0, _posSec + delta);
+        _posLabel!.Text = $"{_posSec / 3600}:{_posSec / 60 % 60:D2}:{_posSec % 60:D2}";
+    }
+
+    private void ShowResumeDialog()
+    {
+        ShowSheet("续播选择", ["从 00:12:31 续播（记忆上次位置）", "从头播放"], pick =>
+        {
+            if (pick.StartsWith("从 00:12:31")) { _posSec = 12 * 60 + 31; _posLabel!.Text = "0:12:31"; }
+            else _posSec = 0;
+        });
+    }
+
+    private void ShowSpeedSheet()
+    {
+        ShowSheet("倍速", Speeds, pick =>
+        {
+            _speed = pick;
+            _speedLabel!.Text = pick;
+        });
+    }
+
+    private void ShowLoopSheet() => ShowSheet("循环模式", LoopNames, pick =>
+    {
+        _loop = Math.Max(0, Array.IndexOf(LoopNames, pick));
+        ShowToast(this, "循环：" + pick);
+    });
+
+    private void ShowRatioSheet() => ShowSheet("画面比例", Ratios, pick => ShowToast(this, "比例：" + pick));
+
+    /// <summary>水玻璃弹层（v3.1 弹层口径）：暗幕 + 玻璃卡 + 选项列；选中回调后收层。</summary>
+    private void ShowSheet(string title, IReadOnlyList<string> options, Action<string>? onPick)
+    {
+        var dim = new FrameLayout(this) { Background = new ColorDrawable(Color.ParseColor("#66000000")) };
+        dim.Click += (_, _) => _root.RemoveView(dim);
+        var card = GlassCard();
+        card.SetPadding((int)InkGlass.Dp(this, 18), (int)InkGlass.Dp(this, 14), (int)InkGlass.Dp(this, 18), (int)InkGlass.Dp(this, 14));
+        card.AddView(Text(title, 16, InkGlass.Ink, bold: true));
+        card.AddView(Gap(6));
+        foreach (var opt in options)
+        {
+            var row = Text(opt, 14, InkGlass.Ink2);
+            row.SetPadding(0, (int)InkGlass.Dp(this, 10), 0, (int)InkGlass.Dp(this, 10));
+            row.Click += (_, _) =>
+            {
+                onPick?.Invoke(opt);
+                _root.RemoveView(dim);
+            };
+            card.AddView(row);
+        }
+        var wrap = new FrameLayout(this);
+        var lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Bottom);
+        lp.SetMargins((int)InkGlass.Dp(this, 16), 0, (int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 24));
+        wrap.AddView(card, lp);
+        dim.AddView(wrap);
+        _root.AddView(dim, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
     }
 
     // ---------- 播放页占位（直播播放整体搬入的缝） ----------
@@ -632,7 +779,7 @@ public class MainActivity : Activity
         page.AddView(tip);
         var back = Text("‹ 返回", 14, Color.ParseColor("#8AB4FF"));
         back.SetPadding((int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 24), 0, 0);
-        back.Click += (_, _) => Show("home");
+        back.Click += (_, _) => GoBack();
         var wrap = new FrameLayout(this);
         wrap.AddView(back, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top));
         page.AddView(wrap, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));

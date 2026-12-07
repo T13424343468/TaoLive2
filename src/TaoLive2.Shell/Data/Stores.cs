@@ -28,7 +28,17 @@ public sealed class Favorites
         Save();
     }
 
-    private void Save()
+    /// <summary>拖动排序落位（源码 vc146 口径）：收藏顺序表内从 from 移到 to，落位即持久化。</summary>
+    public void Move(int from, int to)
+    {
+        if (from < 0 || from >= _order.Count || to < 0 || to >= _order.Count || from == to) return;
+        var item = _order[from];
+        _order.RemoveAt(from);
+        _order.Insert(to, item);
+        Save();
+    }
+
+    public void Save()
     {
         try { File.WriteAllText(_path, JsonSerializer.Serialize(new FavFile { Order = _order })); }
         catch { /* 存储异常不致壳崩溃，下次变更重试 */ }
@@ -183,5 +193,18 @@ public static class Epg
     {
         var p = hhmm.Split(':');
         return int.Parse(p[0]) * 60 + int.Parse(p[1]);
+    }
+
+    /// <summary>官方节目单条目 → 壳层节目单档（正式 EPG 口径：正播按当前时刻判定）。</summary>
+    public static List<Item> FromCntv(string channel, IReadOnlyList<CntvEpg.Entry> entries)
+    {
+        var now = DateTime.Now;
+        return [.. entries.Select(e => new Item
+        {
+            Time = e.Start.ToString("HH:mm"),
+            End = e.End.ToString("HH:mm"),
+            Name = e.Title,
+            IsLive = e.Start <= now && now < e.End,
+        })];
     }
 }

@@ -16,9 +16,11 @@ public sealed class ChannelAdapter : BaseAdapter<object>
     private sealed class Holder : Java.Lang.Object
     {
         public TextView Logo = default!, Num = default!, Star = default!, Name = default!, Sub = default!;
+        public ImageView LogoImg = default!;
         public LinearLayout LiveBox = default!;
         public TextView LiveDot = default!, LiveName = default!, GuideBtn = default!;
         public Channel? Ch;
+        public int Pos;   // 当前绑定行号（视图复用，拖动拿行必须跟绑定走）
     }
 
     private sealed class Row
@@ -35,13 +37,24 @@ public sealed class ChannelAdapter : BaseAdapter<object>
     private readonly Action<Channel> _onOpen;
     private readonly Action<Channel> _onToggleFav;
     private readonly Action<Channel> _onGuide;
+    private readonly ChannelListView _list;
     private List<Row> _rows = [];
 
+    /// <summary>拖动排序开关（仅收藏页签开：长按已收藏台=拿起拖动，源码 vc146 口径）。</summary>
+    public bool DragEnabled { get; set; }
+    public Action<int, int>? OnMoveFav { get; set; }   // (from, to) 收藏顺序表换位
+    public Action? DragStarted { get; set; }           // 拿起（收抽屉等壳层联动）
+    public Action? DragFinished { get; set; }          // 落位/取消
+    private int _dragPos = -1;
+    private View? _dragView;
+
     public ChannelAdapter(Context ctx, IReadOnlyList<Channel> channels, Favorites favs,
-        Func<string> getTab, Action<Channel> onOpen, Action<Channel> onToggleFav, Action<Channel> onGuide)
+        Func<string> getTab, Action<Channel> onOpen, Action<Channel> onToggleFav, Action<Channel> onGuide,
+        ChannelListView list)
     {
         _ctx = ctx; _all = channels; _favs = favs;
         _getTab = getTab; _onOpen = onOpen; _onToggleFav = onToggleFav; _onGuide = onGuide;
+        _list = list;
         Refill();
     }
 
@@ -52,6 +65,9 @@ public sealed class ChannelAdapter : BaseAdapter<object>
         "海外" => "「海外」页签暂无频道（源码分类已建，海外台待并源批接入；非 CCTV 开头的专项台归此页签）。",
         _ => "该分类暂无频道",
     };
+
+    /// <summary>正式 EPG 正播行查表（官方数据已同步的台返回节目名；未同步回落演示档）。</summary>
+    public Func<Channel, string?>? LiveLookup { get; set; }
 
     /// <summary>按当前页签重灌；收藏页签按 favoriteOrder 收藏先后顺次铺开（源码口径）。</summary>
     public void Refill()
@@ -116,19 +132,40 @@ public sealed class ChannelAdapter : BaseAdapter<object>
             v.Click += (_, _) => { if (ho.Ch is not null) _onOpen(ho.Ch); };
             v.LongClick += (_, e) =>
             {
-                // 源码口径：长按频道可收藏（600ms 系统长按）；已收藏长按=拿起拖动（拖动排序随交互细化轮补齐）
-                if (ho.Ch is not null && !_favs.IsFav(ho.Ch.Name)) _onToggleFav(ho.Ch);
+                // 源码口径：长按频道可收藏（600ms 系统长按）；已收藏长按=拿起拖动（vc146）
+                if (ho.Ch is null) { e.Handled = true; return; }
+                if (DragEnabled && _getTab() == "收藏" && _favs.IsFav(ho.Ch.Name))
+                {
+                    StartDrag(ho.Pos, v);
+                }
+                else if (!_favs.IsFav(ho.Ch.Name))
+                {
+                    _onToggleFav(ho.Ch);
+                }
                 e.Handled = true;
             };
             ho.Star.Click += (_, _) => { if (ho.Ch is not null) _onToggleFav(ho.Ch); };
             ho.GuideBtn.Click += (_, _) => { if (ho.Ch is not null) _onGuide(ho.Ch); };
         }
         ho.Ch = ch;
+        ho.Pos = position;
 
         bool dead = ch.Dead;
         bool fav = _favs.IsFav(ch.Name);
-        ho.Logo.Text = dead ? "" : ch.Name[..1].ToString();
-        ho.Logo.Visibility = dead ? ViewStates.Invisible : ViewStates.Visible;
+        // 真实台标（LogoMap 命中=随包 PNG；映射外=首字占位，源码 v4 口径）
+        var bmp = dead ? null : ChannelLogos.Bitmap(ch.Name);
+        if (bmp is not null)
+        {
+            ho.LogoImg.Visibility = ViewStates.Visible;
+            ho.Logo.Visibility = ViewStates.Invisible;
+            ho.LogoImg.SetImageBitmap(bmp);
+        }
+        else
+        {
+            ho.LogoImg.Visibility = ViewStates.Gone;
+            ho.Logo.Visibility = dead ? ViewStates.Invisible : ViewStates.Visible;
+            ho.Logo.Text = dead ? "" : ch.Name[..1].ToString();
+        }
         ho.Num.Text = ch.Num.ToString("D3");
         ho.Star.Text = fav ? "★" : "☆";
         ho.Star.SetTextColor(InkGlass.Col(fav ? InkGlass.Gold : InkGlass.Ink3));
@@ -138,11 +175,67 @@ public sealed class ChannelAdapter : BaseAdapter<object>
         ho.LiveBox.Visibility = dead ? ViewStates.Gone : ViewStates.Visible;
         if (!dead)
         {
-            ho.LiveName.Text = prog is null ? "⟳ 节目单暂时没取到 · 点重试" : prog.Name;
-            ho.LiveName.SetTextColor(InkGlass.Col(prog is null ? InkGlass.Azure : InkGlass.Ink2));
+            var official = LiveLookup?.Invoke(ch);
+            if (official is not null)
+            {
+                ho.LiveName.Text = official;
+                ho.LiveName.SetTextColor(InkGlass.Col(InkGlass.Ink2));
+            }
+            else
+            {
+                ho.LiveName.Text = prog is null ? "⟳ 节目单暂时没取到 · 点重试" : prog.Name;
+                ho.LiveName.SetTextColor(InkGlass.Col(prog is null ? InkGlass.Azure : InkGlass.Ink2));
+            }
         }
         ho.GuideBtn.Visibility = dead ? ViewStates.Gone : ViewStates.Visible;
         return v;
+    }
+
+    // ---------- 拖动排序（vc146：拿起浮起/跟手/压位换位/贴缘自滚/松手落位） ----------
+    private void StartDrag(int pos, View v)
+    {
+        _dragPos = pos;
+        _dragView = v;
+        Lift(v, true);
+        v.PerformHapticFeedback(FeedbackConstants.LongPress);
+        _list.DragMode = true;
+        DragStarted?.Invoke();
+    }
+
+    /// <summary>拖动跟手：y → 目标行，压位实时换位；贴缘自滚。</summary>
+    public bool DragMove(int y)
+    {
+        if (_dragPos < 0) return false;
+        int edge = (int)InkGlass.Dp(_ctx, 48);
+        if (y < edge) _list.SmoothScrollBy(-(int)InkGlass.Dp(_ctx, 14), 40);
+        else if (y > _list.Height - edge) _list.SmoothScrollBy((int)InkGlass.Dp(_ctx, 14), 40);
+
+        int target = _list.PointToPosition(_list.Width / 2, y);
+        if (target == -1 || target == _dragPos) return false;
+        OnMoveFav?.Invoke(_dragPos, target);
+        _dragPos = target;
+        // 换位重灌后重新拿起新位视图（丝滑落位由重绘承担）
+        if (_dragView is not null) { _dragView.ScaleX = 1f; _dragView.ScaleY = 1f; _dragView.Elevation = 0; }
+        var nv = _list.GetChildAt(target - _list.FirstVisiblePosition);
+        if (nv is not null) { _dragView = nv; Lift(nv, true); }
+        return true;
+    }
+
+    /// <summary>松手落位（不弹胶囊）：复位浮起；顺序表 Move 内已落盘。</summary>
+    public void DragEnd()
+    {
+        if (_dragView is not null) Lift(_dragView, false);
+        _dragView = null;
+        _dragPos = -1;
+        DragFinished?.Invoke();
+    }
+
+    private static void Lift(View v, bool on)
+    {
+        float s = on ? 1.06f : 1f;
+        v.ScaleX = s;
+        v.ScaleY = s;
+        v.Elevation = on ? InkGlass.Dp(v.Context!, 8) : 0;
     }
 
     private LinearLayout CreateRow(out Holder holder)
@@ -152,7 +245,7 @@ public sealed class ChannelAdapter : BaseAdapter<object>
         row.SetGravity(GravityFlags.CenterVertical);
         row.SetPadding((int)InkGlass.Dp(_ctx, 12), (int)InkGlass.Dp(_ctx, 10), (int)InkGlass.Dp(_ctx, 12), (int)InkGlass.Dp(_ctx, 10));
 
-        // 台标（首字占位块：真实台标素材随播放搬入接入）
+        // 台标（真实台标 PNG；映射外首字占位块，源码 v4 口径）
         holder.Logo = new TextView(_ctx) { TextSize = 11, Gravity = GravityFlags.Center };
         holder.Logo.SetTextColor(InkGlass.Col(unchecked((int)0xFF5B7AA9)));
         holder.Logo.Background = InkGlass.GlassPill(_ctx, 6);
@@ -160,6 +253,12 @@ public sealed class ChannelAdapter : BaseAdapter<object>
         var logoLp = new LinearLayout.LayoutParams((int)InkGlass.Dp(_ctx, 29), (int)InkGlass.Dp(_ctx, 20));
         logoLp.MarginEnd = (int)InkGlass.Dp(_ctx, 6);
         row.AddView(holder.Logo, logoLp);
+        holder.LogoImg = new ImageView(_ctx);
+        holder.LogoImg.SetAdjustViewBounds(true);
+        holder.LogoImg.SetScaleType(ImageView.ScaleType.FitCenter);
+        var imgLp = new LinearLayout.LayoutParams((int)InkGlass.Dp(_ctx, 29), (int)InkGlass.Dp(_ctx, 20));
+        imgLp.MarginEnd = (int)InkGlass.Dp(_ctx, 6);
+        row.AddView(holder.LogoImg, imgLp);
 
         // 台号：整表顺序 1 起，右对齐 3 位宽，次色
         holder.Num = new TextView(_ctx) { TextSize = 12, Gravity = GravityFlags.Center };
@@ -236,6 +335,13 @@ public sealed class GuideAdapter : BaseAdapter<Epg.Item>
     public void Refill(Channel channel)
     {
         _items = Epg.Demo(channel.Name);
+        NotifyDataSetChanged();
+    }
+
+    /// <summary>外部灌入正式 EPG（CntvEpg 官方数据）；演示数据回落由调用方决定。</summary>
+    public void SetItems(List<Epg.Item> items)
+    {
+        _items = items;
         NotifyDataSetChanged();
     }
 
@@ -316,5 +422,37 @@ public sealed class GuideAdapter : BaseAdapter<Epg.Item>
         lp.TopMargin = (int)InkGlass.Dp(_ctx, 6);
         b.LayoutParameters = lp;
         return b;
+    }
+}
+
+/// <summary>
+/// 频道列表视图（拖动排序载体，vc146）：拖动中接管触摸流——Move 跟手换位、Up/Cancel 落位，
+/// 不与列表滚动互抢；非拖动态走 ListView 原生手势。
+/// </summary>
+public sealed class ChannelListView : ListView
+{
+    public bool DragMode { get; set; }
+    public Func<int, bool>? OnDragMove { get; set; }
+    public Action? OnDragEnd { get; set; }
+
+    public ChannelListView(Context c) : base(c) { }
+
+    public override bool OnTouchEvent(MotionEvent? e)
+    {
+        if (e is null) return base.OnTouchEvent(e);
+        if (!DragMode) return base.OnTouchEvent(e);
+        switch (e.Action)
+        {
+            case MotionEventActions.Move:
+                OnDragMove?.Invoke((int)e.GetY());
+                return true;
+            case MotionEventActions.Up:
+            case MotionEventActions.Cancel:
+                DragMode = false;
+                OnDragEnd?.Invoke();
+                return true;
+            default:
+                return true;
+        }
     }
 }
