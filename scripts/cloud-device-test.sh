@@ -39,8 +39,9 @@ dump; tap_text "合集"; shot 03-albums
 dump; tap_text "U17世界杯" || true; shot 04-albums-expanded
 dump; tap_text "返回"; sleep 1
 dump; tap_text "设置"; shot 05-settings
+adb shell input swipe 540 1900 540 500 300; sleep 1
 dump; tap_text "诊断日志" || true; shot 06-diag
-dump; tap_text "返回"; sleep 1
+adb shell input swipe 540 600 540 1900 300; sleep 1
 dump; tap_text "返回"; sleep 1
 dump; tap_text "☰" || true; shot 07-guide
 dump; tap_text "返回"; sleep 1
