@@ -11,6 +11,7 @@ FAIL=0
 adb install -r "$APK" || { echo "RED: install failed"; exit 1; }
 adb shell monkey -p com.taolive2.shell -c android.intent.category.LAUNCHER 1 >/dev/null
 sleep 8
+adb logcat -d > shots/logcat-launch.txt 2>&1 || true
 
 shot(){ adb shell screencap -p /sdcard/_s.png && adb pull /sdcard/_s.png "shots/$1.png" >/dev/null && echo "== $1 captured" || { echo "RED: shot $1"; FAIL=1; }; }
 dump(){

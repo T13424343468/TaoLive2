@@ -34,7 +34,8 @@ jobs:
       - name: 构建 APK（零告警门禁）
         run: |
           dotnet build src/TaoLive2.Shell/TaoLive2.Shell.csproj -c Debug \
-            -p:AndroidSdkDirectory=$ANDROID_SDK_ROOT -p:JavaSdkDirectory=$JAVA_HOME
+            -p:AndroidSdkDirectory=$ANDROID_SDK_ROOT -p:JavaSdkDirectory=$JAVA_HOME \
+            -p:RuntimeIdentifiers=android-arm64\;android-x86_64
           test -f src/TaoLive2.Shell/bin/Debug/net10.0-android36.0/com.taolive2.shell-Signed.apk
 
       - name: 启用 KVM
