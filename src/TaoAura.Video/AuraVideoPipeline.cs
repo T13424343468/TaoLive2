@@ -230,8 +230,6 @@ internal sealed class AuraVideoPipeline : IAuraVideoSink
     private bool _firstFrameSeenLogged; // v24 探针：解码器首次出帧落账（切分「解码器喂没喂」）
     private bool _firstOutLogged; // v24 探针：引擎首次真帧出画落账（切分「画没画、走的哪条路」）
     private bool _pixelAbAutoArmed; // v24 探针：起播期自动武装逐像素 A/B 前 3 帧（老板 2026-12-08 令）
-    private long _pathProbeWindowStart; // v25 频闪探针：路径分布统计窗口起点（0=未开窗）
-    private int _pathCntFx, _pathCntBlend, _pathCntDirect; // v25 频闪探针：窗口内加工/中间/直出拍数
     private long _lastHeartbeatMs = Environment.TickCount64; // 渲染线程心跳（R1）：每轮循环刷新，挂起即老化
     private int _fxBusy; // 站内在班旗（2138 班甲）：1=渲染线程正跑站内推理（忙非死，探针放宽判据）
 
@@ -1281,19 +1279,8 @@ internal sealed class AuraVideoPipeline : IAuraVideoSink
             return;
         }
         _renderWatch.RecordSuccess(); // 出口恢复：清失败账，间歇失败不误伤
-        // v25 频闪探针（零行为变更）：每 5 秒落一次出画路径分布——三条路径观感不一致来回切=频闪嫌疑，
-        // 分布账直接量化切换频率；配合 A/B 均差定位频闪来源。
-        {
-            long now = Environment.TickCount64;
-            if (_pathProbeWindowStart == 0) _pathProbeWindowStart = now;
-            if (fxFrame) _pathCntFx++; else if (blendFrame) _pathCntBlend++; else _pathCntDirect++;
-            if (now - _pathProbeWindowStart >= 5000)
-            {
-                AuraLog.Sink?.Invoke($"[Aura] 出画路径分布（5s）：加工 {_pathCntFx} / 中间 {_pathCntBlend} / 直出 {_pathCntDirect}");
-                _pathProbeWindowStart = now;
-                _pathCntFx = _pathCntBlend = _pathCntDirect = 0;
-            }
-        }
+        // v25 频闪探针已收摊（老板 12-08 20:1x 令「把刷屏去掉」）：5 秒一次的路径分布日志删除，
+        // 频闪定案早已收口，探针历史使命完成；首帧出画与 A/B 取证为一次性打点，保留。
         if (realFrame && !_firstOutLogged)
         {
             _firstOutLogged = true;

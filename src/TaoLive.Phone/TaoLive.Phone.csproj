@@ -8,7 +8,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <ApplicationId>com.taolive.phone</ApplicationId>
     <!-- AI 版基线纠偏批（2026-12-03 老板令「拿历史版本去做」）：以 vc26 为基线续号 vc27，AI 增强 + 全开关默认开 -->
-    <ApplicationVersion>31</ApplicationVersion>
+    <ApplicationVersion>32</ApplicationVersion>
     <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
     <AndroidApplication>true</AndroidApplication>
     <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
