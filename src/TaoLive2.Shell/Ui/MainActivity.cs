@@ -39,6 +39,8 @@ public class MainActivity : Activity
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
+        // 老板令「尺寸不能写死，按设备屏幕尺寸换算」：首启装载屏幕比例项（常规版 UiScale vc117 口径），先于一切界面构建
+        UiScale.EnsureLoaded(this);
         _channels = Catalog.Build();
         ChannelLogos.Init(this);
         _favs = new Favorites(GetDir("data", FileCreationMode.Private)!.AbsolutePath);
@@ -155,7 +157,8 @@ public class MainActivity : Activity
     private TextView Text(string s, float sizeSp, int color, bool bold = false)
     {
         var t = new TextView(this) { Text = s };
-        t.SetTextSize(Android.Util.ComplexUnitType.Sp, sizeSp);
+        // 老板令「尺寸不能写死」：字号随屏换算（UiScale.Sp，常规版 vc117 口径）
+        t.SetTextSize(Android.Util.ComplexUnitType.Sp, UiScale.Sp(sizeSp));
         t.SetTextColor(InkGlass.Col(color));
         if (bold) t.SetTypeface(t.Typeface, TypefaceStyle.Bold);
         return t;

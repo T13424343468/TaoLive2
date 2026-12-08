@@ -109,7 +109,7 @@ public sealed class ChannelAdapter : BaseAdapter<object>
             if (h is null || h.Id != 1)
             {
                 h = new TextView(_ctx) { Id = 1 };
-                h.SetTextSize(Android.Util.ComplexUnitType.Sp, 12);
+                h.SetTextSize(Android.Util.ComplexUnitType.Sp, UiScale.Sp(12));
                 h.SetTextColor(InkGlass.Col(InkGlass.Ink3));
                 h.SetPadding((int)InkGlass.Dp(_ctx, 4), (int)InkGlass.Dp(_ctx, 10), 0, (int)InkGlass.Dp(_ctx, 4));
             }
@@ -207,8 +207,8 @@ public sealed class ChannelAdapter : BaseAdapter<object>
     {
         if (_dragPos < 0) return false;
         int edge = (int)InkGlass.Dp(_ctx, 48);
-        if (y < edge) _list.SmoothScrollBy(-(int)InkGlass.Dp(_ctx, 14), 40);
-        else if (y > _list.Height - edge) _list.SmoothScrollBy((int)InkGlass.Dp(_ctx, 14), 40);
+        if (y < edge) _list.SmoothScrollBy(-(int)InkGlass.Dp(_ctx, 14), (int)InkGlass.Dp(_ctx, 40));
+        else if (y > _list.Height - edge) _list.SmoothScrollBy((int)InkGlass.Dp(_ctx, 14), (int)InkGlass.Dp(_ctx, 40));
 
         int target = _list.PointToPosition(_list.Width / 2, y);
         if (target == -1 || target == _dragPos) return false;
@@ -247,7 +247,7 @@ public sealed class ChannelAdapter : BaseAdapter<object>
         row.Background = InkGlass.RippleOnly(_ctx, 10); // 界面打磨：整行按压涟漪
 
         // 台标（真实台标 PNG；映射外首字占位块，源码 v4 口径）
-        holder.Logo = new TextView(_ctx) { TextSize = 11, Gravity = GravityFlags.Center };
+        holder.Logo = new TextView(_ctx) { TextSize = UiScale.Sp(11), Gravity = GravityFlags.Center };
         holder.Logo.SetTextColor(InkGlass.Col(unchecked((int)0xFF5B7AA9)));
         holder.Logo.Background = InkGlass.GlassPill(_ctx, 6);
         holder.Logo.SetSingleLine(true);
@@ -262,25 +262,25 @@ public sealed class ChannelAdapter : BaseAdapter<object>
         row.AddView(holder.LogoImg, imgLp);
 
         // 台号：整表顺序 1 起，右对齐 3 位宽，次色
-        holder.Num = new TextView(_ctx) { TextSize = 12, Gravity = GravityFlags.Center };
+        holder.Num = new TextView(_ctx) { TextSize = UiScale.Sp(12), Gravity = GravityFlags.Center };
         holder.Num.SetTextColor(InkGlass.Col(InkGlass.Ink3));
         var numLp = new LinearLayout.LayoutParams((int)InkGlass.Dp(_ctx, 30), ViewGroup.LayoutParams.WrapContent);
         numLp.MarginEnd = (int)InkGlass.Dp(_ctx, 6);
         row.AddView(holder.Num, numLp);
 
         // 星标
-        holder.Star = new TextView(_ctx) { Text = "☆", TextSize = 16 };
+        holder.Star = new TextView(_ctx) { Text = "☆", TextSize = UiScale.Sp(16) };
         holder.Star.SetTextColor(InkGlass.Col(InkGlass.Ink3));
         holder.Star.SetPadding((int)InkGlass.Dp(_ctx, 2), 0, (int)InkGlass.Dp(_ctx, 8), 0);
         row.AddView(holder.Star);
 
         // 台名块：台名 + N路副标题
         var cn = new LinearLayout(_ctx) { Orientation = Orientation.Vertical };
-        holder.Name = new TextView(_ctx) { TextSize = 15 };
+        holder.Name = new TextView(_ctx) { TextSize = UiScale.Sp(15) };
         holder.Name.SetTextColor(InkGlass.Col(InkGlass.Ink));
         holder.Name.SetSingleLine(true);
         holder.Name.Ellipsize = Android.Text.TextUtils.TruncateAt.End;
-        holder.Sub = new TextView(_ctx) { TextSize = 12 };
+        holder.Sub = new TextView(_ctx) { TextSize = UiScale.Sp(12) };
         holder.Sub.SetTextColor(InkGlass.Col(InkGlass.Ink3));
         cn.AddView(holder.Name);
         cn.AddView(holder.Sub);
@@ -290,10 +290,10 @@ public sealed class ChannelAdapter : BaseAdapter<object>
         // 正在播：绿点 + 节目名（当天节目表连播表口径）
         holder.LiveBox = new LinearLayout(_ctx) { Orientation = Orientation.Horizontal };
         holder.LiveBox.SetGravity(GravityFlags.CenterVertical);
-        holder.LiveDot = new TextView(_ctx) { Text = "●", TextSize = 9 };
+        holder.LiveDot = new TextView(_ctx) { Text = "●", TextSize = UiScale.Sp(9) };
         holder.LiveDot.SetTextColor(InkGlass.Col(unchecked((int)0xFF2E7D32)));
         holder.LiveDot.SetPadding(0, 0, (int)InkGlass.Dp(_ctx, 4), 0);
-        holder.LiveName = new TextView(_ctx) { TextSize = 13 };
+        holder.LiveName = new TextView(_ctx) { TextSize = UiScale.Sp(13) };
         holder.LiveName.SetTextColor(InkGlass.Col(InkGlass.Ink2));
         holder.LiveName.SetSingleLine(true);
         holder.LiveName.Ellipsize = Android.Text.TextUtils.TruncateAt.End;
@@ -304,7 +304,7 @@ public sealed class ChannelAdapter : BaseAdapter<object>
         row.AddView(holder.LiveBox, liveLp);
 
         // 节目单图标钮（行尾双入口：点行=播放，行尾节目单=进节目单）
-        holder.GuideBtn = new TextView(_ctx) { Text = "☰", TextSize = 18, Gravity = GravityFlags.Center };
+        holder.GuideBtn = new TextView(_ctx) { Text = "☰", TextSize = UiScale.Sp(18), Gravity = GravityFlags.Center };
         holder.GuideBtn.SetTextColor(InkGlass.Col(InkGlass.Azure));
         var gLp = new LinearLayout.LayoutParams((int)InkGlass.Dp(_ctx, 34), (int)InkGlass.Dp(_ctx, 34));
         row.AddView(holder.GuideBtn, gLp);
@@ -370,17 +370,17 @@ public sealed class GuideAdapter : BaseAdapter<Epg.Item>
 
             var line1 = new LinearLayout(_ctx) { Orientation = Orientation.Horizontal };
             line1.SetGravity(GravityFlags.CenterVertical);
-            h.Time = new TextView(_ctx) { TextSize = 13 };
+            h.Time = new TextView(_ctx) { TextSize = UiScale.Sp(13) };
             h.Time.SetTextColor(InkGlass.Col(InkGlass.Azure));
             h.Time.SetPadding(0, 0, (int)InkGlass.Dp(_ctx, 12), 0);
-            h.Name = new TextView(_ctx) { TextSize = 14 };
+            h.Name = new TextView(_ctx) { TextSize = UiScale.Sp(14) };
             h.Name.SetTextColor(InkGlass.Col(InkGlass.Ink));
             h.Name.SetSingleLine(true);
             h.Name.Ellipsize = Android.Text.TextUtils.TruncateAt.End;
             line1.AddView(h.Time);
             line1.AddView(h.Name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
 
-            h.Range = new TextView(_ctx) { TextSize = 12 };
+            h.Range = new TextView(_ctx) { TextSize = UiScale.Sp(12) };
             h.Range.SetTextColor(InkGlass.Col(InkGlass.Ink3));
             h.Range.SetPadding(0, (int)InkGlass.Dp(_ctx, 2), 0, 0);
 
@@ -415,7 +415,7 @@ public sealed class GuideAdapter : BaseAdapter<Epg.Item>
 
     private Button MakeBtn(string text)
     {
-        var b = new Button(_ctx) { Text = text, TextSize = 12 };
+        var b = new Button(_ctx) { Text = text, TextSize = UiScale.Sp(12) };
         b.SetTextColor(InkGlass.Col(InkGlass.Azure));
         b.Background = InkGlass.GlassPill(_ctx, 8);
         b.SetPadding((int)InkGlass.Dp(_ctx, 12), (int)InkGlass.Dp(_ctx, 4), (int)InkGlass.Dp(_ctx, 12), (int)InkGlass.Dp(_ctx, 4));

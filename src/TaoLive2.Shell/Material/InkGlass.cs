@@ -27,7 +27,9 @@ public static class InkGlass
         (byte)((argb >> 16) & 0xFF), (byte)((argb >> 8) & 0xFF),
         (byte)(argb & 0xFF), (byte)((argb >> 24) & 0xFF));
 
-    public static float Dp(Context c, float v) => v * c.Resources!.DisplayMetrics!.Density;
+    /// <summary>dp→px（2026-12-08 老板令「尺寸不能写死，按设备屏幕尺寸换算」）：密度 × UiScale.ScreenScale
+    /// 屏幕比例项（常规版 vc117 口径：短边px/(390×密度)），全元素统一随屏换算，390dp 宽=1.0 原值直出。</summary>
+    public static float Dp(Context c, float v) => v * c.Resources!.DisplayMetrics!.Density * UiScale.ScreenScale;
 
     /// <summary>瓷底：环境光色晕 + 纵向渐变（原型 .phone 背景）。</summary>
     public static void ApplyPorcelainBackdrop(ViewGroup root)
@@ -53,7 +55,7 @@ public static class InkGlass
             unchecked((int)0xCCFFFFFF), unchecked((int)0x94FFFFFF)
         });
         d.SetCornerRadius(Dp(c, cornerDp));
-        d.SetStroke(1, Col(unchecked((int)0x80FFFFFF))); // 内圈亮边（釉面包边）
+        d.SetStroke(Math.Max(1, (int)(UiScale.ScreenScale + 0.5f)), Col(unchecked((int)0x80FFFFFF))); // 内圈亮边（釉面包边）
         return d;
     }
 
@@ -65,7 +67,7 @@ public static class InkGlass
             unchecked((int)0xE0FFFFFF), unchecked((int)0x9EFFFFFF)
         });
         d.SetCornerRadius(Dp(c, cornerDp));
-        d.SetStroke(1, Col(stroke));
+        d.SetStroke(Math.Max(1, (int)(UiScale.ScreenScale + 0.5f)), Col(stroke));
         return d;
     }
 
