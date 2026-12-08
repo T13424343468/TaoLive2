@@ -140,9 +140,11 @@ public sealed class RecStorage
         {
             if (Android.Net.Uri.Parse(albumHandle) is { } uri)
             {
+                Android.Util.Log.Info("TaoLive2Shell", "DeleteAlbum begin: " + albumHandle); // 云测链路实锤用（Run#50：ok 日志缺失，需分辨 onPick 未触发 / Parse 失败 / DeleteDocument 抛异常）
                 var ok = DocumentsContract.DeleteDocument(_ctx.ContentResolver!, uri);
                 Android.Util.Log.Info("TaoLive2Shell", $"DeleteAlbum ok={ok}"); // 云测链路实锤用（Run#49：确认删除后合集仍在、无异常 toast）
             }
+            else Android.Util.Log.Info("TaoLive2Shell", "DeleteAlbum SKIP: uri parse null"); // 云测链路实锤用
         }
         else if (Directory.Exists(albumHandle)) Directory.Delete(albumHandle, true);
     }

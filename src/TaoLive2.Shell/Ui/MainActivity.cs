@@ -1191,7 +1191,13 @@ public class MainActivity : Activity
             new[] { $"确认删除 · {playables.Count} 个录制文件 · {FmtBytes(bytes)}" },
             _ =>
             {
-                try { storage.DeleteAlbum(a.Handle); } catch (Exception ex) { ShowToast(this, "删除失败：" + ex.Message); }
+                Android.Util.Log.Info("TaoLive2Shell", "DeleteAlbum onPick"); // 云测链路实锤用（Run#50：ok 日志缺失，先实锤 onPick 是否触发）
+                try { storage.DeleteAlbum(a.Handle); }
+                catch (Exception ex)
+                {
+                    Android.Util.Log.Info("TaoLive2Shell", "DeleteAlbum EX: " + ex.Message); // 云测链路实锤用
+                    ShowToast(this, "删除失败：" + ex.Message);
+                }
                 RenderAlbums();
             })));
         card.AddView(head);

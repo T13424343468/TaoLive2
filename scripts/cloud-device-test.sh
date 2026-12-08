@@ -170,7 +170,7 @@ for i in 1 2 3; do
   if ! dump; then sleep 2; continue; fi  # dump 全败不算「已删除」，宁红勿假绿
   if python3 scripts/tapfind.py "CloudTmp2" >/dev/null 2>&1; then sleep 2; else DELD=1; break; fi
 done
-if [ "$DELD" = "1" ]; then grn S2 "删除合集"; else red S2 "删除合集未生效"; echo "== SAF 总目录地面真相："; adb shell ls -la /sdcard/Download/TaoLiveRoot/ 2>&1; adb logcat -d | grep -E "TaoLive2Shell" > shots/logcat-S2.txt 2>&1 || true; fi
+if [ "$DELD" = "1" ]; then grn S2 "删除合集"; else red S2 "删除合集未生效"; shot diag-S2-del-fail; echo "== SAF 总目录地面真相："; adb shell ls -la /sdcard/Download/TaoLiveRoot/ 2>&1; adb logcat -d | grep -E "TaoLive2Shell" > shots/logcat-S2.txt 2>&1 || true; fi
 shot 02c-album-deleted
 
 # ---------- S3 录制文件：回放·重命名·删除全链路 ----------
