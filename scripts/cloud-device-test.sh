@@ -7,7 +7,7 @@
 # 节目单官方 EPG（行尾 ☰，等官方接口回包再截）、真实台标（01-home 截图可见）。
 set -u
 mkdir -p shots
-APK=src/TaoLive2.Shell/bin/Debug/net10.0-android36.0/com.taolive2.shell-Signed.apk
+APK=src/TaoLive2.Shell/bin/Debug/net10.0-android36.0/android-x64/com.taolive2.shell-Signed.apk
 FAIL=0
 
 adb install -r "$APK" || { echo "RED: install failed"; exit 1; }

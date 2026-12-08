@@ -36,7 +36,7 @@ jobs:
           dotnet build src/TaoLive2.Shell/TaoLive2.Shell.csproj -c Debug \
             -p:AndroidSdkDirectory=$ANDROID_SDK_ROOT -p:JavaSdkDirectory=$JAVA_HOME \
             -p:RuntimeIdentifier=android-x64 -p:RuntimeIdentifiers=android-x64 -p:EmbedAssembliesIntoApk=true
-          test -f src/TaoLive2.Shell/bin/Debug/net10.0-android36.0/com.taolive2.shell-Signed.apk
+          test -f src/TaoLive2.Shell/bin/Debug/net10.0-android36.0/android-x64/com.taolive2.shell-Signed.apk
 
       - name: 启用 KVM
         run: |
