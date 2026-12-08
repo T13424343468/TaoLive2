@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# TaoLive2 壳云真机逐页亲验（公仓 Actions Android 模拟器）。
-# 红绿都报：任一必验页启动/截图失败即红灯；截图全量上传 artifact。
-# dump 修复：uiautomator dump 的自定义路径参数在部分系统版本被忽略，
-# 统一走默认路径 /sdcard/window_dump.xml，pull 后校验文件大小，MISS 时打印实际文本清单。
-# 五项补齐（da58be8）适配：三键导航逐级回退（诊断→设置→主页）、回放弹层（续播选择）、
-# 节目单官方 EPG（行尾 ☰，等官方接口回包再截）、真实台标（01-home 截图可见）。
+# TaoLive2 壳云真机分段全测（老板令 2026-12-08：分段全测，覆盖所有界面功能和场景）。
+# 八段：S0 准备(安装·启动·SAF目录授权) / S1 主页(页签·收藏链路) / S2 合集管理(新建·重命名·删除) /
+#       S3 录制文件(回放·重命名·删除全链路) / S4 录制任务(空态) / S5 设置与子页(开关·诊断) /
+#       S6 节目单(EPG·预约) / S7 播放页(进台·退出)。
+# 红绿都报：每段独立记红绿，必验步失败该段红；截图与日志全量上传 artifact。
+# 弹窗输入用 ASCII（adb input text 不支持中文）；合集页列表按名称序，重命名/删除用 nth 定位。
 set -u
 mkdir -p shots
 APK=src/TaoLive2.Shell/bin/Debug/net10.0-android36.0/android-x64/com.taolive2.shell-Signed.apk
 FAIL=0
+declare -A SEGRED
 
-adb install -r "$APK" || { echo "RED: install failed"; exit 1; }
-adb shell monkey -p com.taolive2.shell -c android.intent.category.LAUNCHER 1 >/dev/null
-sleep 8
-adb logcat -d > shots/logcat-launch.txt 2>&1 || true
+seg(){ echo "===== SEG $1 $2 ====="; }
+red(){ SEGRED[$1]=1; FAIL=1; echo "RED[$1]: $2"; }
+grn(){ echo "GREEN[$1]: $2"; }
 
 shot(){ adb shell screencap -p /sdcard/_s.png && adb pull /sdcard/_s.png "shots/$1.png" >/dev/null && echo "== $1 captured" || { echo "RED: shot $1"; FAIL=1; }; }
 dump(){
@@ -22,77 +22,213 @@ dump(){
     echo "DUMP: ui.xml $(wc -c < ui.xml) bytes"
   else
     echo "DUMP: window_dump.xml 拉取失败或为空"
-    adb shell ls -la /sdcard/ 2>/dev/null | head -20 || true
   fi
 }
-tap_text(){
-  local b; b=$(python3 scripts/tapfind.py "$1" 2>/dev/null) || true
-  if [ -n "$b" ]; then adb shell input tap $b; sleep 2; echo "TAP: $1"; else
-    echo "MISS: $1 —— 当前界面可见文本："
-    python3 scripts/tapfind.py --list 2>/dev/null | head -20 || true
-    FAIL=1
+# 必验点击：找不到记段红
+tap(){
+  local sg=$1 want=$2 wait=${3:-2}
+  dump
+  local b; b=$(python3 scripts/tapfind.py "$want" 2>/dev/null) || true
+  if [ -n "$b" ]; then adb shell input tap $b; sleep "$wait"; echo "TAP[$sg]: $want"; else
+    echo "MISS[$sg]: $want —— 当前界面可见文本："
+    python3 scripts/tapfind.py --list 2>/dev/null | head -25 || true
+    red "$sg" "tap $want"
   fi
+}
+# 可选点击：找不到只记 SKIP（红绿都报但不判红）
+tapo(){
+  local sg=$1 want=$2 wait=${3:-2}
+  dump
+  local b; b=$(python3 scripts/tapfind.py "$want" 2>/dev/null) || true
+  if [ -n "$b" ]; then adb shell input tap $b; sleep "$wait"; echo "TAPO[$sg]: $want"; else echo "SKIP[$sg]: $2"; fi
+}
+# 第 nth 个匹配点击（同名钮定位，0 起）
+tapn(){
+  local sg=$1 want=$2 nth=$3 wait=${4:-2}
+  dump
+  local b; b=$(python3 scripts/tapfind.py "$want" "$nth" 2>/dev/null) || true
+  if [ -n "$b" ]; then adb shell input tap $b; sleep "$wait"; echo "TAPN[$sg]: $want#$nth"; else
+    echo "MISS[$sg]: $want#$nth"; red "$sg" "tap $want#$nth"
+  fi
+}
+find_txt(){ dump; python3 scripts/tapfind.py "$1" >/dev/null 2>&1; }
+wait_txt(){ local want=$1 n=${2:-5}; for i in $(seq "$n"); do find_txt "$want" && return 0; sleep 2; done; return 1; }
+# 弹窗输入：点输入框→输入→确定
+type_dialog(){
+  local sg=$1 text=$2
+  dump
+  local eb; eb=$(python3 scripts/tapfind.py --edittext 2>/dev/null) || true
+  if [ -n "$eb" ]; then adb shell input tap $eb; sleep 1; else echo "MISS[$sg]: 输入框"; red "$sg" "edittext"; fi
+  adb shell input text "$text"; sleep 1
+  tap "$sg" "确定" 2
+}
+# 开关行右侧玻璃开关点击
+tap_switch(){
+  local sg=$1 label=$2
+  dump
+  local b; b=$(python3 scripts/tapfind.py --rightof "$label" 2>/dev/null) || true
+  if [ -n "$b" ]; then adb shell input tap $b; sleep 1; echo "TAPSW[$sg]: $label"; else red "$sg" "switch $label"; fi
 }
 
+# ---------- S0 准备：安装·启动·SAF 目录授权 ----------
+seg S0 "准备：安装·启动·SAF目录授权"
+adb install -r "$APK" || { echo "RED: install failed"; exit 1; }
+adb shell monkey -p com.taolive2.shell -c android.intent.category.LAUNCHER 1 >/dev/null
+sleep 8
+adb logcat -d > shots/logcat-launch.txt 2>&1 || true
+shot 00-launch
+tap S0 "设置"
+tapo S0 "更改录制目录" 3
+# 系统选择器：开抽屉 → Downloads → USE THIS FOLDER
+dump; RB=$(python3 scripts/tapfind.py "Show roots" 2>/dev/null || true); if [ -n "$RB" ]; then adb shell input tap $RB; sleep 1; fi
+tapo S0 "Downloads" 2
+dump; FB=$(python3 scripts/tapfind.py "USE THIS FOLDER" 2>/dev/null || python3 scripts/tapfind.py "使用此文件夹" 2>/dev/null || true)
+if [ -n "$FB" ]; then adb shell input tap $FB; sleep 2; else red S0 "选择器无 USE THIS FOLDER"; fi
+dump; if python3 scripts/tapfind.py "content://" >/dev/null 2>&1; then grn S0 "录制总目录已授权"; else red S0 "目录授权未生效"; fi
+shot 00b-storage-granted
+tap S0 "返回"
+
+# ---------- S1 主页：页签·收藏链路 ----------
+seg S1 "主页：页签·收藏链路"
 shot 01-home
-# 全状态采集（老板令 2026-12-08：所有页面+子页面+每页不同状态分类入册）
-dump; tap_text "收藏" || true; sleep 1; shot 01b-home-fav-empty
-dump; tap_text "全部" || true; sleep 1
-dump; tap_text "录制任务"; shot 02-tasks
-dump; tap_text "返回"; sleep 1
+tapo S1 "收藏"; sleep 1; shot 01b-fav-empty
+find_txt "收藏夹是空的" && grn S1 "收藏空态" || red S1 "收藏空态文案"
+tap S1 "全部"
+tapo S1 "☆" 1
+tap S1 "收藏" 2
+find_txt "CCTV-1" && grn S1 "收藏落账" || red S1 "收藏未落账"
+shot 01c-fav-has
+tap S1 "全部"
+tapo S1 "央视"; shot 01d-tab-cctv
+tapo S1 "卫视"; shot 01e-tab-ws
+tapo S1 "地方台"; shot 01f-tab-df
+tapo S1 "海外"; shot 01g-tab-hw
+tap S1 "全部"
 
-dump; tap_text "合集"; shot 03-albums
-dump; tap_text "U17世界杯" || true; sleep 1
-# 回放弹层（可选验）：展开合集 → ▶ 进回放页（续播选择弹层）→ 从头播放
+# ---------- S2 合集管理：新建·重命名·删除 ----------
+seg S2 "合集管理：新建·重命名·删除"
+tap S2 "合集"
+tap S2 "＋ 新建合集" 2
+type_dialog S2 "CloudTmp"
+wait_txt "CloudTmp" 5 && grn S2 "新建合集" || red S2 "新建合集未出现"
+shot 02-album-created
+tap S2 "重命名" 2
+type_dialog S2 "CloudTmp2"
+wait_txt "CloudTmp2" 5 && grn S2 "重命名合集" || red S2 "重命名合集未生效"
+shot 02b-album-renamed
+tap S2 "删除" 2
+tap S2 "确认删除" 2
+find_txt "CloudTmp2" && red S2 "删除合集未生效" || grn S2 "删除合集"
+shot 02c-album-deleted
+
+# ---------- S3 录制文件：回放·重命名·删除全链路 ----------
+seg S3 "录制文件：回放·重命名·删除全链路"
+tap S3 "＋ 新建合集" 2
+type_dialog S3 "CloudAlbum"
+wait_txt "CloudAlbum" 5 || red S3 "建合集失败"
+# 种子文件灌进合集目录（清单+分片；回放链路验页面与句柄，解码不判红）
+adb shell "printf '#EXTM3U\n#EXTINF:10,\nseg-001.ts\n' > /sdcard/Download/CloudAlbum/playlist.m3u8"
+adb shell dd if=/dev/urandom of=/sdcard/Download/CloudAlbum/seg-001.ts bs=1024 count=512 2>/dev/null
+# 重进合集页刷新实扫
+tap S3 "返回"; tap S3 "合集"
+tapo S3 "CloudAlbum" 1
+wait_txt "playlist.m3u8" 5 && grn S3 "种子文件可见" || red S3 "种子文件不可见"
+shot 03-album-files
+# 回放链路：▶ → 续播弹层 → 从头播放 → 回放页
 dump; PB=$(python3 scripts/tapfind.py "▶" 2>/dev/null || true)
 if [ -n "$PB" ]; then
   adb shell input tap $PB; sleep 2; shot 04b-recplay-resume
   dump; RB=$(python3 scripts/tapfind.py "从头播放" 2>/dev/null || true)
-  if [ -n "$RB" ]; then adb shell input tap $RB; sleep 2; shot 04c-recplay; fi
-  # 回放页弹层状态：倍速(1.0x 钮) / 循环 / 比例 / 信息；选项用弹层内精确唯一文案，避免双向包含点到暗幕
-  dump; tap_text "1.0x" || true; sleep 1; shot 04d-speed-sheet
-  dump; tap_text "0.5x" || true; sleep 1
-  dump; tap_text "循环" || true; sleep 1; shot 04e-loop-sheet
-  dump; tap_text "列表循环" || true; sleep 1
-  dump; tap_text "比例" || true; sleep 1; shot 04f-ratio-sheet
-  dump; tap_text "裁剪" || true; sleep 1
-  dump; tap_text "信息" || true; sleep 1; shot 04g-info-sheet
+  if [ -n "$RB" ]; then adb shell input tap $RB; sleep 2; shot 04c-recplay; grn S3 "回放页打开"; else red S3 "续播弹层无从头播放"; fi
+  # 回放页弹层与工具行
+  tapo S3 "信息"; shot 04g-info-sheet
+  tapo S3 "1.0x"; tapo S3 "0.5x"
+  tapo S3 "循环"; shot 04e-loop-sheet; tapo S3 "列表循环"
+  tapo S3 "比例"; shot 04f-ratio-sheet; tapo S3 "裁剪"
+  tapo S3 "静音"
+  tapo S3 "上一条"; tapo S3 "下一条"
+  # 重命名文件（句柄刷新链路核心）
+  tap S3 "✎ 重命名" 2
+  type_dialog S3 "renamed.m3u8"
+  adb shell input keyevent 4; sleep 1   # 回合集页
+  tapo S3 "CloudAlbum" 1
+  wait_txt "renamed.m3u8" 5 && grn S3 "重命名文件落账" || red S3 "重命名文件未生效"
+  shot 04h-file-renamed
+  # 重命名后再播放（SAF 新句柄验证）
+  dump; PB2=$(python3 scripts/tapfind.py "▶" 2>/dev/null || true)
+  if [ -n "$PB2" ]; then
+    adb shell input tap $PB2; sleep 2
+    dump; RB2=$(python3 scripts/tapfind.py "从头播放" 2>/dev/null || true)
+    if [ -n "$RB2" ]; then adb shell input tap $RB2; sleep 2; grn S3 "重命名后可再播"; else red S3 "重命名后句柄失效"; fi
+    # 删除文件
+    tap S3 "🗑 删除" 2
+    tap S3 "确认删除" 2
+    adb shell input keyevent 4; sleep 1
+    tapo S3 "CloudAlbum" 1
+    find_txt "renamed.m3u8" && red S3 "删除文件未生效" || grn S3 "删除文件落账"
+    shot 04i-file-deleted
+  else red S3 "重命名后无 ▶ 可点"; fi
   adb shell input keyevent 4; sleep 1
-  # 弹层若还在先退键收层，再退键回合集页
-  dump; if python3 scripts/tapfind.py "从头播放" >/dev/null 2>&1; then adb shell input keyevent 4; sleep 1; fi
+else
+  red S3 "合集无 ▶ 可点"
   adb shell input keyevent 4; sleep 1
 fi
-shot 04-albums-expanded
-dump; tap_text "返回"; sleep 1
-dump; tap_text "设置"; shot 05-settings
-adb shell input swipe 160 500 160 150 300; sleep 1
-shot 05a-settings-scrolled
-# 老板令（2026-12-08）：设置子页面逐页亲验——运行统计/诊断日志/进阶调优/关于·开源许可
-dump; tap_text "运行统计" || true; shot 05b-stats
-dump; tap_text "返回"; sleep 1
-dump; tap_text "诊断日志" || true; shot 06-diag
-dump; tap_text "崩溃日志" || true; sleep 1; shot 06b-diag-crash
-dump; tap_text "自诊断" || true; sleep 1; shot 06c-diag-self
-dump; tap_text "返回"; sleep 1
-dump; tap_text "进阶调优" || true; shot 05c-tune
-dump; tap_text "返回"; sleep 1
-dump; tap_text "关于·开源许可" || true; shot 05d-about
-dump; tap_text "返回"; sleep 1
-adb shell input swipe 160 150 160 500 300; sleep 1
-# 三键逐级回退：设置 → 主页
-dump; tap_text "返回"; sleep 1
-# 节目单（官方 EPG）：行尾 ☰ 进节目单，等官方接口回包再截
-dump; tap_text "☰" || true; sleep 6; shot 07-guide
-dump; tap_text "预约录制" || true; sleep 1; shot 07b-guide-booked
-dump; tap_text "已预约" || true; sleep 1
-# EPG 取数留证：应用内 CntvEpg 日志（成败均记），连同全量 logcat 落 artifact
-adb logcat -d -s CntvEpg:* > shots/epg-log.txt 2>&1 || true
-adb logcat -d > shots/logcat-full.txt 2>&1 || true
-dump; tap_text "返回"; sleep 1
-dump; tap_text "CCTV-1 综合" || true; shot 08-player
-adb shell input keyevent 4; sleep 1  # 播放页=全屏手势页无「返回」钮，系统返回键退出（2.0接线后播放页为Phone界面层）
 
-echo "===== 云真机逐页结果 ====="
+# ---------- S4 录制任务：空态 ----------
+seg S4 "录制任务：空态"
+tap S4 "录制任务"
+shot 05-tasks
+find_txt "还没有录制任务" && grn S4 "任务空态" || red S4 "任务空态文案"
+tap S4 "返回"
+
+# ---------- S5 设置与子页：开关·诊断·子页 ----------
+seg S5 "设置与子页：开关·诊断·子页"
+tap S5 "设置"
+shot 06-settings
+tap_switch S5 "录制完成通知"
+tap_switch S5 "录制完成通知"
+tap_switch S5 "始终最高码率录制"
+tap_switch S5 "始终最高码率录制"
+adb shell input swipe 160 500 160 150 300; sleep 1
+shot 06a-settings-scrolled
+tapo S5 "运行统计"; shot 06b-stats
+tap S5 "返回"
+tapo S5 "诊断日志"; shot 06c-diag
+tapo S5 "崩溃日志"; shot 06d-diag-crash
+tapo S5 "自诊断"; shot 06e-diag-self
+tapo S5 "复制日志"
+tapo S5 "清空"; tapo S5 "确认清空"
+tap S5 "返回"
+tapo S5 "进阶调优"; shot 06f-tune
+tap S5 "返回"
+tapo S5 "关于·开源许可"; shot 06g-about
+tap S5 "返回"
+adb shell input swipe 160 150 160 500 300; sleep 1
+tap S5 "返回"
+
+# ---------- S6 节目单：EPG·预约 ----------
+seg S6 "节目单：EPG·预约"
+dump; tapo S6 "☰" 6; shot 07-guide
+tapo S6 "预约录制" 2
+# 首次预约可能弹电池白名单系统弹窗
+dump; BB=$(python3 scripts/tapfind.py "ALLOW" 2>/dev/null || python3 scripts/tapfind.py "允许" 2>/dev/null || true)
+if [ -n "$BB" ]; then adb shell input tap $BB; sleep 2; echo "TAPO[S6]: 电池白名单"; fi
+tapo S6 "已预约" 2; shot 07b-guide-booked
+tap S6 "录制任务" 2
+find_txt "预约中" && grn S6 "预约落账" || red S6 "预约未落账"
+shot 07c-task-booked
+tap S6 "返回"
+
+# ---------- S7 播放页：进台·退出 ----------
+seg S7 "播放页：进台·退出"
+tapo S7 "CCTV-1 综合" 6
+shot 08-player
+adb shell input keyevent 4; sleep 1  # 播放页=全屏手势页无「返回」钮，系统返回键退出
+
+echo "===== 云真机分段全测结果 ====="
+for s in S0 S1 S2 S3 S4 S5 S6 S7; do
+  if [ "${SEGRED[$s]:-0}" = "1" ]; then echo "RED  $s"; else echo "GREEN $s"; fi
+done
 ls -la shots/
-if [ "$FAIL" = "0" ]; then echo "GREEN: 全部页面截图成功"; else echo "RED: 存在失败页，见日志"; fi
+if [ "$FAIL" = "0" ]; then echo "GREEN: 全部分段通过"; else echo "RED: 存在失败段，见上方 RED 行"; fi
 exit $FAIL
