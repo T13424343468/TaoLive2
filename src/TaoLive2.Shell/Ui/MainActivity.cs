@@ -594,19 +594,43 @@ public class MainActivity : Activity
         _ => $"{b}B",
     };
 
-    /// <summary>文本输入弹窗（新建/重命名合集与录制文件共用）。</summary>
+    /// <summary>文本输入弹窗（新建/重命名合集与录制文件共用）。
+    /// 云测实锤（Run#45）：系统 AlertDialog 的 EditText 不进 uiautomator dump（标题按钮进、输入框不进），
+    /// 云测定位不到输入框，新建/重命名全断。改自绘覆盖层（与 ShowSheet 同一套玻璃材质）：
+    /// 输入框在主窗口视图树里，云测可定位可输入；返回键经 _sheetDim 同一收口先收本层。</summary>
     private void PromptText(string title, string hint, Action<string> onOk)
     {
+        CloseSheet(); // 单弹层口径：先收旧层再开新层
+        var dim = new FrameLayout(this) { Background = new ColorDrawable(Color.ParseColor("#66000000")) };
+        var card = GlassCard();
+        card.SetPadding((int)InkGlass.Dp(this, 18), (int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 18), (int)InkGlass.Dp(this, 16));
+        card.Click += (_, _) => { }; // 吃掉卡片空白点击，防误触收层
+        card.AddView(Text(title, 16, InkGlass.Ink, bold: true));
+        card.AddView(Gap(8));
         var input = new EditText(this) { Hint = hint };
         input.SetSingleLine(true);
-        input.RequestFocus(); // 云测实锤：不主动拿焦点，输入事件落空
-        var dialog = new AlertDialog.Builder(this)!
-            .SetTitle(title)!
-            .SetView(input)!
-            .SetPositiveButton("确定", (_, _) => { var v = input.Text?.Trim(); if (!string.IsNullOrEmpty(v)) onOk(v); })!
-            .SetNegativeButton("取消", (_, _) => { })!
-            .Create()!;
-        dialog.Show();
+        input.SetTextSize(Android.Util.ComplexUnitType.Sp, UiScale.Sp(14));
+        input.SetTextColor(InkGlass.Col(InkGlass.Ink));
+        input.SetHintTextColor(InkGlass.Col(InkGlass.Ink3));
+        input.Background = InkGlass.GlassPill(this, 10);
+        input.SetPadding((int)InkGlass.Dp(this, 12), (int)InkGlass.Dp(this, 10), (int)InkGlass.Dp(this, 12), (int)InkGlass.Dp(this, 10));
+        card.AddView(input, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
+        card.AddView(Gap(12));
+        var btns = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        btns.SetGravity(GravityFlags.End);
+        btns.AddView(Pill("取消", () => CloseSheet()));
+        btns.AddView(Pill("确定", () => { var v = input.Text?.Trim(); if (!string.IsNullOrEmpty(v)) onOk(v); CloseSheet(); }));
+        card.AddView(btns);
+        // 卡片置顶（云测实锤：320x640 小屏 IME 占下半屏，居中卡片的按钮会被键盘盖住点不到）
+        var wrap = new FrameLayout(this);
+        var lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top);
+        lp.SetMargins((int)InkGlass.Dp(this, 24), (int)InkGlass.Dp(this, 48), (int)InkGlass.Dp(this, 24), 0);
+        wrap.AddView(card, lp);
+        dim.AddView(wrap);
+        dim.Click += (_, _) => CloseSheet();
+        _root.AddView(dim, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+        _sheetDim = dim;
+        input.RequestFocus(); // 主动拿焦点：键盘弹出，input text 直落输入框
     }
 
     // ---------- 设置 ----------

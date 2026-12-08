@@ -53,13 +53,18 @@ tapn(){
 }
 find_txt(){ dump; python3 scripts/tapfind.py "$1" >/dev/null 2>&1; }
 wait_txt(){ local want=$1 n=${2:-5}; for i in $(seq "$n"); do find_txt "$want" && return 0; sleep 2; done; return 1; }
-# 弹窗输入：点输入框→输入→确定
+# 弹窗输入：点输入框→输入→确定（输入框 MISS 时全量打印可见文本并存 dump，供下一轮实锤）
 type_dialog(){
   local sg=$1 text=$2 ok=${3:-确定}
   for attempt in 1 2; do
     dump
     local eb; eb=$(python3 scripts/tapfind.py --edittext 2>/dev/null) || true
-    if [ -n "$eb" ]; then adb shell input tap $eb; sleep 1; else echo "MISS[$sg]: 输入框"; red "$sg" "edittext"; fi
+    if [ -n "$eb" ]; then adb shell input tap $eb; sleep 1; else
+      echo "MISS[$sg]: 输入框 —— 当前界面可见文本："
+      python3 scripts/tapfind.py --list 2>/dev/null | head -25 || true
+      cp ui.xml "shots/dump-$sg-edittext-attempt$attempt.xml" 2>/dev/null || true
+      red "$sg" "edittext"
+    fi
     adb shell input text "$text"; sleep 1
     dump
     local got; got=$(python3 scripts/tapfind.py --edittext-text 2>/dev/null || echo "")
@@ -234,6 +239,13 @@ tap S5 "返回"
 
 # ---------- S6 节目单：EPG·预约 ----------
 seg S6 "节目单：EPG·预约"
+# Run#45 实锤：跑测时刻（UTC 16:05=北京 00:05）当日档全播完，Bookable=EndEpoch>now 全 false，无可预约档。
+# EPG epoch 是绝对时间（unix 秒往返还原），拨时区无效；拨设备时钟到当天 08:00（首档 09:37 前），保证有未播档可预约。
+# google_apis 镜像支持 adb root；若网络授时回拨导致仍无可预约档，按红上报（下轮实锤）
+D=$(adb shell date +%m%d%Y | tr -d '\r')
+adb root >/dev/null 2>&1; sleep 3; adb wait-for-device
+adb shell date "${D:0:2}${D:2:2}0800${D:4:4}.00" >/dev/null 2>&1 || adb shell su 0 date "${D:0:2}${D:2:2}0800${D:4:4}.00" >/dev/null 2>&1 || true
+echo "CLOCK[S6]: $(adb shell date | tr -d '\r')"
 dump; tapo S6 "☰" 6; shot 07-guide
 # 可预约档在列表下方（正播/已播档无预约钮），滚动查找
 BOOKED=0
