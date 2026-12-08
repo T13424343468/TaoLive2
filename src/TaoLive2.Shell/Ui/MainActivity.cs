@@ -28,7 +28,6 @@ public class MainActivity : Activity
     private IReadOnlyList<Channel> _channels = [];
     private Favorites _favs = default!;
     private string _tab = "全部";
-    private readonly ISet<string> _booked = new HashSet<string>();
     private readonly ISet<string> _expanded = new HashSet<string>();
     // 三键导航（2026-12-08 老板令「三键导航」）：页面回退栈，系统返回键逐级回退，手势/三键通用
     private readonly Stack<string> _navStack = new();
@@ -406,9 +405,9 @@ public class MainActivity : Activity
             it => Show("player"),
             it =>
             {
-                if (_booked.Remove(it.Time)) ShowToast(this, "已取消预约");
-                else { _booked.Add(it.Time); ShowToast(this, "已预约录制 · " + it.Name); }
-                ((GuideAdapter)_guideList!.Adapter!).NotifyDataSetChanged();
+                // 云测实锤修复（2026-12-08）：预约账本在适配器内，外部账恒空导致按钮文案不更新
+                bool booked = ((GuideAdapter)_guideList!.Adapter!).ToggleBook(it.Time);
+                ShowToast(this, booked ? "已预约录制 · " + it.Name : "已取消预约");
             });
         page.AddView(_guideList, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f));
         return page;

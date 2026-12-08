@@ -347,6 +347,14 @@ public sealed class GuideAdapter : BaseAdapter<Epg.Item>
         NotifyDataSetChanged();
     }
 
+    /// <summary>切换预约态并整列刷新（云测实锤修复 2026-12-08：此前回调改的是外部账，本表恒空，预约后按钮文案永不更新）。</summary>
+    public bool ToggleBook(string time)
+    {
+        if (!_booked.Remove(time)) _booked.Add(time);
+        NotifyDataSetChanged();
+        return _booked.Contains(time);
+    }
+
     public override Epg.Item this[int position] => _items[position];
     public override int Count => _items.Count;
     public override long GetItemId(int position) => position;

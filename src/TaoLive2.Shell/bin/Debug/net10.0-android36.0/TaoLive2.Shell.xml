@@ -175,6 +175,9 @@
         <member name="M:TaoLive2.Shell.GuideAdapter.SetItems(System.Collections.Generic.List{TaoLive2.Shell.Data.Epg.Item})">
             <summary>外部灌入正式 EPG（CntvEpg 官方数据）；演示数据回落由调用方决定。</summary>
         </member>
+        <member name="M:TaoLive2.Shell.GuideAdapter.ToggleBook(System.String)">
+            <summary>切换预约态并整列刷新（云测实锤修复 2026-12-08：此前回调改的是外部账，本表恒空，预约后按钮文案永不更新）。</summary>
+        </member>
         <member name="M:TaoLive2.Shell.GuideAdapter.MakeBtn(System.String)">
             <summary>节目卡操作钮（老板令「看看还有没有类似的问题」：系统老式 Button 退场——默认阴影/最小尺寸与玻璃胶囊不搭，
             改 TextView 玻璃胶囊，与壳 Pill 同一套材质）。</summary>
