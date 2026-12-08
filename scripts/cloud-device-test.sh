@@ -96,7 +96,7 @@ find_txt "收藏夹是空的" && grn S1 "收藏空态" || red S1 "收藏空态�
 tap S1 "全部"
 tapo S1 "☆" 1
 tap S1 "收藏" 2
-find_txt "CCTV-1" && grn S1 "收藏落账" || red S1 "收藏未落账"
+find_txt "CCTV1综合" && grn S1 "收藏落账" || red S1 "收藏未落账"
 shot 01c-fav-has
 tap S1 "全部"
 tapo S1 "央视"; shot 01d-tab-cctv
@@ -209,10 +209,17 @@ tap S5 "返回"
 # ---------- S6 节目单：EPG·预约 ----------
 seg S6 "节目单：EPG·预约"
 dump; tapo S6 "☰" 6; shot 07-guide
-tapo S6 "预约录制" 2
-# 首次预约可能弹电池白名单系统弹窗
-dump; BB=$(python3 scripts/tapfind.py "ALLOW" 2>/dev/null || python3 scripts/tapfind.py "允许" 2>/dev/null || true)
-if [ -n "$BB" ]; then adb shell input tap $BB; sleep 2; echo "TAPO[S6]: 电池白名单"; fi
+# 可预约档在列表下方（正播/已播档无预约钮），滚动查找
+BOOKED=0
+for i in 1 2 3 4 5 6; do
+  dump; BB=$(python3 scripts/tapfind.py "预约录制" 2>/dev/null || true)
+  if [ -n "$BB" ]; then adb shell input tap $BB; sleep 2; BOOKED=1; echo "TAP[S6]: 预约录制"; break; fi
+  adb shell input swipe 540 1800 540 700 300; sleep 1
+done
+[ "$BOOKED" = "1" ] || red S6 "无可预约档"
+# 首次预约可能弹电池白名单系统弹窗，先允许回应用
+dump; BAT=$(python3 scripts/tapfind.py "ALLOW" 2>/dev/null || python3 scripts/tapfind.py "允许" 2>/dev/null || true)
+if [ -n "$BAT" ]; then adb shell input tap $BAT; sleep 2; echo "TAPO[S6]: 电池白名单"; fi
 tapo S6 "已预约" 2; shot 07b-guide-booked
 tap S6 "录制任务" 2
 find_txt "预约中" && grn S6 "预约落账" || red S6 "预约未落账"
@@ -221,7 +228,7 @@ tap S6 "返回"
 
 # ---------- S7 播放页：进台·退出 ----------
 seg S7 "播放页：进台·退出"
-tapo S7 "CCTV-1 综合" 6
+tapo S7 "CCTV1综合" 6
 shot 08-player
 adb shell input keyevent 4; sleep 1  # 播放页=全屏手势页无「返回」钮，系统返回键退出
 
