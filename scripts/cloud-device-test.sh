@@ -55,12 +55,12 @@ find_txt(){ dump; python3 scripts/tapfind.py "$1" >/dev/null 2>&1; }
 wait_txt(){ local want=$1 n=${2:-5}; for i in $(seq "$n"); do find_txt "$want" && return 0; sleep 2; done; return 1; }
 # 弹窗输入：点输入框→输入→确定
 type_dialog(){
-  local sg=$1 text=$2
+  local sg=$1 text=$2 ok=${3:-确定}
   dump
   local eb; eb=$(python3 scripts/tapfind.py --edittext 2>/dev/null) || true
   if [ -n "$eb" ]; then adb shell input tap $eb; sleep 1; else echo "MISS[$sg]: 输入框"; red "$sg" "edittext"; fi
   adb shell input text "$text"; sleep 1
-  tap "$sg" "确定" 2
+  tap "$sg" "$ok" 2
 }
 # 开关行右侧玻璃开关点击
 tap_switch(){
@@ -82,6 +82,17 @@ tapo S0 "更改录制目录" 3
 # 系统选择器：开抽屉 → Downloads → USE THIS FOLDER
 dump; RB=$(python3 scripts/tapfind.py "Show roots" 2>/dev/null || true); if [ -n "$RB" ]; then adb shell input tap $RB; sleep 1; fi
 tapo S0 "Downloads" 2
+# Run#42 实锤：Download 根目录被隐私策略禁选（Can't use this folder），新建子文件夹再授权
+dump
+if python3 scripts/tapfind.py "Can't use this folder" >/dev/null 2>&1 || python3 scripts/tapfind.py "USE THIS FOLDER" >/dev/null 2>&1; then
+  dump; NB=$(python3 scripts/tapfind.py "CREATE NEW FOLDER" 2>/dev/null || true)
+  if [ -n "$NB" ]; then
+    adb shell input tap $NB; sleep 2
+    type_dialog S0 "TaoLiveRoot" "CREATE" || true
+    dump; OKB=$(python3 scripts/tapfind.py "CREATE" 2>/dev/null || python3 scripts/tapfind.py "OK" 2>/dev/null || true)
+    if [ -n "$OKB" ]; then adb shell input tap $OKB; sleep 2; fi
+  fi
+fi
 dump; FB=$(python3 scripts/tapfind.py "USE THIS FOLDER" 2>/dev/null || python3 scripts/tapfind.py "使用此文件夹" 2>/dev/null || true)
 if [ -n "$FB" ]; then adb shell input tap $FB; sleep 2; else red S0 "选择器无 USE THIS FOLDER"; fi
 dump; if python3 scripts/tapfind.py "content://" >/dev/null 2>&1; then grn S0 "录制总目录已授权"; else red S0 "目录授权未生效"; fi
@@ -127,8 +138,8 @@ tap S3 "＋ 新建合集" 2
 type_dialog S3 "CloudAlbum"
 wait_txt "CloudAlbum" 5 || red S3 "建合集失败"
 # 种子文件灌进合集目录（清单+分片；回放链路验页面与句柄，解码不判红）
-adb shell "printf '#EXTM3U\n#EXTINF:10,\nseg-001.ts\n' > /sdcard/Download/CloudAlbum/playlist.m3u8"
-adb shell dd if=/dev/urandom of=/sdcard/Download/CloudAlbum/seg-001.ts bs=1024 count=512 2>/dev/null
+adb shell "printf '#EXTM3U\n#EXTINF:10,\nseg-001.ts\n' > /sdcard/Download/TaoLiveRoot/CloudAlbum/playlist.m3u8"
+adb shell dd if=/dev/urandom of=/sdcard/Download/TaoLiveRoot/CloudAlbum/seg-001.ts bs=1024 count=512 2>/dev/null
 # 重进合集页刷新实扫
 tap S3 "返回"; tap S3 "合集"
 tapo S3 "CloudAlbum" 1
