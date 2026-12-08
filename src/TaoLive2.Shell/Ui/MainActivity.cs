@@ -1125,7 +1125,12 @@ public class MainActivity : Activity
         body.AddView(Text($"当前目录：{RecPrefs.RootDisplay}", 12, InkGlass.Ink3));
         var newBtn = Pill("＋ 新建合集", () => PromptText("新建合集", "合集名称", name =>
         {
-            try { RecStorage.Open(this)?.CreateAlbum(name); }
+            try
+            {
+                var st = RecStorage.Open(this);
+                if (st is null) Android.Util.Log.Info("TaoLive2Shell", "CreateAlbum SKIP: storage null"); // 云测链路实锤用
+                else { var h = st.CreateAlbum(name); Android.Util.Log.Info("TaoLive2Shell", "CreateAlbum OK: " + h); } // 云测链路实锤用
+            }
             catch (Exception ex)
             {
                 Android.Util.Log.Info("TaoLive2Shell", "CreateAlbum FAIL: " + ex.Message); // 云测链路实锤用

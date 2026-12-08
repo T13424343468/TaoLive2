@@ -156,7 +156,7 @@ seg S2 "合集管理：新建·重命名·删除"
 tap S2 "合集"
 tap S2 "＋ 新建合集" 2
 type_dialog S2 "CloudTmp"
-wait_txt "CloudTmp" 5 && grn S2 "新建合集" || { red S2 "新建合集未出现"; shot diag-S2-after-fail; adb logcat -d > shots/logcat-S2.txt 2>&1 || true; }
+wait_txt "CloudTmp" 5 && grn S2 "新建合集" || { red S2 "新建合集未出现"; shot diag-S2-after-fail; echo "== SAF 总目录地面真相（Run#48 实锤：确定回调已触发、无 FAIL 日志，验目录是否真建成）"; adb shell ls -la /sdcard/Download/TaoLiveRoot/ 2>&1; adb logcat -d | grep -E "TaoLive2Shell" > shots/logcat-S2.txt 2>&1 || true; adb logcat -d > shots/logcat-S2-full.txt 2>&1 || true; }
 shot 02-album-created
 tap S2 "重命名" 2
 type_dialog S2 "CloudTmp2"
@@ -277,8 +277,10 @@ sleep 5
 dump; BAT=$(python3 scripts/tapfind.py "ALLOW" 2>/dev/null || python3 scripts/tapfind.py "允许" 2>/dev/null || true)
 if [ -n "$BAT" ]; then adb shell input tap $BAT; sleep 2; echo "TAPO[S6]: 电池白名单"; fi
 tapo S6 "已预约" 2; shot 07b-guide-booked
+# Run#48 实锤：「录制任务」入口在主页顶栏，当前停在节目单页 → MISS。先返回主页再进录制任务
+tap S6 "返回" 2
 tap S6 "录制任务" 2
-find_txt "预约中" && grn S6 "预约落账" || { red S6 "预约未落账"; shot diag-S6-after-fail; adb logcat -d > shots/logcat-S6.txt 2>&1 || true; }
+find_txt "预约中" && grn S6 "预约落账" || { red S6 "预约未落账"; shot diag-S6-after-fail; adb logcat -d | grep -E "TaoLive2Shell" > shots/logcat-S6.txt 2>&1 || true; adb logcat -d > shots/logcat-S6-full.txt 2>&1 || true; }
 shot 07c-task-booked
 tap S6 "返回"
 

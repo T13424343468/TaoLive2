@@ -243,8 +243,11 @@ public sealed class RecStorage
             while (cursor.MoveToNext())
             {
                 var name = cursor.GetString(cursor.GetColumnIndex(DocumentsContract.Document.ColumnDisplayName)) ?? "";
-                var isDir = cursor.GetInt(cursor.GetColumnIndex(DocumentsContract.Document.ColumnMimeType))
-                    == DocumentsContract.Document.MimeTypeDir.GetHashCode();
+                // 云测 Run#48 实锤：MIME 列是字符串（"vnd.android.document/directory"），GetInt 对非数字串恒返 0，
+                // 与 MimeTypeDir.GetHashCode()（C# 串哈希）永不相等 → isDir 恒 false → ListAlbums 永远空、合集建了也看不见。
+                // 改按字符串原值比较。
+                var mime = cursor.GetString(cursor.GetColumnIndex(DocumentsContract.Document.ColumnMimeType)) ?? "";
+                var isDir = mime == DocumentsContract.Document.MimeTypeDir;
                 var size = cursor.GetLong(cursor.GetColumnIndex(DocumentsContract.Document.ColumnSize));
                 var docId = cursor.GetString(cursor.GetColumnIndex(DocumentsContract.Document.ColumnDocumentId))!;
                 var uri = DocumentsContract.BuildDocumentUriUsingTree(dirUri, docId)!;
