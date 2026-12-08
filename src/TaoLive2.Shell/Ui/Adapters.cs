@@ -319,7 +319,7 @@ public sealed class GuideAdapter : BaseAdapter<Epg.Item>
     {
         public TextView Time = default!, Name = default!, Range = default!;
         public LinearLayout Btns = default!;
-        public Button Play = default!, Book = default!;
+        public TextView Play = default!, Book = default!;
         public Epg.Item? It;
     }
 
@@ -413,11 +413,14 @@ public sealed class GuideAdapter : BaseAdapter<Epg.Item>
         return row;
     }
 
-    private Button MakeBtn(string text)
+    /// <summary>节目卡操作钮（老板令「看看还有没有类似的问题」：系统老式 Button 退场——默认阴影/最小尺寸与玻璃胶囊不搭，
+    /// 改 TextView 玻璃胶囊，与壳 Pill 同一套材质）。</summary>
+    private TextView MakeBtn(string text)
     {
-        var b = new Button(_ctx) { Text = text, TextSize = UiScale.Sp(12) };
+        var b = new TextView(_ctx) { Text = text };
+        b.SetTextSize(Android.Util.ComplexUnitType.Sp, UiScale.Sp(12));
         b.SetTextColor(InkGlass.Col(InkGlass.Azure));
-        b.Background = InkGlass.GlassPill(_ctx, 8);
+        b.Background = InkGlass.Rippled(_ctx, InkGlass.GlassPill(_ctx, 8), 8);
         b.SetPadding((int)InkGlass.Dp(_ctx, 12), (int)InkGlass.Dp(_ctx, 4), (int)InkGlass.Dp(_ctx, 12), (int)InkGlass.Dp(_ctx, 4));
         var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent);
         lp.MarginEnd = (int)InkGlass.Dp(_ctx, 8);

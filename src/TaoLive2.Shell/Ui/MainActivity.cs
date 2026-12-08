@@ -388,8 +388,9 @@ public class MainActivity : Activity
         tt.AddView(_guideTitle);
         tt.AddView(_guideSub);
         head.AddView(tt);
-        // 界面打磨：同步中转圈（官方数据回来即隐）
+        // 界面打磨：同步中转圈（官方数据回来即隐）；系统默认转圈颜色不跟品牌，染品牌蓝（老板令「看看还有没有类似的问题」）
         _epgSpin = new ProgressBar(this);
+        _epgSpin.IndeterminateTintList = Android.Content.Res.ColorStateList.ValueOf(InkGlass.Col(InkGlass.Azure));
         var spinLp = new LinearLayout.LayoutParams((int)InkGlass.Dp(this, 18), (int)InkGlass.Dp(this, 18));
         spinLp.MarginStart = (int)InkGlass.Dp(this, 8);
         head.AddView(_epgSpin, spinLp);

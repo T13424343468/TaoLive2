@@ -175,6 +175,10 @@
         <member name="M:TaoLive2.Shell.GuideAdapter.SetItems(System.Collections.Generic.List{TaoLive2.Shell.Data.Epg.Item})">
             <summary>外部灌入正式 EPG（CntvEpg 官方数据）；演示数据回落由调用方决定。</summary>
         </member>
+        <member name="M:TaoLive2.Shell.GuideAdapter.MakeBtn(System.String)">
+            <summary>节目卡操作钮（老板令「看看还有没有类似的问题」：系统老式 Button 退场——默认阴影/最小尺寸与玻璃胶囊不搭，
+            改 TextView 玻璃胶囊，与壳 Pill 同一套材质）。</summary>
+        </member>
         <member name="T:TaoLive2.Shell.ChannelListView">
             <summary>
             频道列表视图（拖动排序载体，vc146）：拖动中接管触摸流——Move 跟手换位、Up/Cancel 落位，
