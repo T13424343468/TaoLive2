@@ -619,7 +619,13 @@ public class MainActivity : Activity
         var btns = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         btns.SetGravity(GravityFlags.End);
         btns.AddView(Pill("取消", () => CloseSheet()));
-        btns.AddView(Pill("确定", () => { var v = input.Text?.Trim(); if (!string.IsNullOrEmpty(v)) onOk(v); CloseSheet(); }));
+        btns.AddView(Pill("确定", () =>
+        {
+            var v = input.Text?.Trim();
+            Android.Util.Log.Info("TaoLive2Shell", $"PromptText 确定 v='{v}'"); // 云测链路实锤用
+            if (!string.IsNullOrEmpty(v)) onOk(v);
+            CloseSheet();
+        }));
         card.AddView(btns);
         // 卡片置顶（云测实锤：320x640 小屏 IME 占下半屏，居中卡片的按钮会被键盘盖住点不到）
         var wrap = new FrameLayout(this);
@@ -1119,7 +1125,12 @@ public class MainActivity : Activity
         body.AddView(Text($"当前目录：{RecPrefs.RootDisplay}", 12, InkGlass.Ink3));
         var newBtn = Pill("＋ 新建合集", () => PromptText("新建合集", "合集名称", name =>
         {
-            try { RecStorage.Open(this)?.CreateAlbum(name); } catch (Exception ex) { ShowToast(this, "建合集失败：" + ex.Message); }
+            try { RecStorage.Open(this)?.CreateAlbum(name); }
+            catch (Exception ex)
+            {
+                Android.Util.Log.Info("TaoLive2Shell", "CreateAlbum FAIL: " + ex.Message); // 云测链路实锤用
+                ShowToast(this, "建合集失败：" + ex.Message);
+            }
             RenderAlbums();
         }));
         newBtn.SetPadding((int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 8));

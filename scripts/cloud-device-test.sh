@@ -83,6 +83,11 @@ type_dialog(){
     echo "RETRY[$sg]: 输入未落框(got='$got')"
     adb shell input keyevent 67 67 67 67 67 67 67 67 67 67 67 67 2>/dev/null || true; sleep 1
   done
+  # Run#47 实锤：输入回读通过、确定也点到，但合集没建成——先收键盘再点确定（防 IME 干扰），点前截图存地面真相
+  if adb shell dumpsys input_method 2>/dev/null | tr -d '\r' | grep -q "mInputShown=true"; then
+    adb shell input keyevent 4; sleep 1; echo "IME[$sg]: 收键盘"
+  fi
+  shot "diag-$sg-before-ok"
   tap "$sg" "$ok" 2
 }
 # 开关行右侧玻璃开关点击
@@ -151,7 +156,7 @@ seg S2 "合集管理：新建·重命名·删除"
 tap S2 "合集"
 tap S2 "＋ 新建合集" 2
 type_dialog S2 "CloudTmp"
-wait_txt "CloudTmp" 5 && grn S2 "新建合集" || red S2 "新建合集未出现"
+wait_txt "CloudTmp" 5 && grn S2 "新建合集" || { red S2 "新建合集未出现"; shot diag-S2-after-fail; adb logcat -d > shots/logcat-S2.txt 2>&1 || true; }
 shot 02-album-created
 tap S2 "重命名" 2
 type_dialog S2 "CloudTmp2"
@@ -266,12 +271,14 @@ for i in 1 2 3 4 5 6 7 8 9 10; do
   swipe_up; sleep 1
 done
 [ "$BOOKED" = "1" ] || red S6 "无可预约档"
+# Run#47 实锤：预约点击生效（截图见已预约）但随后 dump 全陈旧——预约落账走账本+前台服务，UI 线程忙时 a11y 树滞后，先等稳再验
+sleep 5
 # 首次预约可能弹电池白名单系统弹窗，先允许回应用
 dump; BAT=$(python3 scripts/tapfind.py "ALLOW" 2>/dev/null || python3 scripts/tapfind.py "允许" 2>/dev/null || true)
 if [ -n "$BAT" ]; then adb shell input tap $BAT; sleep 2; echo "TAPO[S6]: 电池白名单"; fi
 tapo S6 "已预约" 2; shot 07b-guide-booked
 tap S6 "录制任务" 2
-find_txt "预约中" && grn S6 "预约落账" || red S6 "预约未落账"
+find_txt "预约中" && grn S6 "预约落账" || { red S6 "预约未落账"; shot diag-S6-after-fail; adb logcat -d > shots/logcat-S6.txt 2>&1 || true; }
 shot 07c-task-booked
 tap S6 "返回"
 
