@@ -43,6 +43,13 @@ jobs:
           ls -l /dev/kvm || true
           sudo chmod 666 /dev/kvm
 
+      - name: 央视网连通性诊断（模拟器出口=构建机出口，老板令：谷歌模拟器可连通央视）
+        run: |
+          echo "== curl api.cntv.cn EPG（cctv1 今日）=="
+          curl -sS -m 10 -o /tmp/cntv.json -w "HTTP %{http_code} time %{time_total}s size %{size_download}\n" \
+            "https://api.cntv.cn/epg/epginfo?serviceId=tvcctv&c=cctv1&d=$(date +%Y%m%d)" || echo "curl failed rc=$?"
+          head -c 300 /tmp/cntv.json; echo
+
       - name: 云真机逐页验证
         uses: reactivecircus/android-emulator-runner@v2
         with:

@@ -41,18 +41,24 @@ public static class CntvEpg
          : CntvIds.TryGetValue(ch.Name, out var byName) ? byName
          : null;
 
-    /// <summary>拉取指定台今日节目单（当天全档）；映射外/失败/无数据 null。</summary>
+    private const string LogTag = "CntvEpg";
+
+    /// <summary>拉取指定台今日节目单（当天全档）；映射外/失败/无数据 null。成败均留日志供云测取证。</summary>
     public static List<Entry>? Fetch(string cntvId)
     {
         var day = DateTime.Now.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+        var url = string.Format(UrlFmt, cntvId, day);
         try
         {
             using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(6) };
-            var body = http.GetStringAsync(string.Format(UrlFmt, cntvId, day)).ConfigureAwait(false).GetAwaiter().GetResult();
-            return Parse(body, DateTime.Now);
+            var body = http.GetStringAsync(url).ConfigureAwait(false).GetAwaiter().GetResult();
+            var list = Parse(body, DateTime.Now);
+            Android.Util.Log.Info(LogTag, $"fetch ok {cntvId} entries={list?.Count ?? 0} bytes={body.Length}");
+            return list;
         }
-        catch
+        catch (System.Exception ex)
         {
+            Android.Util.Log.Warn(LogTag, $"fetch fail {cntvId} url={url} {ex.GetType().Name}: {ex.Message}");
             return null; // 失败静默：EPG 缺失不影响壳
         }
     }

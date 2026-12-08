@@ -61,6 +61,9 @@ dump; tap_text "返回"; sleep 1
 dump; tap_text "返回"; sleep 1
 # 节目单（官方 EPG）：行尾 ☰ 进节目单，等官方接口回包再截
 dump; tap_text "☰" || true; sleep 6; shot 07-guide
+# EPG 取数留证：应用内 CntvEpg 日志（成败均记），连同全量 logcat 落 artifact
+adb logcat -d -s CntvEpg:* > shots/epg-log.txt 2>&1 || true
+adb logcat -d > shots/logcat-full.txt 2>&1 || true
 dump; tap_text "返回"; sleep 1
 dump; tap_text "CCTV-1 综合" || true; shot 08-player
 dump; tap_text "返回"; sleep 1
