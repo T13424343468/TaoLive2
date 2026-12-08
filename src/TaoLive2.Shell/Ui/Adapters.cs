@@ -284,7 +284,8 @@ public sealed class ChannelAdapter : BaseAdapter<object>
         holder.Sub.SetTextColor(InkGlass.Col(InkGlass.Ink3));
         cn.AddView(holder.Name);
         cn.AddView(holder.Sub);
-        row.AddView(cn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
+        // 界面打磨三轮：权重再平衡——台名块 1.4f，正播行 1.2f（小屏台名不再被截成「CCT…」）
+        row.AddView(cn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1.4f));
 
         // 正在播：绿点 + 节目名（当天节目表连播表口径）
         holder.LiveBox = new LinearLayout(_ctx) { Orientation = Orientation.Horizontal };
@@ -298,7 +299,7 @@ public sealed class ChannelAdapter : BaseAdapter<object>
         holder.LiveName.Ellipsize = Android.Text.TextUtils.TruncateAt.End;
         holder.LiveBox.AddView(holder.LiveDot);
         holder.LiveBox.AddView(holder.LiveName);
-        var liveLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1.6f);
+        var liveLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1.2f);
         liveLp.MarginEnd = (int)InkGlass.Dp(_ctx, 6);
         row.AddView(holder.LiveBox, liveLp);
 

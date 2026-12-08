@@ -18,6 +18,7 @@ namespace TaoLive2.Shell;
 /// </summary>
 [Activity(Label = "TaoLive 2.0", MainLauncher = true, Exported = true,
     LaunchMode = LaunchMode.SingleTask,
+    Theme = "@android:style/Theme.Material.Light.NoActionBar",
     ScreenOrientation = ScreenOrientation.Portrait,
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.KeyboardHidden)]
 public class MainActivity : Activity
@@ -32,6 +33,8 @@ public class MainActivity : Activity
     // 三键导航（2026-12-08 老板令「三键导航」）：页面回退栈，系统返回键逐级回退，手势/三键通用
     private readonly Stack<string> _navStack = new();
     private string _current = "home";
+    // 界面打磨三轮：弹层暗幕句柄——返回键先关弹层再退页
+    private FrameLayout? _sheetDim;
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -85,17 +88,28 @@ public class MainActivity : Activity
         if (key == "recplay") ShowResumeDialog(); // v3.1 口径：打开文件先弹续播选择
     }
 
-    /// <summary>页头「返回」钮与系统返回键同一口径：逐级回退。</summary>
+    /// <summary>页头「返回」钮与系统返回键同一口径：先关弹层，再逐级回退。</summary>
     private void GoBack()
     {
+        if (CloseSheet()) return;
         if (_navStack.Count > 0) Show(_navStack.Pop(), push: false);
         else Finish();
     }
 
     public override void OnBackPressed()
     {
+        if (CloseSheet()) return;
         if (_navStack.Count > 0) Show(_navStack.Pop(), push: false);
         else Finish();
+    }
+
+    /// <summary>界面打磨三轮：有弹层时返回键先收弹层（不退页）；无弹层返回 false。</summary>
+    private bool CloseSheet()
+    {
+        if (_sheetDim is null) return false;
+        _root.RemoveView(_sheetDim);
+        _sheetDim = null;
+        return true;
     }
 
     private LinearLayout PageShell(string title, string subtitle, Action<LinearLayout> buildBody, bool withBack = true, bool scrollBody = false)
@@ -786,11 +800,12 @@ public class MainActivity : Activity
 
     private void ShowRatioSheet() => ShowSheet("画面比例", Ratios, pick => ShowToast(this, "比例：" + pick));
 
-    /// <summary>水玻璃弹层（v3.1 弹层口径）：暗幕 + 玻璃卡 + 选项列；选中回调后收层。</summary>
+    /// <summary>水玻璃弹层（v3.1 弹层口径）：暗幕 + 玻璃卡 + 选项列；选中回调后收层。
+    /// 界面打磨三轮：暗幕淡入 + 卡片上滑入场；返回键先收弹层。</summary>
     private void ShowSheet(string title, IReadOnlyList<string> options, Action<string>? onPick)
     {
         var dim = new FrameLayout(this) { Background = new ColorDrawable(Color.ParseColor("#66000000")) };
-        dim.Click += (_, _) => _root.RemoveView(dim);
+        dim.Click += (_, _) => CloseSheet();
         var card = GlassCard();
         card.SetPadding((int)InkGlass.Dp(this, 18), (int)InkGlass.Dp(this, 14), (int)InkGlass.Dp(this, 18), (int)InkGlass.Dp(this, 14));
         card.AddView(Text(title, 16, InkGlass.Ink, bold: true));
@@ -803,7 +818,7 @@ public class MainActivity : Activity
             row.Click += (_, _) =>
             {
                 onPick?.Invoke(opt);
-                _root.RemoveView(dim);
+                CloseSheet();
             };
             card.AddView(row);
         }
@@ -813,6 +828,12 @@ public class MainActivity : Activity
         wrap.AddView(card, lp);
         dim.AddView(wrap);
         _root.AddView(dim, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+        _sheetDim = dim;
+        // 界面打磨三轮：入场动效——暗幕淡入（0→1，180ms），卡片自下轻滑（40dp→0，180ms 减速）
+        dim.Alpha = 0f;
+        dim.Animate()!.Alpha(1f).SetDuration(180).SetInterpolator(new Android.Views.Animations.DecelerateInterpolator());
+        card.TranslationY = InkGlass.Dp(this, 40f);
+        card.Animate()!.TranslationY(0f).SetDuration(180).SetInterpolator(new Android.Views.Animations.DecelerateInterpolator());
     }
 
     // ---------- 播放页占位（直播播放整体搬入的缝） ----------
