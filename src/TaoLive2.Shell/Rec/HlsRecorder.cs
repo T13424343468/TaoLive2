@@ -1,0 +1,273 @@
+using System.Globalization;
+using System.Text;
+
+namespace TaoLive2.Shell.Rec;
+
+/// <summary>
+/// HLS 录制会话（PRD 4.2/4.4：先连后录、直落不转码、事后裁剪）。
+/// 纯拉流写盘不经解码：清单轮询 → 新分片逐片落盘（TS 原样）→ 停录后按 EPG [st, et]
+/// 裁剪分片区间重写本地 m3u8（PDT 对齐优先，无 PDT 按分片落盘时刻推算）。
+/// 裁剪是无损操作：原始分片全保留，产物=裁剪后清单（PRD 4.4 裁剪失败不删原始录制）。
+/// </summary>
+public sealed class HlsRecorder
+{
+    private static readonly HttpClient Http = new(new SocketsHttpHandler
+    {
+        AllowAutoRedirect = true,
+        ConnectTimeout = TimeSpan.FromSeconds(20),
+    })
+    {
+        Timeout = TimeSpan.FromSeconds(20),
+    };
+
+    private const string FallbackUserAgent =
+        "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 Chrome/124.0.0.0 Mobile Safari/537.36";
+
+    /// <summary>单分片账：序号、文件名、PDT 绝对时刻（可空）、落盘墙钟。</summary>
+    private sealed record Seg(long Seq, string File, double DurSec, DateTime? Pdt, DateTime Wall);
+
+    private readonly IReadOnlyDictionary<string, string>? _headers;
+    private readonly string _albumHandle;      // 合集目录句柄
+    private readonly RecStorage _storage;
+    private readonly Action<string> _trace;
+
+    public HlsRecorder(RecStorage storage, string albumHandle, IReadOnlyDictionary<string, string>? headers, Action<string> trace)
+    {
+        _storage = storage;
+        _albumHandle = albumHandle;
+        _headers = headers;
+        _trace = trace;
+    }
+
+    /// <summary>
+    /// 录制主流程：连流（重试 3 次换源交调用方）→ 循环抓新分片落盘 → 到点停录 → 裁剪出产物。
+    /// 返回（产物清单句柄, 实际码率 bps, 已录秒数）；取消/异常上抛交调度器记账。
+    /// </summary>
+    public async Task<(string ManifestHandle, long BitrateBps, long RecordedSec)> RecordAsync(
+        string playlistUrl, long startEpoch, long endEpoch, CancellationToken ct)
+    {
+        var sessionTag = $"rec_{DateTime.Now:yyyyMMdd_HHmmss}";
+        // 先连后录（PRD 4.2）：宁可早连多录——调用方在 st−提前量即进本流程
+        var mediaUrl = await PinHighestVariantAsync(playlistUrl, ct).ConfigureAwait(false);
+        var segs = new List<Seg>();
+        long bytesTotal = 0;
+        var nextSeq = -1L;
+        var lastSpaceCheck = DateTime.MinValue;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            var now = DateTimeOffset.Now.ToUnixTimeSeconds();
+            if (now >= endEpoch + RecPrefs.LagSec) break;   // 到点停录（滞后量口径）
+
+            // 录制中空间检测（PRD 4.3：每 30 秒；不足保留已录部分停止任务）
+            if (DateTime.UtcNow - lastSpaceCheck > RecConst.SpaceCheckInterval)
+            {
+                lastSpaceCheck = DateTime.UtcNow;
+                if (_storage.FreeBytes() < 256L * 1024 * 1024)
+                    throw new IOException("空间不足");
+            }
+
+            List<MediaSeg> playlist;
+            try
+            {
+                var body = await FetchTextAsync(mediaUrl, ct).ConfigureAwait(false);
+                playlist = ParseMediaPlaylist(body, mediaUrl);
+            }
+            catch (Exception ex)
+            {
+                // 断流重连窗口（PRD 4.7：60 秒内自动重连续录，超窗上抛交调度器记账）
+                _trace($"[录制] 清单拉取失败进重连窗：{ex.Message}");
+                await Task.Delay(TimeSpan.FromSeconds(3), ct).ConfigureAwait(false);
+                if (sw.Elapsed > RecConst.ReconnectWindow) throw new IOException($"断流超窗：{ex.Message}");
+                continue;
+            }
+            sw.Restart();
+
+            foreach (var seg in playlist)
+            {
+                if (nextSeq >= 0 && seg.Seq < nextSeq) continue;   // 旧分片跳过
+                if (segs.Any(s => s.Seq == seg.Seq)) continue;
+                var file = $"{sessionTag}_{seg.Seq:D6}.ts";
+                try
+                {
+                    using var stream = _storage.CreateWrite(_albumHandle, file);
+                    var bytes = await FetchBytesAsync(seg.Url, stream, ct).ConfigureAwait(false);
+                    bytesTotal += bytes;
+                    segs.Add(new Seg(seg.Seq, file, seg.DurSec, seg.Pdt, DateTime.Now));
+                    nextSeq = seg.Seq + 1;
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
+                {
+                    _trace($"[录制] 分片 {seg.Seq} 抓取失败跳过：{ex.Message}");   // 单片失败不致命，下轮清单补
+                }
+            }
+
+            // 起录节奏：清单 targetduration 量级轮询（秒级直播清单 2–6 秒）
+            var wait = playlist.Count > 0 ? Math.Clamp(playlist.Average(p => p.DurSec), 2, 6) : 4;
+            await Task.Delay(TimeSpan.FromSeconds(wait), ct).ConfigureAwait(false);
+        }
+
+        if (segs.Count == 0) throw new IOException("未录到任何分片");
+        var recordedSec = (long)segs.Sum(s => s.DurSec);
+        var bitrate = recordedSec > 0 ? bytesTotal * 8 / recordedSec : RecConst.DefaultBitrateBps;
+
+        // 事后裁剪（PRD 4.4）：按 EPG [st, et] 截取分片区间重写清单；PDT 对齐优先，
+        // 无 PDT 按分片落盘墙钟推算（±数秒误差，PRD 精度声明口径）
+        var trimmed = TrimSegments(segs, startEpoch, endEpoch);
+        var manifestName = $"{sessionTag}.m3u8";
+        WriteManifest(manifestName, trimmed);
+        _trace($"[录制] 裁剪完成：{trimmed.Count}/{segs.Count} 片入产物，码率 {bitrate / 1_000_000.0:F1}Mbps");
+        return (manifestName, bitrate, recordedSec);
+    }
+
+    /// <summary>主清单 → 钉最高码率变体（PRD 4.2：可达源中钉最高码率；单清单原样返回）。</summary>
+    private async Task<string> PinHighestVariantAsync(string url, CancellationToken ct)
+    {
+        var body = await FetchTextAsync(url, ct).ConfigureAwait(false);
+        if (!body.Contains("#EXT-X-STREAM-INF", StringComparison.Ordinal)) return url;   // 直接是媒体清单
+        (string Url, long Bandwidth)? best = null;
+        var lines = body.Split('\n');
+        for (int i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i].Trim();
+            if (!line.StartsWith("#EXT-X-STREAM-INF", StringComparison.Ordinal)) continue;
+            var bwText = ParseAttr(line, "BANDWIDTH");
+            var next = lines.Skip(i + 1).Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0 && !l.StartsWith('#'));
+            if (next is null) continue;
+            var abs = AbsoluteUrl(url, next);
+            if (bwText is not null && long.TryParse(bwText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v)
+                && (best is null || v > best.Value.Bandwidth))
+                best = (abs, v);
+        }
+        if (best is null) throw new IOException("主清单无变体");
+        _trace($"[录制] 钉最高码率变体：{best.Value.Bandwidth / 1_000_000.0:F1}Mbps");
+        return best.Value.Url;
+    }
+
+    /// <summary>裁剪：PDT 在账按 PDT 中点落窗；否则按首片落盘墙钟回推起点逐片推算。</summary>
+    private static List<Seg> TrimSegments(List<Seg> segs, long st, long et)
+    {
+        var withPdt = segs.Where(s => s.Pdt is not null).ToList();
+        if (withPdt.Count >= 2)
+            return segs.Where(s => s.Pdt is { } p
+                && p.AddSeconds(s.DurSec / 2) >= DateTimeOffset.FromUnixTimeSeconds(st).LocalDateTime
+                && p.AddSeconds(s.DurSec / 2) <= DateTimeOffset.FromUnixTimeSeconds(et).LocalDateTime).ToList();
+        // 无 PDT：首片落盘墙钟≈直播头，回推各片绝对时刻（误差=起录提前量，裁剪窗按 EPG 收口）
+        if (segs.Count == 0) return [];
+        var headWall = segs[0].Wall;
+        var headEpoch = headWall - TimeSpan.FromSeconds(segs.TakeWhile(s => s.Wall == headWall).Sum(s => s.DurSec));
+        var result = new List<Seg>();
+        var cursor = headEpoch;
+        foreach (var s in segs)
+        {
+            var mid = cursor.AddSeconds(s.DurSec / 2);
+            cursor = cursor.AddSeconds(s.DurSec);
+            if (mid >= DateTimeOffset.FromUnixTimeSeconds(st).LocalDateTime
+                && mid <= DateTimeOffset.FromUnixTimeSeconds(et).LocalDateTime)
+                result.Add(s);
+        }
+        return result;
+    }
+
+    /// <summary>写本地 m3u8（产物形态：本地清单+分片引用，站内播放走本地清单，PRD 4.4）。</summary>
+    private void WriteManifest(string name, List<Seg> segs)
+    {
+        var sb = new StringBuilder("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:10\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n");
+        foreach (var s in segs)
+            sb.Append(CultureInfo.InvariantCulture, $"#EXTINF:{s.DurSec:F3},\n{s.File}\n");
+        sb.Append("#EXT-X-ENDLIST\n");
+        using var stream = _storage.CreateWrite(_albumHandle, name);
+        using var writer = new StreamWriter(stream, Encoding.UTF8);
+        writer.Write(sb.ToString());
+    }
+
+    // ---------- 清单解析 ----------
+
+    private sealed record MediaSeg(long Seq, string Url, double DurSec, DateTime? Pdt);
+
+    private static List<MediaSeg> ParseMediaPlaylist(string body, string baseUrl)
+    {
+        var segs = new List<MediaSeg>();
+        long seq = 0;
+        double dur = 0;
+        DateTime? pdt = null;
+        foreach (var raw in body.Split('\n'))
+        {
+            var line = raw.Trim();
+            if (line.StartsWith("#EXT-X-MEDIA-SEQUENCE:", StringComparison.Ordinal))
+                long.TryParse(line["#EXT-X-MEDIA-SEQUENCE:".Length..], out seq);
+            else if (line.StartsWith("#EXT-X-PROGRAM-DATE-TIME:", StringComparison.Ordinal)
+                && DateTime.TryParse(line["#EXT-X-PROGRAM-DATE-TIME:".Length..], CultureInfo.InvariantCulture,
+                    DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsed))
+                pdt = parsed.ToLocalTime();
+            else if (line.StartsWith("#EXTINF:", StringComparison.Ordinal))
+                double.TryParse(line["#EXTINF:".Length..].TrimEnd(','), NumberStyles.Float, CultureInfo.InvariantCulture, out dur);
+            else if (line.Length > 0 && !line.StartsWith('#'))
+            {
+                segs.Add(new MediaSeg(seq, AbsoluteUrl(baseUrl, line), dur, pdt));
+                seq++;
+                pdt = null;
+                dur = 0;
+            }
+        }
+        return segs;
+    }
+
+    private static string? ParseAttr(string line, string key)
+    {
+        var idx = line.IndexOf($"{key}=", StringComparison.OrdinalIgnoreCase);
+        if (idx < 0) return null;
+        var rest = line[(idx + key.Length + 1)..];
+        var end = rest.IndexOf(',');
+        var val = end < 0 ? rest : rest[..end];
+        return val.Trim('"');
+    }
+
+    private static string AbsoluteUrl(string baseUrl, string url)
+    {
+        if (Uri.TryCreate(url, UriKind.Absolute, out var abs)) return abs.ToString();
+        var baseUri = new Uri(baseUrl, UriKind.Absolute);
+        return new Uri(baseUri, url).ToString();
+    }
+
+    // ---------- HTTP ----------
+
+    private async Task<string> FetchTextAsync(string url, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        ApplyHeaders(req);
+        using var resp = await Http.SendAsync(req, ct).ConfigureAwait(false);
+        resp.EnsureSuccessStatusCode();
+        return await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+    }
+
+    private static async Task<long> FetchBytesAsync(string url, Stream output, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        using var resp = await Http.SendAsync(req, ct).ConfigureAwait(false);
+        resp.EnsureSuccessStatusCode();
+        await using var src = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        var buf = new byte[64 * 1024];
+        long total = 0;
+        while (true)
+        {
+            var n = await src.ReadAsync(buf, ct).ConfigureAwait(false);
+            if (n <= 0) break;
+            await output.WriteAsync(buf.AsMemory(0, n), ct).ConfigureAwait(false);
+            total += n;
+        }
+        return total;
+    }
+
+    private void ApplyHeaders(HttpRequestMessage req)
+    {
+        if (_headers is not null)
+            foreach (var kv in _headers)
+                req.Headers.TryAddWithoutValidation(kv.Key, kv.Value);
+        if (!req.Headers.Contains("User-Agent"))
+            req.Headers.TryAddWithoutValidation("User-Agent", FallbackUserAgent);
+    }
+}

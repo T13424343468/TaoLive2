@@ -1,0 +1,253 @@
+using Android.Content;
+using Android.Provider;
+
+namespace TaoLive2.Shell.Rec;
+
+/// <summary>存储条目（合集页文件行/目录行通用）。</summary>
+public sealed class RecEntry
+{
+    public string Name { get; init; } = "";
+    public bool IsDir { get; init; }
+    public long Bytes { get; init; }
+    /// <summary>直连模式=完整路径；SAF 模式=文档 URI 字符串。</summary>
+    public string Handle { get; init; } = "";
+}
+
+/// <summary>
+/// 录制总目录存储（PRD 4.3 技术路径二选一定稿：SAF tree URI + ContentResolver 流式写入为主，
+/// 直连公共目录可写时直落文件。合集=总目录下子目录；录制产物=合集目录内分片+本地 m3u8）。
+/// </summary>
+public sealed class RecStorage
+{
+    private readonly Context _ctx;
+    public string? SafUri { get; }
+    public string? DirectPath { get; }
+    public bool IsSaf => SafUri is not null;
+
+    private RecStorage(Context ctx, string? safUri, string? directPath)
+    {
+        _ctx = ctx;
+        SafUri = safUri;
+        DirectPath = directPath;
+    }
+
+    /// <summary>按当前配置建存储句柄（未配置返回 null；SAF 失效自动回落直连探测）。</summary>
+    public static RecStorage? Open(Context ctx)
+    {
+        var saf = RecPrefs.RootUri;
+        if (!string.IsNullOrEmpty(saf) && Android.Net.Uri.Parse(saf) is { } tree)
+            return new RecStorage(ctx, saf, null);
+        var direct = RecPrefs.RootPath;
+        if (!string.IsNullOrEmpty(direct) && WritableDir(direct))
+            return new RecStorage(ctx, null, direct);
+        return null;
+    }
+
+    /// <summary>直连公共目录可写探测（Android 11+ 任意公共目录默认只读，探测失败交 SAF）。</summary>
+    public static bool WritableDir(string path)
+    {
+        try
+        {
+            Directory.CreateDirectory(path);
+            var probe = Path.Combine(path, ".taolive_probe");
+            File.WriteAllText(probe, "1");
+            File.Delete(probe);
+            return true;
+        }
+        catch { return false; }
+    }
+
+    // ---------- 目录与文件操作（合集管理页 + 录制引擎共用） ----------
+
+    /// <summary>列总目录（合集）：子目录列表。</summary>
+    public List<RecEntry> ListAlbums()
+    {
+        var list = new List<RecEntry>();
+        if (IsSaf)
+        {
+            foreach (var (name, uri, isDir, size) in SafChildren(TreeDocUri()))
+                if (isDir) list.Add(new RecEntry { Name = name, IsDir = true, Handle = uri.ToString()! });
+        }
+        else if (DirectPath is { } root)
+        {
+            foreach (var dir in Directory.EnumerateDirectories(root).OrderBy(p => p, StringComparer.Ordinal))
+                list.Add(new RecEntry { Name = Path.GetFileName(dir), IsDir = true, Handle = dir });
+        }
+        return list;
+    }
+
+    /// <summary>列合集内文件（录制产物：.m3u8 清单与 .ts 分片；体积实算）。</summary>
+    public List<RecEntry> ListFiles(string albumHandle)
+    {
+        var list = new List<RecEntry>();
+        if (IsSaf)
+        {
+            if (Android.Net.Uri.Parse(albumHandle) is not { } dir)
+                return list;
+            foreach (var (name, uri, isDir, size) in SafChildren(dir))
+                if (!isDir) list.Add(new RecEntry { Name = name, IsDir = false, Bytes = size, Handle = uri.ToString()! });
+        }
+        else
+        {
+            foreach (var f in Directory.EnumerateFiles(albumHandle).OrderBy(p => p, StringComparer.Ordinal))
+            {
+                var fi = new FileInfo(f);
+                list.Add(new RecEntry { Name = fi.Name, IsDir = false, Bytes = fi.Length, Handle = f });
+            }
+        }
+        return list;
+    }
+
+    /// <summary>建合集（子目录；重名自动缀序号）。</summary>
+    public string CreateAlbum(string name)
+    {
+        var unique = UniqueName(name, n => HasAlbum(n));
+        if (IsSaf)
+        {
+            var parent = TreeDocUri();
+            var uri = DocumentsContract.CreateDocument(_ctx.ContentResolver!, parent,
+                DocumentsContract.Document.MimeTypeDir, unique)
+                ?? throw new IOException("SAF 建目录失败");
+            return uri.ToString()!;
+        }
+        var dir = Path.Combine(DirectPath!, unique);
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
+    /// <summary>重命名合集（PRD 5：重命名合集=重命名目录，文件不动）。</summary>
+    public void RenameAlbum(string albumHandle, string newName)
+    {
+        if (IsSaf)
+        {
+            if (Android.Net.Uri.Parse(albumHandle) is not { } dirU) throw new IOException("合集句柄失效");
+            DocumentsContract.RenameDocument(_ctx.ContentResolver!, dirU, newName);
+        }
+        else
+        {
+            var parent = Path.GetDirectoryName(albumHandle)!;
+            var target = Path.Combine(parent, newName);
+            if (Directory.Exists(target)) throw new IOException("同名合集已存在");
+            Directory.Move(albumHandle, target);
+        }
+    }
+
+    /// <summary>删除合集（PRD 5：二次确认与文件数清点交界面，这里只删）。</summary>
+    public void DeleteAlbum(string albumHandle)
+    {
+        if (IsSaf)
+        {
+            if (Android.Net.Uri.Parse(albumHandle) is { } uri)
+                DocumentsContract.DeleteDocument(_ctx.ContentResolver!, uri);
+        }
+        else if (Directory.Exists(albumHandle)) Directory.Delete(albumHandle, true);
+    }
+
+    /// <summary>删除录制文件。</summary>
+    public void DeleteFile(string fileHandle)
+    {
+        if (IsSaf)
+        {
+            if (Android.Net.Uri.Parse(fileHandle) is { } uri)
+                DocumentsContract.DeleteDocument(_ctx.ContentResolver!, uri);
+        }
+        else if (File.Exists(fileHandle)) File.Delete(fileHandle);
+    }
+
+    /// <summary>合集内文件总占用（字节）。</summary>
+    public long AlbumBytes(string albumHandle)
+        => ListFiles(albumHandle).Where(f => !f.IsDir).Sum(f => f.Bytes);
+
+    /// <summary>总目录剩余空间（字节；PRD 4.3：StatFs 为主，SAF 路径兜底估算）。</summary>
+    public long FreeBytes()
+    {
+        if (!IsSaf && DirectPath is { } path)
+        {
+            try
+            {
+                var stat = new Android.OS.StatFs(path);
+                return stat.AvailableBlocksLong * stat.BlockSizeLong;
+            }
+            catch { return 0; }
+        }
+        // SAF：部分 ROM 下 document tree 余量查询不准，兜底按外部存储整体余量估算
+        try
+        {
+            var ext = _ctx.GetExternalFilesDir(null)!.AbsolutePath!;
+            var stat = new Android.OS.StatFs(ext);
+            return stat.AvailableBlocksLong * stat.BlockSizeLong;
+        }
+        catch { return 0; }
+    }
+
+    // ---------- 录制引擎写入口 ----------
+
+    /// <summary>在合集目录内建文件并开写（录制分片/清单落盘；返回可写流与提交句柄）。</summary>
+    public Stream CreateWrite(string albumHandle, string fileName)
+    {
+        if (IsSaf)
+        {
+            if (Android.Net.Uri.Parse(albumHandle) is not { } dir) throw new IOException("合集句柄失效");
+            var uri = DocumentsContract.CreateDocument(_ctx.ContentResolver!, dir, "application/octet-stream", fileName)
+                ?? throw new IOException("SAF 建文件失败");
+            return _ctx.ContentResolver!.OpenOutputStream(uri) ?? throw new IOException("SAF 打开输出流失败");
+        }
+        var path = Path.Combine(albumHandle, fileName);
+        return new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
+    }
+
+    /// <summary>合集目录句柄（录制会话建合集目录后拿句柄）。</summary>
+    public string EnsureAlbum(string name)
+    {
+        var existing = ListAlbums().FirstOrDefault(a => a.Name == name);
+        return existing?.Handle ?? CreateAlbum(name);
+    }
+
+    /// <summary>合集目录内是否已有同名文件（断点续录/重名分片判定）。</summary>
+    public bool FileExists(string albumHandle, string fileName)
+        => ListFiles(albumHandle).Any(f => f.Name == fileName);
+
+    // ---------- SAF 内部 ----------
+
+    private Android.Net.Uri TreeDocUri()
+    {
+        var tree = Android.Net.Uri.Parse(SafUri!)!;
+        return DocumentsContract.BuildDocumentUriUsingTree(tree, DocumentsContract.GetTreeDocumentId(tree))!;
+    }
+
+    private IEnumerable<(string Name, Android.Net.Uri Uri, bool IsDir, long Size)> SafChildren(Android.Net.Uri dirUri)
+    {
+        var children = DocumentsContract.BuildChildDocumentsUriUsingTree(dirUri, DocumentsContract.GetDocumentId(dirUri))!;
+        var resolver = _ctx.ContentResolver!;
+        var cursor = resolver.Query(children, null, null, null, null) ?? throw new IOException("SAF 查询失败");
+        using (cursor)
+        {
+            while (cursor.MoveToNext())
+            {
+                var name = cursor.GetString(cursor.GetColumnIndex(DocumentsContract.Document.ColumnDisplayName)) ?? "";
+                var isDir = cursor.GetInt(cursor.GetColumnIndex(DocumentsContract.Document.ColumnMimeType))
+                    == DocumentsContract.Document.MimeTypeDir.GetHashCode();
+                var size = cursor.GetLong(cursor.GetColumnIndex(DocumentsContract.Document.ColumnSize));
+                var docId = cursor.GetString(cursor.GetColumnIndex(DocumentsContract.Document.ColumnDocumentId))!;
+                var uri = DocumentsContract.BuildDocumentUriUsingTree(dirUri, docId)!;
+                yield return (name, uri, isDir, size);
+            }
+        }
+    }
+
+    private bool HasAlbum(string name) => IsSaf
+        ? ListAlbums().Any(a => a.Name == name)
+        : Directory.Exists(Path.Combine(DirectPath!, name));
+
+    /// <summary>重名自动缀序号（合集/文件通用）。</summary>
+    private static string UniqueName(string name, Func<string, bool> taken)
+    {
+        if (!taken(name)) return name;
+        for (int i = 2; i < 999; i++)
+        {
+            var candidate = $"{name} {i}";
+            if (!taken(candidate)) return candidate;
+        }
+        return $"{name} {DateTime.Now:HHmmss}";
+    }
+}

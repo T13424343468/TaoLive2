@@ -1,0 +1,226 @@
+using Android.App;
+using Android.Content;
+using Microsoft.Extensions.DependencyInjection;
+using TaoLive.App;
+using TaoLive.Contracts;
+using TaoLive.Session;
+
+namespace TaoLive2.Shell.Rec;
+
+/// <summary>
+/// 录制调度引擎（PRD 4.1/4.6/4.7）：进程级单例定时泵——扫描账本，到点（st−提前量）起录，
+/// 录中记账，到点（et+滞后量）停录裁剪；并发上限 1 路；重启恢复扫描；失败处置表落账。
+/// 取流链路与播放同源同票种（ISourceService 源清单 + ITicketGate 取票，PRD 2.2 第一档）。
+/// </summary>
+public sealed class RecScheduler
+{
+    private static readonly Lazy<RecScheduler> _lazy = new(() => new RecScheduler());
+    public static RecScheduler I => _lazy.Value;
+
+    private readonly System.Threading.Timer? _timer;
+    private readonly object _pumpGate = new();
+    private int _pumping;
+    private RecLedger? _ledger;
+    private Context _ctx = null!;
+    private readonly Dictionary<string, CancellationTokenSource> _active = new();   // 任务 id → 会话取消账
+
+    private RecScheduler()
+    {
+        // 10 秒泵：到点起录/停录/进度记账（PRD 4.3 录中检测 30 秒粒度在录制会话内）
+        _timer = new System.Threading.Timer(_ => Pump(), null, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(10));
+    }
+
+    /// <summary>引擎就绪（账本+上下文装配；App 启动与开机恢复入口共用）。</summary>
+    public void EnsureStarted(Context ctx, RecLedger ledger)
+    {
+        _ctx = ctx;
+        _ledger = ledger;
+        _ = RecoverAsync();
+    }
+
+    /// <summary>重启恢复（PRD 4.1）：开机扫描「预约中/录制中」——未过期重新调度（保持预约中），
+    /// 已错过标记失败原因；录制中被杀的会话清取消账回预约中。</summary>
+    private async Task RecoverAsync()
+    {
+        var ledger = _ledger;
+        if (ledger is null) return;
+        try
+        {
+            await Task.Run(async () =>
+            {
+                if (!AppHost.Initialized)
+                    await AppHost.InitAsync(() => new TaoLive.Kernel.Android.ExoPlayerKernel(_ctx),
+                        Application.Context.FilesDir!.AbsolutePath).ConfigureAwait(false);
+                // 频道映射由播放侧装配加载；录制侧等就绪即可（未就绪起录时按「频道未收录」记账）
+                for (int i = 0; i < 30 && !TaoLive.App.MainPlaybackManager.ChannelIdMap.Loaded; i++)
+                    await Task.Delay(1000).ConfigureAwait(false);
+            }).ConfigureAwait(false);
+        }
+        catch (Exception ex) { Trace($"[录制] 恢复扫描前置失败：{ex.Message}"); }
+        var now = DateTimeOffset.Now.ToUnixTimeSeconds();
+        foreach (var t in ledger.All)
+        {
+            if (t.State == RecTaskEntity.Recording)
+            {
+                t.State = RecTaskEntity.Booked;   // 进程被杀：会话已不在，回预约中待重调度
+                ledger.Persist();
+            }
+            if (t.State == RecTaskEntity.Booked && t.EndEpoch + RecPrefs.LagSec < now)
+            {
+                t.State = RecTaskEntity.Stopped;
+                t.FailReason = "设备重启错过录制";
+                ledger.Persist();
+                Trace($"[录制] 重启恢复：错过录制 {t.Program}");
+            }
+        }
+        RecForegroundService.Sync(_ctx, ledger);
+    }
+
+    /// <summary>泵拍：到点起录、录中推进、到点停录（单飞护栏防重入）。</summary>
+    private void Pump()
+    {
+        if (_ledger is null || _ctx is null) return;
+        if (Interlocked.CompareExchange(ref _pumping, 1, 0) != 0) return;
+        try
+        {
+            lock (_pumpGate)
+            {
+                var now = DateTimeOffset.Now.ToUnixTimeSeconds();
+                var ledger = _ledger;
+
+                // 录制中任务推进（进度/到点停录由会话自身收口，这里只对账卡死会话）
+                foreach (var t in ledger.All.Where(t => t.State == RecTaskEntity.Recording))
+                {
+                    if (_active.ContainsKey(t.Id)) continue;
+                    // 会话账不在（进程重启恢复漏网）：回预约中
+                    t.State = RecTaskEntity.Booked;
+                    ledger.Persist();
+                }
+
+                // 到点起录（提前量口径）：并发上限内取最早到点任务
+                var booked = ledger.All
+                    .Where(t => t.State == RecTaskEntity.Booked && now >= t.StartEpoch - RecPrefs.LeadSec)
+                    .OrderBy(t => t.StartEpoch)
+                    .ToList();
+                foreach (var t in booked)
+                {
+                    if (_active.Count >= RecConst.MaxConcurrent) break;   // 排队（PRD 4.6）
+                    if (t.EndEpoch + RecPrefs.LagSec < now)
+                    {
+                        t.State = RecTaskEntity.Stopped;
+                        t.FailReason = "排队超时错过录制";
+                        ledger.Persist();
+                        continue;
+                    }
+                    StartRecording(t);
+                }
+
+                RecForegroundService.Sync(_ctx, ledger);
+            }
+        }
+        finally { Interlocked.Exchange(ref _pumping, 0); }
+    }
+
+    /// <summary>起录（PRD 4.7 失败处置：取流失败重试换源 3 次降档，仍败标记失败注明原因）。</summary>
+    private void StartRecording(RecTaskEntity t)
+    {
+        var ledger = _ledger!;
+        var cts = new CancellationTokenSource();
+        _active[t.Id] = cts;
+        t.State = RecTaskEntity.Recording;
+        ledger.Persist();
+        RecForegroundService.Sync(_ctx, ledger);
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var (url, headers) = await ResolveStreamAsync(t, cts.Token).ConfigureAwait(false);
+                var storage = RecStorage.Open(_ctx) ?? throw new IOException("录制总目录未设置");
+                var albumHandle = storage.EnsureAlbum(t.Album);
+                var recorder = new HlsRecorder(storage, albumHandle, headers, Trace);
+                var (manifest, bitrate, recordedSec) = await recorder.RecordAsync(url, t.StartEpoch, t.EndEpoch, cts.Token).ConfigureAwait(false);
+                t.State = RecTaskEntity.Done;
+                t.FilePath = manifest;
+                t.FilePathIsSaf = storage.IsSaf;
+                t.BitrateBps = bitrate;
+                t.RecordedSec = recordedSec;
+                ledger.Persist();
+                Trace($"[录制] 完成：{t.Program}（{recordedSec / 60} 分钟，{bitrate / 1_000_000.0:F1}Mbps）");
+                if (RecPrefs.NotifyOnDone) RecForegroundService.NotifyDone(_ctx, t);
+            }
+            catch (OperationCanceledException)
+            {
+                t.State = RecTaskEntity.Stopped;
+                t.FailReason = "用户停止录制";
+                ledger.Persist();
+            }
+            catch (Exception ex)
+            {
+                t.State = RecTaskEntity.Stopped;
+                t.FailReason = ex.Message switch
+                {
+                    "空间不足" => "空间不足，录制已停止（已录部分保留）",
+                    _ => $"取流失败：{ex.Message}",
+                };
+                ledger.Persist();
+                Trace($"[录制] 失败：{t.Program} — {ex.Message}");
+            }
+            finally
+            {
+                _active.Remove(t.Id);
+                cts.Dispose();
+                RecForegroundService.Sync(_ctx, ledger);
+            }
+        }, cts.Token);
+    }
+
+    /// <summary>用户停止录制（任务管理页「停止」钮）：取消会话，已录部分保留。</summary>
+    public void StopTask(string taskId)
+    {
+        if (_active.TryGetValue(taskId, out var cts)) cts.Cancel();
+    }
+
+    /// <summary>取流解析（与播放同源同票种）：源清单 → 逐源取票 → 可用流地址+请求头。
+    /// 重试 3 次按源序降档（PRD 4.7）。</summary>
+    private static async Task<(string Url, IReadOnlyDictionary<string, string>? Headers)> ResolveStreamAsync(
+        RecTaskEntity t, CancellationToken ct)
+    {
+        if (!AppHost.Initialized) throw new IOException("服务未就绪");
+        var channelId = MainPlaybackManagerChannelId(t.ChannelName) ?? throw new IOException("频道未收录");
+        var sources = await AppHost.Services.GetRequiredService<ISourceService>()
+            .GetSourcesAsync(channelId, ct).ConfigureAwait(false);
+        var ordered = sources.OrderByDescending(s => s.QualityScore).ThenBy(s => s.Priority).ToList();
+        if (ordered.Count == 0) throw new IOException("频道无可用源");
+        var tickets = AppHost.Services.GetRequiredService<ITicketGate>();
+        Exception? last = null;
+        for (int attempt = 0; attempt < Math.Min(3, ordered.Count); attempt++)
+        {
+            try
+            {
+                var src = ordered[attempt];
+                var url = await tickets.ResolveAsync(src, channelId, ct).ConfigureAwait(false);
+                if (string.IsNullOrEmpty(url)) continue;
+                var headers = ParseHeaders(src.Headers);
+                return (url, headers);
+            }
+            catch (Exception ex) { last = ex; }
+        }
+        throw new IOException($"取流失败（重试 3 次）：{last?.Message ?? "全部源不可用"}");
+    }
+
+    private static long? MainPlaybackManagerChannelId(string channelName)
+    {
+        // 频道名→DB id：走播放侧同款映射（ChannelIdMap），未加载时按未收录处理
+        return TaoLive.App.MainPlaybackManager.ChannelIdMap.ResolveId(channelName);
+    }
+
+    private static IReadOnlyDictionary<string, string>? ParseHeaders(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try { return System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(json); }
+        catch { return null; }
+    }
+
+    private static void Trace(string msg) => SessionTrace.Emit(msg);
+}
