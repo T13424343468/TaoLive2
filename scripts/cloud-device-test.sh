@@ -90,7 +90,7 @@ adb logcat -d -s CntvEpg:* > shots/epg-log.txt 2>&1 || true
 adb logcat -d > shots/logcat-full.txt 2>&1 || true
 dump; tap_text "返回"; sleep 1
 dump; tap_text "CCTV-1 综合" || true; shot 08-player
-dump; tap_text "返回"; sleep 1
+adb shell input keyevent 4; sleep 1  # 播放页=全屏手势页无「返回」钮，系统返回键退出（2.0接线后播放页为Phone界面层）
 
 echo "===== 云真机逐页结果 ====="
 ls -la shots/
