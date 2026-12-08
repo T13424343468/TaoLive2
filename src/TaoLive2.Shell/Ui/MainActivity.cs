@@ -445,7 +445,12 @@ public class MainActivity : Activity
         lb.AddView(Text(a, 15, InkGlass.Ink, bold: true));
         lb.AddView(Text(b, 12, InkGlass.Ink3));
         row.AddView(lb, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
-        row.AddView(new Switch(this) { Checked = true });
+        // 界面打磨：开关融入品牌蓝（选中蓝轨白钮，未选中浅灰）
+        var sw = new Switch(this) { Checked = true };
+        var states = new[] { new int[] { Android.Resource.Attribute.StateChecked }, new int[] { } };
+        sw.TrackTintList = new Android.Content.Res.ColorStateList(states, new[] { unchecked((int)0xFF0A6CFF), unchecked((int)0xFFD5DAE1) });
+        sw.ThumbTintList = new Android.Content.Res.ColorStateList(states, new[] { InkGlass.Paper, InkGlass.Paper });
+        row.AddView(sw);
         card.AddView(row);
     }
 
@@ -463,10 +468,12 @@ public class MainActivity : Activity
         vLabel.Gravity = GravityFlags.Center;
         vLabel.SetPadding((int)InkGlass.Dp(this, 10), 0, (int)InkGlass.Dp(this, 10), 0);
         var minus = Text("−", 16, InkGlass.Azure, bold: true);
-        minus.SetPadding((int)InkGlass.Dp(this, 8), 0, (int)InkGlass.Dp(this, 8), 0);
+        minus.SetPadding((int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 4));
+        minus.Background = InkGlass.RippleOnly(this, 8);
         minus.Click += (_, _) => { if (val > min) { val -= 15; vLabel.Text = fmt(val); } };
         var plus = Text("＋", 16, InkGlass.Azure, bold: true);
-        plus.SetPadding((int)InkGlass.Dp(this, 8), 0, (int)InkGlass.Dp(this, 8), 0);
+        plus.SetPadding((int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 4));
+        plus.Background = InkGlass.RippleOnly(this, 8);
         plus.Click += (_, _) => { if (val < max) { val += 15; vLabel.Text = fmt(val); } };
         row.AddView(minus);
         row.AddView(vLabel);
@@ -594,7 +601,11 @@ public class MainActivity : Activity
                 card.AddView(Text(t.Detail, 12, InkGlass.Ink2));
                 if (t.Progress >= 0)
                 {
-                    var barBg = new View(this) { Background = InkGlass.GlassPill(this, 4) };
+                    // 界面打磨：进度条带蓝色实进度（玻璃底轨 + 按百分比权重填充）
+                    var barBg = new LinearLayout(this) { Orientation = Orientation.Horizontal, Background = InkGlass.GlassPill(this, 4) };
+                    var fill = new View(this) { Background = InkGlass.PrimaryPill(this, 4) };
+                    barBg.AddView(fill, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, t.Progress));
+                    barBg.AddView(new View(this), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 100 - t.Progress));
                     var barLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, (int)InkGlass.Dp(this, 6));
                     barLp.TopMargin = (int)InkGlass.Dp(this, 8);
                     card.AddView(barBg, barLp);
@@ -626,6 +637,7 @@ public class MainActivity : Activity
                 var card = GlassCard();
                 var head = new LinearLayout(this) { Orientation = Orientation.Horizontal };
                 head.SetGravity(GravityFlags.CenterVertical);
+                head.Background = InkGlass.RippleOnly(this, 12); // 界面打磨：合集头按压涟漪（点=展开/收起）
                 head.AddView(Text("▤", 18, InkGlass.Azure), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent) { RightMargin = (int)InkGlass.Dp(this, 10) });
                 var lb = new LinearLayout(this) { Orientation = Orientation.Vertical };
                 lb.AddView(Text(a.Name, 16, InkGlass.Ink, bold: true));
@@ -647,7 +659,8 @@ public class MainActivity : Activity
                     fi.AddView(Text(f.Pending ? f.Meta + " · 待录制" : f.Meta, 11, InkGlass.Ink3));
                     fr.AddView(fi, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
                     var play = Text("▶", 14, InkGlass.Azure, bold: true);
-                    play.SetPadding((int)InkGlass.Dp(this, 12), 0, (int)InkGlass.Dp(this, 4), 0);
+                    play.SetPadding((int)InkGlass.Dp(this, 12), (int)InkGlass.Dp(this, 6), (int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 6));
+                    play.Background = InkGlass.RippleOnly(this, 8);
                     play.Click += (_, _) => Show("recplay");
                     fr.AddView(play);
                     fileList.AddView(fr);
@@ -785,7 +798,8 @@ public class MainActivity : Activity
         foreach (var opt in options)
         {
             var row = Text(opt, 14, InkGlass.Ink2);
-            row.SetPadding(0, (int)InkGlass.Dp(this, 10), 0, (int)InkGlass.Dp(this, 10));
+            row.SetPadding((int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 10), 0, (int)InkGlass.Dp(this, 10));
+            row.Background = InkGlass.RippleOnly(this, 8); // 界面打磨：弹层选项按压涟漪
             row.Click += (_, _) =>
             {
                 onPick?.Invoke(opt);
