@@ -599,6 +599,7 @@ public class MainActivity : Activity
     {
         var input = new EditText(this) { Hint = hint };
         input.SetSingleLine(true);
+        input.RequestFocus(); // 云测实锤：不主动拿焦点，输入事件落空
         var dialog = new AlertDialog.Builder(this)!
             .SetTitle(title)!
             .SetView(input)!

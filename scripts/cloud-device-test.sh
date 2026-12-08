@@ -56,10 +56,17 @@ wait_txt(){ local want=$1 n=${2:-5}; for i in $(seq "$n"); do find_txt "$want" &
 # 弹窗输入：点输入框→输入→确定
 type_dialog(){
   local sg=$1 text=$2 ok=${3:-确定}
-  dump
-  local eb; eb=$(python3 scripts/tapfind.py --edittext 2>/dev/null) || true
-  if [ -n "$eb" ]; then adb shell input tap $eb; sleep 1; else echo "MISS[$sg]: 输入框"; red "$sg" "edittext"; fi
-  adb shell input text "$text"; sleep 1
+  for attempt in 1 2; do
+    dump
+    local eb; eb=$(python3 scripts/tapfind.py --edittext 2>/dev/null) || true
+    if [ -n "$eb" ]; then adb shell input tap $eb; sleep 1; else echo "MISS[$sg]: 输入框"; red "$sg" "edittext"; fi
+    adb shell input text "$text"; sleep 1
+    dump
+    local got; got=$(python3 scripts/tapfind.py --edittext-text 2>/dev/null || echo "")
+    if [ "$got" = "$text" ]; then break; fi
+    echo "RETRY[$sg]: 输入未落框(got='$got')"
+    adb shell input keyevent 67 67 67 67 67 67 67 67 67 67 67 67 2>/dev/null || true; sleep 1
+  done
   tap "$sg" "$ok" 2
 }
 # 开关行右侧玻璃开关点击
@@ -77,6 +84,10 @@ adb shell monkey -p com.taolive2.shell -c android.intent.category.LAUNCHER 1 >/d
 sleep 8
 adb logcat -d > shots/logcat-launch.txt 2>&1 || true
 shot 00-launch
+dump; read SCREEN_W SCREEN_H <<< "$(python3 scripts/tapfind.py --size 2>/dev/null || echo 1080 2400)"
+echo "SCREEN: ${SCREEN_W}x${SCREEN_H}"
+swipe_up(){ adb shell input swipe $((SCREEN_W/2)) $((SCREEN_H*3/4)) $((SCREEN_W/2)) $((SCREEN_H/3)) 400; }
+swipe_down(){ adb shell input swipe $((SCREEN_W/2)) $((SCREEN_H/3)) $((SCREEN_W/2)) $((SCREEN_H*3/4)) 400; }
 tap S0 "设置"
 tapo S0 "更改录制目录" 3
 # 系统选择器：开抽屉 → Downloads → USE THIS FOLDER
@@ -141,6 +152,7 @@ tap S3 "＋ 新建合集" 2
 type_dialog S3 "CloudAlbum"
 wait_txt "CloudAlbum" 5 || red S3 "建合集失败"
 # 种子文件灌进合集目录（清单+分片；回放链路验页面与句柄，解码不判红）
+adb shell mkdir -p /sdcard/Download/TaoLiveRoot/CloudAlbum
 adb shell "printf '#EXTM3U\n#EXTINF:10,\nseg-001.ts\n' > /sdcard/Download/TaoLiveRoot/CloudAlbum/playlist.m3u8"
 adb shell dd if=/dev/urandom of=/sdcard/Download/TaoLiveRoot/CloudAlbum/seg-001.ts bs=1024 count=512 2>/dev/null
 # 重进合集页刷新实扫
@@ -203,7 +215,7 @@ tap_switch S5 "录制完成通知"
 tap_switch S5 "录制完成通知"
 tap_switch S5 "始终最高码率录制"
 tap_switch S5 "始终最高码率录制"
-adb shell input swipe 160 500 160 150 300; sleep 1
+swipe_up
 shot 06a-settings-scrolled
 tapo S5 "运行统计"; shot 06b-stats
 tap S5 "返回"
@@ -217,7 +229,7 @@ tapo S5 "进阶调优"; shot 06f-tune
 tap S5 "返回"
 tapo S5 "关于·开源许可"; shot 06g-about
 tap S5 "返回"
-adb shell input swipe 160 150 160 500 300; sleep 1
+swipe_down
 tap S5 "返回"
 
 # ---------- S6 节目单：EPG·预约 ----------
@@ -225,10 +237,10 @@ seg S6 "节目单：EPG·预约"
 dump; tapo S6 "☰" 6; shot 07-guide
 # 可预约档在列表下方（正播/已播档无预约钮），滚动查找
 BOOKED=0
-for i in 1 2 3 4 5 6; do
+for i in 1 2 3 4 5 6 7 8 9 10; do
   dump; BB=$(python3 scripts/tapfind.py "预约录制" 2>/dev/null || true)
   if [ -n "$BB" ]; then adb shell input tap $BB; sleep 2; BOOKED=1; echo "TAP[S6]: 预约录制"; break; fi
-  adb shell input swipe 540 1800 540 700 300; sleep 1
+  swipe_up; sleep 1
 done
 [ "$BOOKED" = "1" ] || red S6 "无可预约档"
 # 首次预约可能弹电池白名单系统弹窗，先允许回应用

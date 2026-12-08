@@ -78,6 +78,20 @@ def main():
         print('\n'.join(seen) if seen else '(无文本节点)')
         sys.exit(0)
 
+    if len(sys.argv) > 1 and sys.argv[1] == '--size':
+        sb = screen_bounds(root)
+        if sb:
+            print(sb[2], sb[3])
+            sys.exit(0)
+        sys.exit(1)
+
+    if len(sys.argv) > 1 and sys.argv[1] == '--edittext-text':
+        for n in root.iter('node'):
+            if 'EditText' in (n.get('class') or '') and on_screen(n, root):
+                print(n.get('text') or '')
+                sys.exit(0)
+        sys.exit(1)
+
     if len(sys.argv) > 1 and sys.argv[1] == '--edittext':
         for n in root.iter('node'):
             if 'EditText' in (n.get('class') or '') and on_screen(n, root):
