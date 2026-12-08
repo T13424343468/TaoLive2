@@ -58,10 +58,10 @@ public class AuraQualityPresetTests
     public void Cinema_IndependentParameterGroup()
     {
         // 影院档独立参数组（第四轮 2026-12-08 19:4x 老板令「影院应尽量达到影院那种 3D 的沉浸感」）：
-        // 曝光拉比 0.4、对比缩放 1.25（暗部下潜出纵深）、饱和缩放 0.9（色彩体积）、局部满强、gamma 1.9、软肩 0.9
+        // 曝光拉比 0.4、对比缩放 1.2（暗部下潜出纵深，247 帧全池验证零违例）、饱和缩放 0.9（色彩体积）、局部满强、gamma 1.9、软肩 0.9
         var u = AuraQualityPresets.Apply(Base, AuraQualityPreset.Cinema);
         Assert.Equal(1f + (1.2f - 1f) * 0.4f, u.Exposure);
-        Assert.Equal(1f + (1.15f - 1f) * 1.25f, u.Contrast);
+        Assert.Equal(1f + (1.15f - 1f) * 1.2f, u.Contrast);
         Assert.Equal(1f + (1.1f - 1f) * 0.9f, u.Saturation);
         Assert.Equal(0.6f, u.LocalStrength);  // 0.6×1.0
         Assert.Equal(1.9f, u.Gamma);
