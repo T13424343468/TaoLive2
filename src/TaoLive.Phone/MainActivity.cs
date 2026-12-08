@@ -822,22 +822,30 @@ public partial class MainActivity : Activity
         // enableOnBackInvokedCallback，手势回落 OnBackPressed/KEYCODE_BACK 原路，滑一次=关层/回上级。
         // vc124 老板令（2026-11-28「进软件第一屏要么默认不开列表页」）：首屏直接进播放画面，
         // 开机链路照常自动进默认台；列表页只在用户主动呼出时出现
+        // 2.0 接线令（2026-12-08 老板令「原项目有打算软件马上打开默认台的逻辑，现在可以去掉了，
+        // 现在开软件只打开壳首页」）：开机自动进默认台链路停用——本界面层由壳跳转挂入，
+        // 带台名（extra "channel"）按名进台（用户主动点入），无参不自动播，停在播放页空画面。
         ShowPlayer();
         MergeSubscriptionChannels(silent: true); // 启动并入落盘档案里的订阅新收录频道（_channels/_list 此刻均已就绪）
 
         // #15 原地换皮：会话跨壳存活（换显示尺寸 Recreate 到此）——回播放页对准当前台即可，
-        // 不重进不重取流（重进=「切尺寸重连」实锤复发）；进程首启无会话才走开机链路（#17：收藏第一个）
-        if (_manager.Current is { } live)
+        // 不重进不重取流（重进=「切尺寸重连」实锤复发）
+        var reqChannel = Intent?.GetStringExtra("channel");
+        if (!string.IsNullOrEmpty(reqChannel))
+        {
+            int reqIdx = -1;
+            for (int i = 0; i < _channels.Count; i++)
+                if (string.Equals(_channels[i].Name, reqChannel, StringComparison.Ordinal)) { reqIdx = i; break; }
+            if (reqIdx >= 0) PlayAt(reqIdx); // 壳主动点入：进指定台
+        }
+        else if (_manager.Current is { } live)
         {
             var liveCh = live.CurrentChannel;
             int idx = liveCh is null ? -1 : IndexOfChannel(liveCh, _channels);
             _currentIndex = idx >= 0 ? idx : 0;
             ShowPlayer(); // 只重挂界面与新 Surface，播放不断流
         }
-        else
-        {
-            _ = EnterByBootAsync();
-        }
+        // 无 extra 且无会话：不自动进台（原 EnterByBootAsync 开机链路停用，2.0 接线令 2026-12-08）
     }
 
     /// <summary>观看时长记账（刀三，账本口径=画面真实可见期间）：出画起算，同台续账不重开；
@@ -1051,6 +1059,7 @@ public partial class MainActivity : Activity
     /// 开机链路（秒开即用 2026-12-02 令·五项之5）：等网与默认台预热并行——谁先好谁先走，
     /// 不再「等网 15 秒 → 预热 15 秒」串行最坏 30 秒黑屏；网就绪即进默认台（预热后台继续焐热，
     /// 不挡进台），断网时预热先败、等网照旧 ≤15 秒超时放行，起播走既有重试。
+    /// 2.0 接线令（2026-12-08 老板令「开软件只打开壳首页」）：本链路停用不再被调用，方法体保留可回溯。
     /// </summary>
     private async Task EnterByBootAsync()
     {

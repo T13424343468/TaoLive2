@@ -17,6 +17,10 @@ public class BootReceiver : BroadcastReceiver
 {
     public override void OnReceive(Context? context, Intent? intent)
     {
+        // 2.0 接线令（2026-12-08 老板令「开软件只打开壳首页」）：开机自启拉起播放页停用——
+        // 设备重启后不再自动进直播播放，用户从壳首页主动进入。方法体保留可回溯。
+        return;
+#pragma warning disable CS0162 // 不可达代码：停用留档
         if (context is null || intent?.Action != Intent.ActionBootCompleted) return;
         if (!context.GetSharedPreferences("taolive_prefs", FileCreationMode.Private)!
             .GetBoolean("autostart_enabled", true)) return; // 设置页可关（默认开；与设置面板/主界面同一份偏好）
