@@ -40,17 +40,18 @@ public class MainActivity : Activity
         ChannelLogos.Init(this);
         _favs = new Favorites(GetDir("data", FileCreationMode.Private)!.AbsolutePath);
 
+        _root = new FrameLayout(this);
+        InkGlass.ApplyPorcelainBackdrop(_root);
+        SetContentView(_root, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+
         // 状态栏融入瓷底（界面打磨 2026-12-08）：浅瓷色+深色图标；35+ 系统强制边到边，透明栏自然透出瓷底
+        // 注意：InsetsController 依赖 DecorView，须在 SetContentView 之后取（Run#18 崩溃实锤）
         if (!OperatingSystem.IsAndroidVersionAtLeast(35))
             Window!.SetStatusBarColor(InkGlass.Col(unchecked((int)0xFFF2F1ED)));
         if (OperatingSystem.IsAndroidVersionAtLeast(30))
             Window!.InsetsController!.SetSystemBarsAppearance(
                 (int)Android.Views.WindowInsetsControllerAppearance.LightStatusBars,
                 (int)Android.Views.WindowInsetsControllerAppearance.LightStatusBars);
-
-        _root = new FrameLayout(this);
-        InkGlass.ApplyPorcelainBackdrop(_root);
-        SetContentView(_root, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
 
         _pages["home"] = BuildHome();
         _pages["guide"] = BuildGuide();
