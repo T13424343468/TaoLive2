@@ -52,7 +52,7 @@ public static class CntvEpg
         {
             using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(6) };
             var body = http.GetStringAsync(url).ConfigureAwait(false).GetAwaiter().GetResult();
-            var list = Parse(body, DateTime.Now);
+            var list = Parse(body, cntvId, DateTime.Now);
             Android.Util.Log.Info(LogTag, $"fetch ok {cntvId} entries={list?.Count ?? 0} bytes={body.Length}");
             return list;
         }
@@ -63,13 +63,14 @@ public static class CntvEpg
         }
     }
 
-    /// <summary>解析（源码 ParseWithKey 同口径）：按开播时间排序返回全天档。</summary>
-    public static List<Entry>? Parse(string body, DateTime now)
+    /// <summary>解析（源码 ParseWithKey 同口径）：响应形如 {&lt;台号&gt;:{program:[…]}}，按台号键取节点，开播时间排序返回全天档。</summary>
+    public static List<Entry>? Parse(string body, string cntvId, DateTime now)
     {
         try
         {
             using var root = JsonDocument.Parse(body);
-            if (!root.RootElement.TryGetProperty("program", out var program) || program.ValueKind != JsonValueKind.Array) return null;
+            if (!root.RootElement.TryGetProperty(cntvId, out var node)) return null;
+            if (!node.TryGetProperty("program", out var program) || program.ValueKind != JsonValueKind.Array) return null;
             var entries = new List<Entry>();
             foreach (var e in program.EnumerateArray())
             {
