@@ -88,13 +88,16 @@ if python3 scripts/tapfind.py "Can't use this folder" >/dev/null 2>&1 || python3
   dump; NB=$(python3 scripts/tapfind.py "CREATE NEW FOLDER" 2>/dev/null || true)
   if [ -n "$NB" ]; then
     adb shell input tap $NB; sleep 2
-    type_dialog S0 "TaoLiveRoot" "CREATE" || true
+    type_dialog S0 "TaoLiveRoot" "OK"
     dump; OKB=$(python3 scripts/tapfind.py "CREATE" 2>/dev/null || python3 scripts/tapfind.py "OK" 2>/dev/null || true)
     if [ -n "$OKB" ]; then adb shell input tap $OKB; sleep 2; fi
   fi
 fi
 dump; FB=$(python3 scripts/tapfind.py "USE THIS FOLDER" 2>/dev/null || python3 scripts/tapfind.py "使用此文件夹" 2>/dev/null || true)
 if [ -n "$FB" ]; then adb shell input tap $FB; sleep 2; else red S0 "选择器无 USE THIS FOLDER"; fi
+# Run#43 实锤：选完文件夹弹系统授权框（Allow TaoLive 2.0 to access files in TaoLiveRoot?），点 ALLOW
+dump; AB=$(python3 scripts/tapfind.py "ALLOW" 2>/dev/null || true)
+if [ -n "$AB" ]; then adb shell input tap $AB; sleep 2; echo "TAP[S0]: ALLOW"; fi
 dump; if python3 scripts/tapfind.py "content://" >/dev/null 2>&1; then grn S0 "录制总目录已授权"; else red S0 "目录授权未生效"; fi
 shot 00b-storage-granted
 tap S0 "返回"
