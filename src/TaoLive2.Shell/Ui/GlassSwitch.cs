@@ -19,12 +19,16 @@ public sealed class GlassSwitch : View
 
     private readonly Paint _track = new Paint { AntiAlias = true };
     private readonly Paint _thumb = new Paint { AntiAlias = true };
-    private readonly float _trackW = InkGlass.Dp(null!, 46);
-    private readonly float _trackH = InkGlass.Dp(null!, 26);
-    private readonly float _pad = InkGlass.Dp(null!, 2);
+    private readonly float _trackW;
+    private readonly float _trackH;
+    private readonly float _pad;
 
     public GlassSwitch(Context c) : base(c)
     {
+        // 尺寸随屏换算（Run#24 实锤：字段初始化器拿不到上下文，空引用启动即崩——移到构造器内换算）
+        _trackW = InkGlass.Dp(c, 46);
+        _trackH = InkGlass.Dp(c, 26);
+        _pad = InkGlass.Dp(c, 2);
         _thumb.Color = InkGlass.Col(InkGlass.Paper);
         if (OperatingSystem.IsAndroidVersionAtLeast(29))
             _thumb.SetShadowLayer(InkGlass.Dp(c, 2), 0, InkGlass.Dp(c, 1), unchecked((int)0x33000000));
