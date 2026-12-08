@@ -40,6 +40,14 @@ public class MainActivity : Activity
         ChannelLogos.Init(this);
         _favs = new Favorites(GetDir("data", FileCreationMode.Private)!.AbsolutePath);
 
+        // 状态栏融入瓷底（界面打磨 2026-12-08）：浅瓷色+深色图标；35+ 系统强制边到边，透明栏自然透出瓷底
+        if (!OperatingSystem.IsAndroidVersionAtLeast(35))
+            Window!.SetStatusBarColor(InkGlass.Col(unchecked((int)0xFFF2F1ED)));
+        if (OperatingSystem.IsAndroidVersionAtLeast(30))
+            Window!.InsetsController!.SetSystemBarsAppearance(
+                (int)Android.Views.WindowInsetsControllerAppearance.LightStatusBars,
+                (int)Android.Views.WindowInsetsControllerAppearance.LightStatusBars);
+
         _root = new FrameLayout(this);
         InkGlass.ApplyPorcelainBackdrop(_root);
         SetContentView(_root, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
@@ -60,12 +68,19 @@ public class MainActivity : Activity
         Show("home");
     }
 
-    /// <summary>页面切换（入栈）；系统返回键逐级回退（三键导航），栈空在主页退出。</summary>
+    /// <summary>页面切换（入栈）；系统返回键逐级回退（三键导航），栈空在主页退出。
+    /// 界面打磨 2026-12-08：切换动效——入页淡入+轻移（推进从右、回退从左，180ms 减速曲线）。</summary>
     private void Show(string key, bool push = true)
     {
+        bool forward = push && key != _current;
         if (push && key != _current) _navStack.Push(_current);
         _current = key;
         foreach (var (k, v) in _pages) v.Visibility = k == key ? ViewStates.Visible : ViewStates.Gone;
+        var page = _pages[key];
+        page.TranslationX = InkGlass.Dp(this, forward ? 24f : -24f);
+        page.Alpha = 0f;
+        page.Animate()!.TranslationX(0f).Alpha(1f).SetDuration(180)
+            .SetInterpolator(new Android.Views.Animations.DecelerateInterpolator());
         if (key == "recplay") ShowResumeDialog(); // v3.1 口径：打开文件先弹续播选择
     }
 
@@ -94,7 +109,8 @@ public class MainActivity : Activity
         if (withBack)
         {
             var back = Text("‹ 返回", 14, InkGlass.Azure);
-            back.SetPadding(0, 0, (int)InkGlass.Dp(this, 10), 0);
+            back.SetPadding((int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 10), (int)InkGlass.Dp(this, 4));
+            back.Background = InkGlass.RippleOnly(this, 8);
             back.Click += (_, _) => GoBack();
             head.AddView(back);
         }
@@ -134,7 +150,7 @@ public class MainActivity : Activity
     {
         var b = Text(label, sizeSp, InkGlass.Azure);
         b.SetPadding((int)InkGlass.Dp(this, 10), (int)InkGlass.Dp(this, 6), (int)InkGlass.Dp(this, 10), (int)InkGlass.Dp(this, 6));
-        b.Background = InkGlass.GlassPill(this, 10);
+        b.Background = InkGlass.Rippled(this, InkGlass.GlassPill(this, 10), 10);
         b.Click += (_, _) => onClick();
         return b;
     }
@@ -162,6 +178,7 @@ public class MainActivity : Activity
     private TextView? _guideSub;
     private Channel? _guideChannel;
     private LinearLayout? _emptyBox;
+    private ProgressBar? _epgSpin;
     // 正式 EPG（2026-12-08 老板令）：官方节目单内存缓存（台名+日期 → 全天档），灌首页正播行与节目单页
     private readonly Dictionary<string, List<Epg.Item>> _epgCache = new();
     private int _epgSeq;
@@ -218,9 +235,10 @@ public class MainActivity : Activity
         _list.Adapter = ad;
         _list.OnDragMove = y => ad.DragMove(y);
         _list.OnDragEnd = () => ad.DragEnd();
-        // 空态
+        // 空态（界面打磨：大图标+文案）
         _emptyBox = new LinearLayout(this) { Orientation = Orientation.Vertical };
         _emptyBox.SetPadding((int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 24), (int)InkGlass.Dp(this, 16), 0);
+        _emptyBox.AddView(Text("⌕", 34, InkGlass.Line, bold: true));
         var emptyTip = Text("", 13, InkGlass.Ink3);
         _emptyBox.AddView(emptyTip);
         page.AddView(_emptyBox, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
@@ -235,7 +253,7 @@ public class MainActivity : Activity
         bool empty = ad.Count == 0;
         _emptyBox!.Visibility = empty ? ViewStates.Visible : ViewStates.Gone;
         _list.Visibility = empty ? ViewStates.Gone : ViewStates.Visible;
-        if (empty) ((TextView)_emptyBox!.GetChildAt(0)!).Text = ad.EmptyText;
+        if (empty) ((TextView)_emptyBox!.GetChildAt(1)!).Text = ad.EmptyText;
     }
 
     /// <summary>功能入口（图标+文字竖排；badge 角标）。</summary>
@@ -247,6 +265,7 @@ public class MainActivity : Activity
         inner.SetPadding((int)InkGlass.Dp(this, 10), (int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 10), (int)InkGlass.Dp(this, 4));
         inner.AddView(Text(icon, 16, InkGlass.Azure, bold: true));
         inner.AddView(Text(label, 11, InkGlass.Ink2));
+        inner.Background = InkGlass.RippleOnly(this, 12);
         inner.Click += (_, _) => onClick();
         box.AddView(inner);
         if (badge is not null)
@@ -280,6 +299,8 @@ public class MainActivity : Activity
             bool on = tv.Text!.EndsWith(_tab);
             tv.SetTextColor(InkGlass.Col(on ? InkGlass.Azure : InkGlass.Ink2));
             tv.Paint!.FakeBoldText = on;
+            // 界面打磨：选中页签玻璃胶囊底（未选中透明）
+            tv.Background = on ? InkGlass.Rippled(this, InkGlass.GlassPill(this, 999f), 999f) : null;
         }
     }
 
@@ -299,6 +320,7 @@ public class MainActivity : Activity
         }
         // 先出演示档占位，官方数据回来即替换（官方无数据的台不硬造，保持演示档并注明）
         _guideSub!.Text = $"当天（{day:MM-dd}）节目 · 官方节目单同步中…";
+        _epgSpin!.Visibility = ViewStates.Visible;
         ((GuideAdapter)_guideList!.Adapter!).Refill(ch);
         Show("guide");
         Task.Run(() =>
@@ -316,6 +338,7 @@ public class MainActivity : Activity
             RunOnUiThread(() =>
             {
                 if (seq != _epgSeq) return; // 换台后旧节目单作废（源码代数口径）
+                _epgSpin!.Visibility = ViewStates.Gone;
                 if (items is not null)
                 {
                     _epgCache[cacheKey] = items;
@@ -336,7 +359,8 @@ public class MainActivity : Activity
         head.SetPadding((int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 14), (int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 12));
         head.Background = InkGlass.GlassBar(this);
         var back = Text("‹ 返回", 14, InkGlass.Azure);
-        back.SetPadding(0, 0, (int)InkGlass.Dp(this, 10), 0);
+        back.SetPadding((int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 10), (int)InkGlass.Dp(this, 4));
+        back.Background = InkGlass.RippleOnly(this, 8);
         back.Click += (_, _) => GoBack();
         head.AddView(back);
         var tt = new LinearLayout(this) { Orientation = Orientation.Vertical };
@@ -345,6 +369,12 @@ public class MainActivity : Activity
         tt.AddView(_guideTitle);
         tt.AddView(_guideSub);
         head.AddView(tt);
+        // 界面打磨：同步中转圈（官方数据回来即隐）
+        _epgSpin = new ProgressBar(this);
+        var spinLp = new LinearLayout.LayoutParams((int)InkGlass.Dp(this, 18), (int)InkGlass.Dp(this, 18));
+        spinLp.MarginStart = (int)InkGlass.Dp(this, 8);
+        head.AddView(_epgSpin, spinLp);
+        _epgSpin.Visibility = ViewStates.Gone;
         page.AddView(head, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
 
         _guideList = new ListView(this) { Divider = null };
@@ -483,6 +513,7 @@ public class MainActivity : Activity
                         bool on = kv.Key == key;
                         kv.Value.SetTextColor(InkGlass.Col(on ? InkGlass.Azure : InkGlass.Ink2));
                         kv.Value.Paint!.FakeBoldText = on;
+                        kv.Value.Background = on ? InkGlass.Rippled(this, InkGlass.GlassPill(this, 999f), 999f) : null;
                     }
                     foreach (var kv in panes) kv.Value.Visibility = kv.Key == key ? ViewStates.Visible : ViewStates.Gone;
                 };

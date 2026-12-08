@@ -92,4 +92,21 @@ public static class InkGlass
 
     /// <summary>卡片浮起投影（原型 8/24 投影口径）。</summary>
     public static void Elevate(View v, float dp = 8f) => v.Elevation = Dp(v.Context!, dp);
+
+    /// <summary>按压涟漪：玻璃面加淡蓝涟漪（圆角矩形遮罩，界面打磨 2026-12-08）。</summary>
+    public static Drawable Rippled(Context c, Drawable content, float cornerDp)
+    {
+        var mask = new GradientDrawable();
+        mask.SetShape(ShapeType.Rectangle);
+        mask.SetCornerRadius(Dp(c, cornerDp));
+        mask.SetColor(Color.White);
+        return new RippleDrawable(Android.Content.Res.ColorStateList.ValueOf(Col(unchecked((int)0x2E1A6CFF))), content, mask);
+    }
+
+    /// <summary>无底纹按压涟漪（列表行/入口：透明内容+圆角遮罩，按压才显）。</summary>
+    public static Drawable RippleOnly(Context c, float cornerDp)
+    {
+        var content = new ColorDrawable(Color.Transparent);
+        return Rippled(c, content, cornerDp);
+    }
 }

@@ -244,6 +244,7 @@ public sealed class ChannelAdapter : BaseAdapter<object>
         var row = new LinearLayout(_ctx) { Orientation = Orientation.Horizontal };
         row.SetGravity(GravityFlags.CenterVertical);
         row.SetPadding((int)InkGlass.Dp(_ctx, 12), (int)InkGlass.Dp(_ctx, 10), (int)InkGlass.Dp(_ctx, 12), (int)InkGlass.Dp(_ctx, 10));
+        row.Background = InkGlass.RippleOnly(_ctx, 10); // 界面打磨：整行按压涟漪
 
         // 台标（真实台标 PNG；映射外首字占位块，源码 v4 口径）
         holder.Logo = new TextView(_ctx) { TextSize = 11, Gravity = GravityFlags.Center };
@@ -363,7 +364,7 @@ public sealed class GuideAdapter : BaseAdapter<Epg.Item>
             h = new Holder();
             row = new LinearLayout(_ctx) { Orientation = Orientation.Vertical };
             row.SetPadding((int)InkGlass.Dp(_ctx, 14), (int)InkGlass.Dp(_ctx, 10), (int)InkGlass.Dp(_ctx, 14), (int)InkGlass.Dp(_ctx, 10));
-            row.Background = InkGlass.GlassCard(_ctx, 12);
+            row.Background = InkGlass.Rippled(_ctx, InkGlass.GlassCard(_ctx, 12), 12); // 界面打磨：节目卡按压涟漪
             InkGlass.Elevate(row, 4);
 
             var line1 = new LinearLayout(_ctx) { Orientation = Orientation.Horizontal };
