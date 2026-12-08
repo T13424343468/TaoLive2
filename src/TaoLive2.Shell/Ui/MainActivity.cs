@@ -462,11 +462,8 @@ public class MainActivity : Activity
         lb.AddView(Text(a, 15, InkGlass.Ink, bold: true));
         lb.AddView(Text(b, 12, InkGlass.Ink3));
         row.AddView(lb, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
-        // 界面打磨：开关融入品牌蓝（选中蓝轨白钮，未选中浅灰）
-        var sw = new Switch(this) { Checked = true };
-        var states = new[] { new int[] { Android.Resource.Attribute.StateChecked }, new int[] { } };
-        sw.TrackTintList = new Android.Content.Res.ColorStateList(states, new[] { unchecked((int)0xFF0A6CFF), unchecked((int)0xFFD5DAE1) });
-        sw.ThumbTintList = new Android.Content.Res.ColorStateList(states, new[] { InkGlass.Paper, InkGlass.Paper });
+        // 界面打磨：自绘玻璃开关（老板令「这个开关这么丑」——系统老式 Switch 退场，紧凑胶囊轨+白瓷圆钮跟材质）
+        var sw = new GlassSwitch(this);
         row.AddView(sw);
         card.AddView(row);
     }
