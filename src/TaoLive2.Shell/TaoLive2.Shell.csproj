@@ -13,6 +13,25 @@
     <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
     <!-- 2.0 壳：单 arm64（与常规版 RID 口径一致，老板 2026-12-05 令） -->
     <RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>
-    <!-- 壳界面零外部包：直播播放页届时整体搬入（老板 2026-12-08 令「直播播放直接搬」），底层依赖随搬随进 -->
+    <!-- 壳界面零外部包：直播播放页接线（老板 2026-12-08 令「可以接线了，以新仓最新版本作为基础，
+         手机端界面层页面作为直播播放页及其子页面」）——底层依赖随接线全套挂入 -->
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- 接线（2026-12-08 老板令）：壳为唯一 Android 入口工程，常规版底层与手机界面层全套挂入；
+         TaoLive.Phone 已降级为界面层类库（播放页及其子页面），壳经 Intent 跳转挂接 -->
+    <ProjectReference Include="../TaoLive.Shim/TaoLive.Shim.csproj" />
+    <ProjectReference Include="../TaoLive.Players/TaoLive.Players.csproj" />
+    <ProjectReference Include="../TaoLive.App/TaoLive.App.csproj" />
+    <ProjectReference Include="../TaoLive.Services/TaoLive.Services.csproj" />
+    <ProjectReference Include="../TaoLive.Session/TaoLive.Session.csproj" />
+    <ProjectReference Include="../TaoLive.Data/TaoLive.Data.csproj" />
+    <ProjectReference Include="../TaoLive.Kernel.Android/TaoLive.Kernel.Android.csproj" />
+    <ProjectReference Include="../TaoAura.Video/TaoAura.Video.csproj" />
+    <ProjectReference Include="../TaoLive.Contracts/TaoLive.Contracts.csproj" />
+    <ProjectReference Include="../TaoLive.Playback/TaoLive.Playback.csproj" />
+    <ProjectReference Include="../TaoLive.Phone/TaoLive.Phone.csproj" />
+  </ItemGroup>
+  <PropertyGroup>
+    <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
   </PropertyGroup>
 </Project>

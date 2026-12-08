@@ -1,4 +1,10 @@
-obj/
-.vs/
-*.user
 .nfs*
+*.db-shm
+*.db-wal
+
+dist/
+.tmp-*.py
+
+# 编译产物严禁入库（老板令：推送严禁带bin/obj）
+**/bin/
+**/obj/

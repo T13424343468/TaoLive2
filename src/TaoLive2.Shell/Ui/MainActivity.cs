@@ -244,7 +244,7 @@ public class MainActivity : Activity
         // 频道列表（双入口：点行=播放；行尾节目单图标=进节目单；收藏页签长按已收藏台=拿起拖动）
         _list = new ChannelListView(this) { Divider = null };
         var ad = new ChannelAdapter(this, _channels, _favs, () => _tab,
-            ch => Show("player"),
+            ch => OpenPlayback(ch),
             ch => { _favs.Toggle(ch.Name); RefillMain(); },
             ch => { _guideChannel = ch; OpenGuide(ch); },
             (ChannelListView)_list);
@@ -402,7 +402,7 @@ public class MainActivity : Activity
 
         _guideList = new ListView(this) { Divider = null };
         _guideList.Adapter = new GuideAdapter(this, Epg.Demo("CCTV-1 综合"),
-            it => Show("player"),
+            it => OpenPlayback(_guideChannel),
             it =>
             {
                 // 云测实锤修复（2026-12-08）：预约账本在适配器内，外部账恒空导致按钮文案不更新
@@ -961,20 +961,30 @@ public class MainActivity : Activity
         card.Animate()!.TranslationY(0f).SetDuration(180).SetInterpolator(new Android.Views.Animations.DecelerateInterpolator());
     }
 
-    // ---------- 播放页占位（直播播放整体搬入的缝） ----------
+    // ---------- 播放页挂接（2026-12-08 老板令「可以接线了」） ----------
+    // 手机端界面层（TaoLive.Phone，已降级类库）整体作为直播播放页及其子页面：
+    // 壳经 Intent 跳转挂入，播放会话由界面层自管理（IPlaybackHost 缝的 Activity 挂接口径）。
+    internal void OpenPlayback(TaoLive2.Shell.Data.Channel? channel)
+    {
+        var intent = new Intent(this, typeof(TaoLive.Phone.MainActivity));
+        if (channel != null) intent.PutExtra("channel", channel.Name);
+        StartActivity(intent);
+    }
+
     private View BuildPlayerPlaceholder()
     {
+        // 兜底直达页（正常路径：频道行/节目单直接跳播放页，不经此页）
         var page = new LinearLayout(this) { Orientation = Orientation.Vertical };
         page.SetGravity(GravityFlags.Center);
         page.SetBackgroundColor(Color.Black);
-        var tip = Text("直播播放页\n（底层与现有界面整体搬入，壳层不重复实现）", 15, Color.ParseColor("#5E6B78"));
+        var tip = Text("直播播放页\n（手机端界面层已接线挂入）", 15, Color.ParseColor("#5E6B78"));
         tip.Gravity = GravityFlags.Center;
         page.AddView(tip);
-        var back = Text("‹ 返回", 14, Color.ParseColor("#8AB4FF"));
-        back.SetPadding((int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 24), 0, 0);
-        back.Click += (_, _) => GoBack();
+        var enter = Text("进入播放 ›", 14, Color.ParseColor("#8AB4FF"));
+        enter.SetPadding((int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 24), 0, 0);
+        enter.Click += (_, _) => OpenPlayback(null);
         var wrap = new FrameLayout(this);
-        wrap.AddView(back, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top));
+        wrap.AddView(enter, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top));
         page.AddView(wrap, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
         return page;
     }

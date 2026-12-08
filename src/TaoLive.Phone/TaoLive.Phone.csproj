@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-android36.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- 2.0 接线（2026-12-08 老板令「可以接线了」）：TaoLive.Phone 降级为界面层类库——
+         手机端界面层页面整体作为直播播放页及其子页面，由壳（TaoLive2.Shell）唯一入口挂接；
+         应用身份（ApplicationId/版本/签名）由壳工程接管，本工程不再独立出包 -->
+    <AndroidApplication>false</AndroidApplication>
+    <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
+    <_ExtraTrimmerArgs Condition="'$(Configuration)' == 'Release'">--action copy System.Collections --action copy System.Collections.Concurrent --action copy System.Collections.NonGeneric --action copy System.Collections.Specialized --action copy System.ComponentModel.TypeConverter --action copy System.Diagnostics.DiagnosticSource --action copy System.Diagnostics.Process --action copy System.IO.FileSystem.DriveInfo --action copy System.Linq --action copy System.Net.Http --action copy System.Net.HttpListener --action copy System.Net.NameResolution --action copy System.Net.Primitives --action copy System.Net.Requests --action copy System.Net.Security --action copy System.Net.WebProxy --action copy System.Private.Uri --action copy System.Private.Xml.Linq --action copy System.Security.Claims --action copy System.Security.Cryptography --action copy System.Text.Encodings.Web --action copy System.Text.Json --action copy System.Text.RegularExpressions --action copy System.Threading.Channels --action copy System.Runtime.Numerics</_ExtraTrimmerArgs>
+    <!-- RID 口径（老板 2026-12-05 令「重出」砍 x86 系）：单 arm64 -->
+    <RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- AI 版基线纠偏批（2026-12-03 老板令「拿历史版本去做」）：引擎包（含 AI 优化站）随工程移植 -->
+  </ItemGroup>
+  <ItemGroup>
+    <!-- 界面层只挂适配层（Shim）、组合根（App）与安卓内核；
+         DisableTransitiveProjectReferences 断开 App 的新底层传递引用，
+         避免旧命名空间（TaoLive.Session 等）与新底层同名类型二义 -->
+    <ProjectReference Include="../TaoLive.Shim/TaoLive.Shim.csproj" />
+    <ProjectReference Include="../TaoLive.Players/TaoLive.Players.csproj" />
+    <ProjectReference Include="../TaoLive.App/TaoLive.App.csproj" />
+    <ProjectReference Include="../TaoLive.Services/TaoLive.Services.csproj" />
+    <ProjectReference Include="../TaoLive.Session/TaoLive.Session.csproj" />
+    <ProjectReference Include="../TaoLive.Data/TaoLive.Data.csproj" />
+    <ProjectReference Include="../TaoLive.Kernel.Android/TaoLive.Kernel.Android.csproj" />
+    <ProjectReference Include="../TaoAura.Video/TaoAura.Video.csproj" />
+    <ProjectReference Include="../TaoLive.Contracts/TaoLive.Contracts.csproj" />
+    <ProjectReference Include="../TaoLive.Playback/TaoLive.Playback.csproj" />
+  </ItemGroup>
+  <PropertyGroup>
+    <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
+  </PropertyGroup>
+</Project>
