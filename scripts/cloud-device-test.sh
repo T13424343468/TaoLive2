@@ -35,6 +35,9 @@ tap_text(){
 }
 
 shot 01-home
+# 全状态采集（老板令 2026-12-08：所有页面+子页面+每页不同状态分类入册）
+dump; tap_text "收藏" || true; sleep 1; shot 01b-home-fav-empty
+dump; tap_text "全部" || true; sleep 1
 dump; tap_text "录制任务"; shot 02-tasks
 dump; tap_text "返回"; sleep 1
 
@@ -46,6 +49,15 @@ if [ -n "$PB" ]; then
   adb shell input tap $PB; sleep 2; shot 04b-recplay-resume
   dump; RB=$(python3 scripts/tapfind.py "从头播放" 2>/dev/null || true)
   if [ -n "$RB" ]; then adb shell input tap $RB; sleep 2; shot 04c-recplay; fi
+  # 回放页弹层状态：倍速 / 循环 / 比例 / 信息
+  dump; tap_text "倍速" || true; sleep 1; shot 04d-speed-sheet
+  dump; tap_text "1.0x" || true; sleep 1
+  dump; tap_text "循环" || true; sleep 1; shot 04e-loop-sheet
+  dump; tap_text "单个循环" || true; sleep 1
+  dump; tap_text "比例" || true; sleep 1; shot 04f-ratio-sheet
+  dump; tap_text "适应" || true; sleep 1
+  dump; tap_text "信息" || true; sleep 1; shot 04g-info-sheet
+  adb shell input keyevent 4; sleep 1
   # 弹层若还在先退键收层，再退键回合集页
   dump; if python3 scripts/tapfind.py "从头播放" >/dev/null 2>&1; then adb shell input keyevent 4; sleep 1; fi
   adb shell input keyevent 4; sleep 1
@@ -54,10 +66,13 @@ shot 04-albums-expanded
 dump; tap_text "返回"; sleep 1
 dump; tap_text "设置"; shot 05-settings
 adb shell input swipe 160 500 160 150 300; sleep 1
+shot 05a-settings-scrolled
 # 老板令（2026-12-08）：设置子页面逐页亲验——运行统计/诊断日志/进阶调优/关于·开源许可
 dump; tap_text "运行统计" || true; shot 05b-stats
 dump; tap_text "返回"; sleep 1
 dump; tap_text "诊断日志" || true; shot 06-diag
+dump; tap_text "崩溃日志" || true; sleep 1; shot 06b-diag-crash
+dump; tap_text "自诊断" || true; sleep 1; shot 06c-diag-self
 dump; tap_text "返回"; sleep 1
 dump; tap_text "进阶调优" || true; shot 05c-tune
 dump; tap_text "返回"; sleep 1
@@ -68,6 +83,8 @@ adb shell input swipe 160 150 160 500 300; sleep 1
 dump; tap_text "返回"; sleep 1
 # 节目单（官方 EPG）：行尾 ☰ 进节目单，等官方接口回包再截
 dump; tap_text "☰" || true; sleep 6; shot 07-guide
+dump; tap_text "预约录制" || true; sleep 1; shot 07b-guide-booked
+dump; tap_text "已预约" || true; sleep 1
 # EPG 取数留证：应用内 CntvEpg 日志（成败均记），连同全量 logcat 落 artifact
 adb logcat -d -s CntvEpg:* > shots/epg-log.txt 2>&1 || true
 adb logcat -d > shots/logcat-full.txt 2>&1 || true
