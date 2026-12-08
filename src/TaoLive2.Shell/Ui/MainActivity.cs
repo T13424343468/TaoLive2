@@ -236,8 +236,9 @@ public class MainActivity : Activity
         _list.Adapter = ad;
         _list.OnDragMove = y => ad.DragMove(y);
         _list.OnDragEnd = () => ad.DragEnd();
-        // 空态（界面打磨：大图标+文案）
+        // 空态（界面打磨：大图标+文案；初始隐藏，RefillMain 按页签状态显隐）
         _emptyBox = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        _emptyBox.Visibility = ViewStates.Gone;
         _emptyBox.SetPadding((int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 24), (int)InkGlass.Dp(this, 16), 0);
         _emptyBox.AddView(Text("⌕", 34, InkGlass.Line, bold: true));
         var emptyTip = Text("", 13, InkGlass.Ink3);
