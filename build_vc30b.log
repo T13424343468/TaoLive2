@@ -1,0 +1,137 @@
+  Determining projects to restore...
+  Restored /root/workspace/projects/3222696/stage3/TaoLive/src/TaoLive.Shim/TaoLive.Shim.csproj (in 207 ms).
+  Restored /root/workspace/projects/3222696/stage3/TaoLive/src/TaoLive.Data/TaoLive.Data.csproj (in 173 ms).
+  Restored /root/workspace/projects/3222696/stage3/TaoLive/src/TaoLive.Contracts/TaoLive.Contracts.csproj (in 4 ms).
+  Restored /root/workspace/projects/3222696/stage3/TaoLive/src/TaoLive.App/TaoLive.App.csproj (in 15 ms).
+  Restored /root/workspace/projects/3222696/stage3/TaoLive/src/TaoLive.Session/TaoLive.Session.csproj (in 5 ms).
+  Restored /root/workspace/projects/3222696/stage3/TaoLive/src/TaoAura.Video/TaoAura.Video.csproj (in 13 ms).
+  Restored /root/workspace/projects/3222696/stage3/TaoLive/src/TaoLive.Services/TaoLive.Services.csproj (in 5 ms).
+  Restored /root/workspace/projects/3222696/stage3/TaoLive/src/TaoLive.Playback/TaoLive.Playback.csproj (in 2 ms).
+  Restored /root/workspace/projects/3222696/stage3/TaoLive/src/TaoLive.Phone/TaoLive.Phone.csproj (in 383 ms).
+  2 of 11 projects are up-to-date for restore.
+  TaoLive.Shim -> /root/workspace/projects/3222696/stage3/TaoLive/src/TaoLive.Shim/bin/Release/net10.0/TaoLive.Shim.dll
+  TaoLive.Contracts -> /root/workspace/projects/3222696/stage3/TaoLive/src/TaoLive.Contracts/bin/Release/net10.0/TaoLive.Contracts.dll
+  TaoLive.Playback -> /root/workspace/projects/3222696/stage3/TaoLive/src/TaoLive.Playback/bin/Release/net10.0/TaoLive.Playback.dll
+  TaoLive.Kernel.Android -> /root/workspace/projects/3222696/stage3/TaoLive/src/TaoLive.Kernel.Android/bin/Release/net10.0-android36.0/TaoLive.Kernel.Android.dll
+  TaoLive.Players -> /root/workspace/projects/3222696/stage3/TaoLive/src/TaoLive.Players/bin/Release/net10.0-android36.0/TaoLive.Players.dll
+  TaoLive.Data -> /root/workspace/projects/3222696/stage3/TaoLive/src/TaoLive.Data/bin/Release/net10.0/TaoLive.Data.dll
+  TaoLive.Services -> /root/workspace/projects/3222696/stage3/TaoLive/src/TaoLive.Services/bin/Release/net10.0/TaoLive.Services.dll
+  TaoLive.Session -> /root/workspace/projects/3222696/stage3/TaoLive/src/TaoLive.Session/bin/Release/net10.0/TaoLive.Session.dll
+  TaoLive.App -> /root/workspace/projects/3222696/stage3/TaoLive/src/TaoLive.App/bin/Release/net10.0/TaoLive.App.dll
+  TaoAura.Video -> /root/workspace/projects/3222696/stage3/TaoLive/src/TaoAura.Video/bin/Release/net10.0-android36.0/TaoAura.Video.dll
+  TaoLive.Phone -> /root/workspace/projects/3222696/stage3/TaoLive/src/TaoLive.Phone/bin/Release/net10.0-android36.0/android-arm64/TaoLive.Phone.dll
+  TaoLive.Shim -> /root/workspace/projects/3222696/stage3/TaoLive/src/TaoLive.Shim/bin/Release/net10.0/TaoLive.Shim.dll
+  TaoLive.Contracts -> /root/workspace/projects/3222696/stage3/TaoLive/src/TaoLive.Contracts/bin/Release/net10.0/TaoLive.Contracts.dll
+  TaoLive.Playback -> /root/workspace/projects/3222696/stage3/TaoLive/src/TaoLive.Playback/bin/Release/net10.0/TaoLive.Playback.dll
+  TaoLive.Kernel.Android -> /root/workspace/projects/3222696/stage3/TaoLive/src/TaoLive.Kernel.Android/bin/Release/net10.0-android36.0/android-arm64/TaoLive.Kernel.Android.dll
+  TaoLive.Players -> /root/workspace/projects/3222696/stage3/TaoLive/src/TaoLive.Players/bin/Release/net10.0-android36.0/android-arm64/TaoLive.Players.dll
+  TaoLive.Data -> /root/workspace/projects/3222696/stage3/TaoLive/src/TaoLive.Data/bin/Release/net10.0/TaoLive.Data.dll
+  TaoLive.Services -> /root/workspace/projects/3222696/stage3/TaoLive/src/TaoLive.Services/bin/Release/net10.0/TaoLive.Services.dll
+  TaoLive.Session -> /root/workspace/projects/3222696/stage3/TaoLive/src/TaoLive.Session/bin/Release/net10.0/TaoLive.Session.dll
+  TaoLive.App -> /root/workspace/projects/3222696/stage3/TaoLive/src/TaoLive.App/bin/Release/net10.0/TaoLive.App.dll
+  TaoAura.Video -> /root/workspace/projects/3222696/stage3/TaoLive/src/TaoAura.Video/bin/Release/net10.0-android36.0/android-arm64/TaoAura.Video.dll
+  Optimizing assemblies for size may change the behavior of the app. Be sure to test after publishing. See: https://aka.ms/dotnet-illink
+  Optimizing assemblies for size. This process might take a while.
+  [1/103] _Microsoft.Android.Resource.Designer.dll -> _Microsoft.Android.Resource.Designer.dll.so
+  [2/103] TaoAura.Video.dll -> TaoAura.Video.dll.so
+  [3/103] TaoLive.Contracts.dll -> TaoLive.Contracts.dll.so
+  [4/103] TaoLive.App.dll -> TaoLive.App.dll.so
+  [5/103] TaoLive.Data.dll -> TaoLive.Data.dll.so
+  [6/103] TaoLive.Kernel.Android.dll -> TaoLive.Kernel.Android.dll.so
+  [7/103] TaoLive.Playback.dll -> TaoLive.Playback.dll.so
+  [8/103] TaoLive.Players.dll -> TaoLive.Players.dll.so
+  [9/103] TaoLive.Services.dll -> TaoLive.Services.dll.so
+  [10/103] TaoLive.Session.dll -> TaoLive.Session.dll.so
+  [11/103] TaoLive.Shim.dll -> TaoLive.Shim.dll.so
+  [12/103] Microsoft.Data.Sqlite.dll -> Microsoft.Data.Sqlite.dll.so
+  [13/103] Microsoft.Extensions.DependencyInjection.dll -> Microsoft.Extensions.DependencyInjection.dll.so
+  [14/103] TaoLive.Phone.dll -> TaoLive.Phone.dll.so
+  [15/103] Microsoft.Extensions.DependencyInjection.Abstractions.dll -> Microsoft.Extensions.DependencyInjection.Abstractions.dll.so
+  [16/103] SQLitePCLRaw.batteries_v2.dll -> SQLitePCLRaw.batteries_v2.dll.so
+  [17/103] SQLitePCLRaw.core.dll -> SQLitePCLRaw.core.dll.so
+  [18/103] SQLitePCLRaw.lib.e_sqlite3.android.dll -> SQLitePCLRaw.lib.e_sqlite3.android.dll.so
+  [19/103] SQLitePCLRaw.provider.e_sqlite3.dll -> SQLitePCLRaw.provider.e_sqlite3.dll.so
+  [20/103] Xamarin.AndroidX.Media3.Common.dll -> Xamarin.AndroidX.Media3.Common.dll.so
+  [21/103] Xamarin.AndroidX.Media3.DataSource.dll -> Xamarin.AndroidX.Media3.DataSource.dll.so
+  [22/103] Xamarin.AndroidX.Media3.Decoder.dll -> Xamarin.AndroidX.Media3.Decoder.dll.so
+  [23/103] Xamarin.AndroidX.Media3.ExoPlayer.dll -> Xamarin.AndroidX.Media3.ExoPlayer.dll.so
+  [24/103] Xamarin.AndroidX.Media3.Extractor.dll -> Xamarin.AndroidX.Media3.Extractor.dll.so
+  [25/103] Xamarin.Google.Guava.dll -> Xamarin.Google.Guava.dll.so
+  [26/103] Xamarin.Google.Guava.ListenableFuture.dll -> Xamarin.Google.Guava.ListenableFuture.dll.so
+  [27/103] Microsoft.Win32.Primitives.dll -> Microsoft.Win32.Primitives.dll.so
+  [28/103] System.Collections.Immutable.dll -> System.Collections.Immutable.dll.so
+  [29/103] System.Collections.Concurrent.dll -> System.Collections.Concurrent.dll.so
+  [30/103] System.Collections.NonGeneric.dll -> System.Collections.NonGeneric.dll.so
+  [31/103] System.Collections.Specialized.dll -> System.Collections.Specialized.dll.so
+  [32/103] System.ComponentModel.Primitives.dll -> System.ComponentModel.Primitives.dll.so
+  [33/103] System.Collections.dll -> System.Collections.dll.so
+  [34/103] System.ComponentModel.TypeConverter.dll -> System.ComponentModel.TypeConverter.dll.so
+  [35/103] System.Console.dll -> System.Console.dll.so
+  [36/103] System.ComponentModel.dll -> System.ComponentModel.dll.so
+  [37/103] System.Data.Common.dll -> System.Data.Common.dll.so
+  [38/103] System.Diagnostics.DiagnosticSource.dll -> System.Diagnostics.DiagnosticSource.dll.so
+  [39/103] System.Diagnostics.FileVersionInfo.dll -> System.Diagnostics.FileVersionInfo.dll.so
+  [40/103] System.Diagnostics.Process.dll -> System.Diagnostics.Process.dll.so
+  [41/103] System.Diagnostics.TraceSource.dll -> System.Diagnostics.TraceSource.dll.so
+  [42/103] System.Diagnostics.Tracing.dll -> System.Diagnostics.Tracing.dll.so
+  [43/103] System.Drawing.Primitives.dll -> System.Drawing.Primitives.dll.so
+  [44/103] System.Drawing.dll -> System.Drawing.dll.so
+  [45/103] System.IO.Compression.Brotli.dll -> System.IO.Compression.Brotli.dll.so
+  [46/103] System.Formats.Asn1.dll -> System.Formats.Asn1.dll.so
+  [47/103] System.IO.Compression.dll -> System.IO.Compression.dll.so
+  [48/103] System.IO.FileSystem.DriveInfo.dll -> System.IO.FileSystem.DriveInfo.dll.so
+  [49/103] System.IO.MemoryMappedFiles.dll -> System.IO.MemoryMappedFiles.dll.so
+  [50/103] System.IO.Pipelines.dll -> System.IO.Pipelines.dll.so
+  [51/103] System.IO.Pipes.dll -> System.IO.Pipes.dll.so
+  [52/103] System.Linq.Expressions.dll -> System.Linq.Expressions.dll.so
+  [53/103] System.Memory.dll -> System.Memory.dll.so
+  [54/103] System.Linq.dll -> System.Linq.dll.so
+  [55/103] System.Net.Http.dll -> System.Net.Http.dll.so
+  [56/103] System.Net.HttpListener.dll -> System.Net.HttpListener.dll.so
+  [57/103] System.Net.NameResolution.dll -> System.Net.NameResolution.dll.so
+  [58/103] System.Net.NetworkInformation.dll -> System.Net.NetworkInformation.dll.so
+  [59/103] System.Net.Primitives.dll -> System.Net.Primitives.dll.so
+  [60/103] System.Net.Quic.dll -> System.Net.Quic.dll.so
+  [61/103] System.Net.Requests.dll -> System.Net.Requests.dll.so
+  [62/103] System.Net.Sockets.dll -> System.Net.Sockets.dll.so
+  [63/103] System.Net.Security.dll -> System.Net.Security.dll.so
+  [64/103] System.Net.WebHeaderCollection.dll -> System.Net.WebHeaderCollection.dll.so
+  [65/103] System.Net.WebProxy.dll -> System.Net.WebProxy.dll.so
+  [66/103] System.Numerics.Vectors.dll -> System.Numerics.Vectors.dll.so
+  [67/103] System.Net.WebSockets.dll -> System.Net.WebSockets.dll.so
+  [68/103] System.ObjectModel.dll -> System.ObjectModel.dll.so
+  [69/103] System.Private.Uri.dll -> System.Private.Uri.dll.so
+  [70/103] System.Private.Xml.Linq.dll -> System.Private.Xml.Linq.dll.so
+  [71/103] System.Reflection.Emit.ILGeneration.dll -> System.Reflection.Emit.ILGeneration.dll.so
+  [72/103] System.Private.Xml.dll -> System.Private.Xml.dll.so
+  [73/103] System.Reflection.Emit.Lightweight.dll -> System.Reflection.Emit.Lightweight.dll.so
+  [74/103] System.Reflection.Metadata.dll -> System.Reflection.Metadata.dll.so
+  [75/103] System.Reflection.Primitives.dll -> System.Reflection.Primitives.dll.so
+  [76/103] System.Resources.Writer.dll -> System.Resources.Writer.dll.so
+  [77/103] System.Runtime.InteropServices.RuntimeInformation.dll -> System.Runtime.InteropServices.RuntimeInformation.dll.so
+  [78/103] System.Runtime.InteropServices.dll -> System.Runtime.InteropServices.dll.so
+  [79/103] System.Runtime.Loader.dll -> System.Runtime.Loader.dll.so
+  [80/103] System.Runtime.Intrinsics.dll -> System.Runtime.Intrinsics.dll.so
+  [81/103] System.Runtime.Serialization.Formatters.dll -> System.Runtime.Serialization.Formatters.dll.so
+  [82/103] System.Runtime.Numerics.dll -> System.Runtime.Numerics.dll.so
+  [83/103] System.Runtime.dll -> System.Runtime.dll.so
+  [84/103] System.Security.Claims.dll -> System.Security.Claims.dll.so
+  [85/103] System.Security.Principal.Windows.dll -> System.Security.Principal.Windows.dll.so
+  [86/103] System.Security.Cryptography.dll -> System.Security.Cryptography.dll.so
+  [87/103] System.Text.Encoding.Extensions.dll -> System.Text.Encoding.Extensions.dll.so
+  [88/103] System.Text.Encodings.Web.dll -> System.Text.Encodings.Web.dll.so
+  [89/103] System.Text.RegularExpressions.dll -> System.Text.RegularExpressions.dll.so
+  [90/103] System.Text.Json.dll -> System.Text.Json.dll.so
+  [91/103] System.Threading.Channels.dll -> System.Threading.Channels.dll.so
+  [92/103] System.Threading.Thread.dll -> System.Threading.Thread.dll.so
+  [93/103] System.Threading.ThreadPool.dll -> System.Threading.ThreadPool.dll.so
+  [94/103] System.Threading.dll -> System.Threading.dll.so
+  [95/103] System.Xml.Linq.dll -> System.Xml.Linq.dll.so
+  [96/103] System.Xml.ReaderWriter.dll -> System.Xml.ReaderWriter.dll.so
+  [97/103] System.Xml.XDocument.dll -> System.Xml.XDocument.dll.so
+  [98/103] System.dll -> System.dll.so
+  [99/103] netstandard.dll -> netstandard.dll.so
+  [100/103] Mono.Android.Runtime.dll -> Mono.Android.Runtime.dll.so
+  [101/103] Java.Interop.dll -> Java.Interop.dll.so
+  [102/103] Mono.Android.dll -> Mono.Android.dll.so
+  [103/103] System.Private.CoreLib.dll -> System.Private.CoreLib.dll.so
