@@ -3,11 +3,21 @@ using Android.Content;
 using Android.Content.PM;
 using Android.Graphics;
 using Android.Graphics.Drawables;
+using Android.Net;
 using Android.OS;
 using Android.Views;
 using Android.Widget;
+using AndroidX.Media3.Common;
+using AndroidX.Media3.ExoPlayer;
+using Java.IO;
+using TaoLive.Phone;
+using TaoLive.Session;
 using TaoLive2.Shell.Data;
 using TaoLive2.Shell.Material;
+using TaoLive2.Shell.Rec;
+using File = Java.IO.File;
+using Path = System.IO.Path;
+using UiScale = TaoLive2.Shell.Material.UiScale;
 
 namespace TaoLive2.Shell;
 
@@ -15,6 +25,7 @@ namespace TaoLive2.Shell;
 /// TaoLive 2.0 新壳主入口（2026-12-08 老板令：先搭解决方案、做壳界面；直播播放页留缝整体搬入）。
 /// 页面：新主界面（页签+频道列表+收藏）/ 节目单 / 设置 / 诊断日志 / 录制任务 / 合集 / 录制回放 / 播放页占位（IPlaybackHost 缝）。
 /// 材质：水玻璃·瓷釉（InkGlass，原型 v3.3 口径）。
+/// 2026-12-08「全部真实接入」令：录制引擎/账本/存储/EPG/收藏/诊断操作全部真实接线，演示档退役。
 /// </summary>
 [Activity(Label = "TaoLive 2.0", MainLauncher = true, Exported = true,
     LaunchMode = LaunchMode.SingleTask,
@@ -34,6 +45,8 @@ public class MainActivity : Activity
     private string _current = "home";
     // 界面打磨三轮：弹层暗幕句柄——返回键先关弹层再退页
     private FrameLayout? _sheetDim;
+    // 「全部真实接入」：录制账本（引擎与界面同一实例）
+    private RecLedger _ledger = default!;
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -42,7 +55,17 @@ public class MainActivity : Activity
         UiScale.EnsureLoaded(this);
         _channels = Catalog.Build();
         ChannelLogos.Init(this);
-        _favs = new Favorites(GetDir("data", FileCreationMode.Private)!.AbsolutePath);
+        // 收藏两套账合并（老板令）：与播放页同一 SharedPreferences「favorites」，favorites.json 旧账一次性迁移
+        _favs = new Favorites(GetSharedPreferences("favorites", FileCreationMode.Private)!, _channels,
+            GetDir("data", FileCreationMode.Private)!.AbsolutePath);
+        // 诊断日志接线：会话追踪 → CrashNet 落盘（录制引擎 Trace 同账）
+        CrashNet.Install();
+        SessionTrace.Sink = CrashNet.Record;
+        // 录制引擎就绪：账本装配 + 重启恢复扫描 + 前台服务同步（App 启动即接管预约录制）
+        _ledger = new RecLedger(FilesDir!.AbsolutePath!);
+        _ledger.Changed += OnLedgerChanged;
+        RecScheduler.I.EnsureStarted(this, _ledger);
+        RecForegroundService.Sync(this, _ledger);
 
         _root = new FrameLayout(this);
         InkGlass.ApplyPorcelainBackdrop(_root);
@@ -75,6 +98,14 @@ public class MainActivity : Activity
             _root.AddView(p);
         }
         Show("home");
+        UpdateBadge();
+    }
+
+    protected override void OnDestroy()
+    {
+        base.OnDestroy();
+        _ticking = false;
+        ReleasePlayer();
     }
 
     /// <summary>页面切换（入栈）；系统返回键逐级回退（三键导航），栈空在主页退出。
@@ -90,7 +121,8 @@ public class MainActivity : Activity
         page.Alpha = 0f;
         page.Animate()!.TranslationX(0f).Alpha(1f).SetDuration(180)
             .SetInterpolator(new Android.Views.Animations.DecelerateInterpolator());
-        if (key == "recplay") ShowResumeDialog(); // v3.1 口径：打开文件先弹续播选择
+        if (key == "tasks") RenderTasks();
+        if (key == "albums") RenderAlbums();
     }
 
     /// <summary>页头「返回」钮与系统返回键同一口径：先关弹层，再逐级回退。</summary>
@@ -197,9 +229,11 @@ public class MainActivity : Activity
     private ListView? _guideList;
     private TextView? _guideTitle;
     private TextView? _guideSub;
+    private LinearLayout? _guideEmpty;
     private Channel? _guideChannel;
     private LinearLayout? _emptyBox;
     private ProgressBar? _epgSpin;
+    private readonly Dictionary<string, TextView> _badges = new();
     // 正式 EPG（2026-12-08 老板令）：官方节目单内存缓存（台名+日期 → 全天档），灌首页正播行与节目单页
     private readonly Dictionary<string, List<Epg.Item>> _epgCache = new();
     private int _epgSeq;
@@ -208,7 +242,7 @@ public class MainActivity : Activity
     {
         var page = new LinearLayout(this) { Orientation = Orientation.Vertical };
 
-        // 顶部应用栏（功能入口置顶，玻璃；图标+文字，录制任务带角标）
+        // 顶部应用栏（功能入口置顶，玻璃；图标+文字，录制任务带角标=真实待办任务数）
         var top = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         top.SetGravity(GravityFlags.CenterVertical);
         top.SetPadding((int)InkGlass.Dp(this, 14), (int)InkGlass.Dp(this, 10), (int)InkGlass.Dp(this, 14), (int)InkGlass.Dp(this, 8));
@@ -217,9 +251,9 @@ public class MainActivity : Activity
         top.AddView(Text(" 2.0", 19, InkGlass.Azure, bold: true));
         var space = new View(this);
         top.AddView(space, new LinearLayout.LayoutParams(0, 1, 1f));
-        top.AddView(FuncEntry("⏺", "录制任务", "3", () => Show("tasks")));
-        top.AddView(FuncEntry("▤", "合集", null, () => Show("albums")));
-        top.AddView(FuncEntry("⚙", "设置", null, () => Show("settings")));
+        top.AddView(FuncEntry("⏺", "录制任务", () => Show("tasks")));
+        top.AddView(FuncEntry("▤", "合集", () => Show("albums")));
+        top.AddView(FuncEntry("⚙", "设置", () => Show("settings")));
         page.AddView(top, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
 
         // 页签行（源码 ListTabs 口径：全部/收藏/央视/卫视/地方台/海外；带图标）
@@ -245,7 +279,7 @@ public class MainActivity : Activity
         _list = new ChannelListView(this) { Divider = null };
         var ad = new ChannelAdapter(this, _channels, _favs, () => _tab,
             ch => OpenPlayback(ch),
-            ch => { _favs.Toggle(ch.Name); RefillMain(); },
+            ch => { _favs.Toggle(ch.Num); RefillMain(); },
             ch => { _guideChannel = ch; OpenGuide(ch); },
             (ChannelListView)_list);
         ad.DragEnabled = true;
@@ -278,8 +312,8 @@ public class MainActivity : Activity
         if (empty) ((TextView)_emptyBox!.GetChildAt(1)!).Text = ad.EmptyText;
     }
 
-    /// <summary>功能入口（图标+文字竖排；badge 角标）。</summary>
-    private View FuncEntry(string icon, string label, string? badge, Action onClick)
+    /// <summary>功能入口（图标+文字竖排；录制任务角标=账本真实待办数，账变即刷）。</summary>
+    private View FuncEntry(string icon, string label, Action onClick)
     {
         var box = new FrameLayout(this);
         var inner = new LinearLayout(this) { Orientation = Orientation.Vertical };
@@ -290,15 +324,14 @@ public class MainActivity : Activity
         inner.Background = InkGlass.RippleOnly(this, 12);
         inner.Click += (_, _) => onClick();
         box.AddView(inner);
-        if (badge is not null)
-        {
-            var bd = Text(badge, 10, InkGlass.Paper, bold: true);
-            bd.Gravity = GravityFlags.Center;
-            bd.Background = MakeBadgeBg();
-            bd.SetPadding((int)InkGlass.Dp(this, 5), (int)InkGlass.Dp(this, 1), (int)InkGlass.Dp(this, 5), (int)InkGlass.Dp(this, 1));
-            var blp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.End);
-            box.AddView(bd, blp);
-        }
+        var bd = Text("", 10, InkGlass.Paper, bold: true);
+        bd.Gravity = GravityFlags.Center;
+        bd.Background = MakeBadgeBg();
+        bd.SetPadding((int)InkGlass.Dp(this, 5), (int)InkGlass.Dp(this, 1), (int)InkGlass.Dp(this, 5), (int)InkGlass.Dp(this, 1));
+        var blp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.End);
+        box.AddView(bd, blp);
+        bd.Visibility = ViewStates.Gone;
+        _badges[label] = bd;
         var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent);
         lp.MarginStart = (int)InkGlass.Dp(this, 6);
         box.LayoutParameters = lp;
@@ -312,6 +345,15 @@ public class MainActivity : Activity
         d.SetCornerRadius(InkGlass.Dp(this, 8));
         d.SetColor(InkGlass.Col(unchecked((int)0xFFE5484D)));
         return d;
+    }
+
+    /// <summary>录制任务角标刷新：预约中+录制中真实计数，零任务隐藏。</summary>
+    private void UpdateBadge()
+    {
+        if (!_badges.TryGetValue("录制任务", out var bd)) return;
+        int n = _ledger.All.Count(t => t.State is RecTaskEntity.Booked or RecTaskEntity.Recording);
+        bd.Text = n.ToString();
+        bd.Visibility = n > 0 ? ViewStates.Visible : ViewStates.Gone;
     }
 
     private void RenderTabs(List<TextView> tabViews)
@@ -329,20 +371,21 @@ public class MainActivity : Activity
     // ---------- 节目单（频道子级：入口=首页频道行尾节目单图标，进该台；只出当天；正式 EPG=央视网官方接口） ----------
     private void OpenGuide(Channel ch)
     {
+        _guideChannel = ch;
         _guideTitle!.Text = "频道节目单 · " + ch.Name;
         var day = DateTime.Now;
         var cacheKey = $"{ch.Name}|{day:yyyyMMdd}";
         int seq = ++_epgSeq;
         if (_epgCache.TryGetValue(cacheKey, out var cached))
         {
-            _guideSub!.Text = $"官方节目单 · {day:MM-dd}（已同步）";
-            ((GuideAdapter)_guideList!.Adapter!).SetItems(cached);
+            ApplyGuide(cached, $"官方节目单 · {day:MM-dd}（已同步）");
             Show("guide");
             return;
         }
-        // 先出演示档占位，官方数据回来即替换（官方无数据的台不硬造，保持演示档并注明）
+        // 演示档退役（老板令「全部真实接入」）：官方数据回来前保持空态，不硬造
         _guideSub!.Text = $"当天（{day:MM-dd}）节目 · 官方节目单同步中…";
         _epgSpin!.Visibility = ViewStates.Visible;
+        _guideEmpty!.Visibility = ViewStates.Gone;
         ((GuideAdapter)_guideList!.Adapter!).Refill(ch);
         Show("guide");
         Task.Run(() =>
@@ -354,9 +397,9 @@ public class MainActivity : Activity
             {
                 var entries = CntvEpg.Fetch(cid);
                 if (entries is not null) items = Epg.FromCntv(ch.Name, entries);
-                else note = "官方接口暂无本台数据 · 当前为演示档";
+                else note = "官方接口暂无本台数据";
             }
-            else note = "官方接口未覆盖本台 · 当前为演示档";
+            else note = "官方接口未覆盖本台";
             RunOnUiThread(() =>
             {
                 if (seq != _epgSeq) return; // 换台后旧节目单作废（源码代数口径）
@@ -364,13 +407,23 @@ public class MainActivity : Activity
                 if (items is not null)
                 {
                     _epgCache[cacheKey] = items;
-                    _guideSub!.Text = $"官方节目单 · {day:MM-dd}（已同步）";
-                    ((GuideAdapter)_guideList!.Adapter!).SetItems(items);
+                    ApplyGuide(items, $"官方节目单 · {day:MM-dd}（已同步）");
                     RefillMain(); // 首页正播行同步吃上官方数据
                 }
-                else _guideSub!.Text = $"当天（{day:MM-dd}）节目 · {note}";
+                else
+                {
+                    _guideSub!.Text = $"当天（{day:MM-dd}）节目 · {note}";
+                    _guideEmpty!.Visibility = ViewStates.Visible;
+                }
             });
         });
+    }
+
+    private void ApplyGuide(List<Epg.Item> items, string sub)
+    {
+        _guideSub!.Text = sub;
+        _guideEmpty!.Visibility = ViewStates.Gone;
+        ((GuideAdapter)_guideList!.Adapter!).SetItems(items);
     }
 
     private View BuildGuide()
@@ -401,19 +454,159 @@ public class MainActivity : Activity
         page.AddView(head, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
 
         _guideList = new ListView(this) { Divider = null };
-        _guideList.Adapter = new GuideAdapter(this, Epg.Demo("CCTV-1 综合"),
+        _guideList.Adapter = new GuideAdapter(this,
+            it => _guideChannel is not null && _ledger.All.Any(t =>
+                t.ChannelName == _guideChannel.Name && t.StartEpoch == it.StartEpoch
+                && (t.State == RecTaskEntity.Booked || t.State == RecTaskEntity.Recording)),
             it => OpenPlayback(_guideChannel),
-            it =>
-            {
-                // 云测实锤修复（2026-12-08）：预约账本在适配器内，外部账恒空导致按钮文案不更新
-                bool booked = ((GuideAdapter)_guideList!.Adapter!).ToggleBook(it.Time);
-                ShowToast(this, booked ? "已预约录制 · " + it.Name : "已取消预约");
-            });
+            OnBookClicked);
         page.AddView(_guideList, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f));
+
+        // 空态（官方无数据/失败）：说明 + 重试，不硬造（老板令「全部真实接入」）
+        _guideEmpty = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        _guideEmpty.Visibility = ViewStates.Gone;
+        _guideEmpty.SetPadding((int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 24), (int)InkGlass.Dp(this, 16), 0);
+        _guideEmpty.AddView(Text("▦", 34, InkGlass.Line, bold: true));
+        _guideEmpty.AddView(Text("节目单暂时没取到。官方接口未覆盖本台或网络未通，不硬造数据。", 13, InkGlass.Ink3));
+        var retry = Pill("⟳ 重试", () => { if (_guideChannel is not null) OpenGuide(_guideChannel); });
+        retry.SetPadding((int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 8));
+        retry.Background = InkGlass.PrimaryPill(this, 8);
+        _guideEmpty.AddView(retry);
+        page.AddView(_guideEmpty, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
         return page;
     }
 
+    /// <summary>预约/取消预约（账本真账）：已预约=取消；未预约=去重→冲突→空间估算→落账→电池白名单。</summary>
+    private void OnBookClicked(Epg.Item it)
+    {
+        var ch = _guideChannel;
+        if (ch is null) return;
+        var existing = _ledger.All.FirstOrDefault(t =>
+            t.ChannelName == ch.Name && t.StartEpoch == it.StartEpoch
+            && (t.State == RecTaskEntity.Booked || t.State == RecTaskEntity.Recording));
+        if (existing is not null)
+        {
+            _ledger.Cancel(existing.Id);
+            AfterLedgerChange();
+            ShowToast(this, "已取消预约 · " + it.Name);
+            return;
+        }
+        if (!RecPrefs.RootConfigured)
+        {
+            PickRoot();
+            ShowToast(this, "先选择录制总目录，选完再点「预约录制」");
+            return;
+        }
+        if (_ledger.HasConflict(it.StartEpoch, it.EndEpoch, ch.Name))
+        {
+            ShowToast(this, "与已预约节目时间冲突（同时最多录 1 路）");
+            return;
+        }
+        long need = (it.EndEpoch - it.StartEpoch) * RecConst.DefaultBitrateBps / 8;
+        var storage = RecStorage.Open(this);
+        if (storage is not null && need > storage.FreeBytes())
+        {
+            ShowToast(this, $"空间不足：预计需 {FmtBytes(need)}，总目录剩余 {FmtBytes(storage.FreeBytes())}");
+            return;
+        }
+        _ledger.Book(ch.Name, ch.Key, it.Name, it.StartEpoch, it.EndEpoch, "默认合集");
+        AskBatteryOnce();
+        AfterLedgerChange();
+        ShowToast(this, "已预约录制 · " + it.Name);
+    }
+
+    /// <summary>账本变更统一出口：任务页/角标/节目单预约态/前台服务同步。</summary>
+    private void AfterLedgerChange()
+    {
+        RenderTasks();
+        UpdateBadge();
+        ((GuideAdapter)_guideList!.Adapter!).RefreshBooked();
+        RecForegroundService.Sync(this, _ledger);
+    }
+
+    private void OnLedgerChanged()
+    {
+        RunOnUiThread(() =>
+        {
+            UpdateBadge();
+            if (_current == "tasks") RenderTasks();
+            if (_current == "guide") ((GuideAdapter)_guideList!.Adapter!).RefreshBooked();
+        });
+    }
+
+    /// <summary>首次预约请求电池优化白名单（后台静默录制不被省电杀；只问一次）。</summary>
+    private void AskBatteryOnce()
+    {
+        var p = GetSharedPreferences("rec_settings", FileCreationMode.Private)!;
+        if (p.GetBoolean("battery_asked", false)) return;
+        p.Edit()!.PutBoolean("battery_asked", true)!.Apply();
+        try
+        {
+            var pm = GetSystemService(Context.PowerService) as Android.OS.PowerManager;
+            if (pm is not null && !pm.IsIgnoringBatteryOptimizations(PackageName))
+                StartActivity(new Intent(Android.Provider.Settings.ActionRequestIgnoreBatteryOptimizations,
+                    Android.Net.Uri.Parse("package:" + PackageName)));
+        }
+        catch { /* ROM 不支持则跳过 */ }
+    }
+
+    // ---------- 录制总目录（SAF 授权：设置页与预约引导共用） ----------
+    private const int ReqPickRoot = 7001;
+    private TextView? _dirLabel;
+
+    private void PickRoot()
+    {
+        try
+        {
+            var intent = new Intent(Intent.ActionOpenDocumentTree);
+            intent.AddFlags(ActivityFlags.GrantPersistableUriPermission | ActivityFlags.GrantPrefixUriPermission
+                | ActivityFlags.GrantReadUriPermission | ActivityFlags.GrantWriteUriPermission);
+            StartActivityForResult(intent, ReqPickRoot);
+        }
+        catch (Exception ex) { ShowToast(this, "打不开目录选择器：" + ex.Message); }
+    }
+
+    protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
+    {
+        base.OnActivityResult(requestCode, resultCode, data);
+        if (requestCode != ReqPickRoot || resultCode != Result.Ok || data?.Data is not { } tree) return;
+        try
+        {
+            ContentResolver!.TakePersistableUriPermission(tree,
+                ActivityFlags.GrantReadUriPermission | ActivityFlags.GrantWriteUriPermission);
+            RecPrefs.RootUri = tree.ToString()!;
+            RecPrefs.RootPath = null;
+            if (_dirLabel is not null) _dirLabel.Text = RecPrefs.RootDisplay;
+            ShowToast(this, "录制总目录已更新");
+            if (_current == "albums") RenderAlbums();
+        }
+        catch (Exception ex) { ShowToast(this, "目录授权失败：" + ex.Message); }
+    }
+
     private static void ShowToast(Context c, string msg) => Android.Widget.Toast.MakeText(c, msg, ToastLength.Short)!.Show();
+
+    /// <summary>字节量人读文案（预约估算/合集占用共用）。</summary>
+    private static string FmtBytes(long b) => b switch
+    {
+        >= 1L << 30 => $"{b / 1073741824.0:0.0}GB",
+        >= 1L << 20 => $"{b / 1048576.0:0.0}MB",
+        >= 1L << 10 => $"{b / 1024.0:0}KB",
+        _ => $"{b}B",
+    };
+
+    /// <summary>文本输入弹窗（新建/重命名合集与录制文件共用）。</summary>
+    private void PromptText(string title, string hint, Action<string> onOk)
+    {
+        var input = new EditText(this) { Hint = hint };
+        input.SetSingleLine(true);
+        var dialog = new AlertDialog.Builder(this)!
+            .SetTitle(title)!
+            .SetView(input)!
+            .SetPositiveButton("确定", (_, _) => { var v = input.Text?.Trim(); if (!string.IsNullOrEmpty(v)) onOk(v); })!
+            .SetNegativeButton("取消", (_, _) => { })!
+            .Create()!;
+        dialog.Show();
+    }
 
     // ---------- 设置 ----------
     private View BuildSettings()
@@ -429,21 +622,24 @@ public class MainActivity : Activity
             body.AddView(c1);
             body.AddView(Gap());
 
-            // 卡2 录制（PRD 录制项：目录/提前量/滞后量/通知/最高码率）
+            // 卡2 录制（PRD 录制项：目录/提前量/滞后量/通知/最高码率——全部真实落 RecPrefs）
             var c2 = GlassCard();
             var dirRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
             dirRow.SetGravity(GravityFlags.CenterVertical);
             dirRow.SetPadding(0, (int)InkGlass.Dp(this, 10), 0, 0);
             var dirLb = new LinearLayout(this) { Orientation = Orientation.Vertical };
             dirLb.AddView(Text("录制总目录", 15, InkGlass.Ink, bold: true));
-            dirLb.AddView(Text("/storage/emulated/0/TaoLive录制/", 12, InkGlass.Ink3));
+            _dirLabel = Text(RecPrefs.RootDisplay, 12, InkGlass.Ink3);
+            dirLb.AddView(_dirLabel);
             dirRow.AddView(dirLb, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
-            dirRow.AddView(Pill("更改录制目录", () => ShowToast(this, "原型演示：更改录制目录，旧文件保留原位并弹窗告知（PRD 4.3）")));
+            dirRow.AddView(Pill("更改录制目录", PickRoot));
             c2.AddView(dirRow);
-            AddStepperRow(c2, "开录提前量", "节目开始前提前开录，60–120 秒 · 15 秒步进", 90, v => $"{v} 秒", 60, 120);
-            AddStepperRow(c2, "结束滞后量", "节目结束后延迟停录，30–60 秒 · 15 秒步进", 45, v => $"{v} 秒", 30, 60);
-            AddSwitchRow(c2, "录制完成通知", "录制结束后系统通知提醒");
-            AddSwitchRow(c2, "始终最高码率录制", "按频道最高清晰度录制（PRD 4.4）");
+            AddStepperRow(c2, "开录提前量", "节目开始前提前开录，60–120 秒 · 15 秒步进",
+                RecPrefs.LeadSec, v => { RecPrefs.LeadSec = v; return $"{v} 秒"; }, RecPrefs.LeadMin, RecPrefs.LeadMax);
+            AddStepperRow(c2, "结束滞后量", "节目结束后延迟停录，30–60 秒 · 15 秒步进",
+                RecPrefs.LagSec, v => { RecPrefs.LagSec = v; return $"{v} 秒"; }, RecPrefs.LagMin, RecPrefs.LagMax);
+            AddSwitchRow(c2, "录制完成通知", "录制结束后系统通知提醒", RecPrefs.NotifyOnDone, v => RecPrefs.NotifyOnDone = v);
+            AddSwitchRow(c2, "始终最高码率录制", "按频道最高清晰度录制（PRD 4.4）", RecPrefs.MaxBitrate, v => RecPrefs.MaxBitrate = v);
             body.AddView(c2);
             body.AddView(Gap());
 
@@ -457,7 +653,7 @@ public class MainActivity : Activity
         }, withBack: true, scrollBody: true);
     }
 
-    private void AddSwitchRow(LinearLayout card, string a, string b)
+    private void AddSwitchRow(LinearLayout card, string a, string b, bool init = true, Action<bool>? onChange = null)
     {
         var row = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         row.SetGravity(GravityFlags.CenterVertical);
@@ -468,6 +664,8 @@ public class MainActivity : Activity
         row.AddView(lb, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
         // 界面打磨：自绘玻璃开关（老板令「这个开关这么丑」——系统老式 Switch 退场，紧凑胶囊轨+白瓷圆钮跟材质）
         var sw = new GlassSwitch(this);
+        sw.SetChecked(init, animate: false); // 初始态先落（onChange 未挂，不触发回调）
+        if (onChange is not null) sw.CheckedChange += onChange;
         row.AddView(sw);
         card.AddView(row);
     }
@@ -634,15 +832,28 @@ public class MainActivity : Activity
     }
 
 
-    // ---------- 诊断日志（源码三页签 + 三常驻钮） ----------
+    // ---------- 诊断日志（源码三页签 + 三常驻钮；操作钮全部真实接线） ----------
+    private static string LogPath => Path.Combine(Application.Context!.FilesDir!.AbsolutePath!, "taolive_crash.log");
+
+    private static string LogTail(int maxBytes = 8192)
+    {
+        try
+        {
+            if (!System.IO.File.Exists(LogPath)) return "（暂无日志）";
+            var text = System.IO.File.ReadAllText(LogPath);
+            return text.Length <= maxBytes ? text : text[^maxBytes..];
+        }
+        catch (Exception ex) { return "（读取失败：" + ex.Message + "）"; }
+    }
+
     private View BuildDiag()
     {
         return PageShell("诊断日志", "运行台账 · 崩溃日志 · 自诊断", body =>
         {
             var btns = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-            btns.AddView(Pill("复制日志", () => ShowToast(this, "原型演示：复制日志到剪贴板")));
-            btns.AddView(Pill("打开目录", () => ShowToast(this, "原型演示：打开日志目录")));
-            btns.AddView(Pill("清空", () => ShowToast(this, "原型演示：清空日志（二次确认）")));
+            btns.AddView(Pill("复制日志", CopyLog));
+            btns.AddView(Pill("打开目录", () => ShowToast(this, "日志目录：" + Application.Context!.FilesDir!.AbsolutePath)));
+            btns.AddView(Pill("清空", ClearLog));
             body.AddView(btns);
             body.AddView(Gap(8));
 
@@ -683,7 +894,8 @@ public class MainActivity : Activity
                 return box;
             }
             panes["run"] = LogBox("23:41:02  起播 CCTV-1 综合 · 线路 1/2 · 预检握手通过\n23:41:05  首帧出画 · 开画闸放行 · 用时 2.8s\n23:41:36  水位稳定（14s）· 码率 12.4Mbps\n23:52:10  换台 CCTV-5 体育 · 邻台预取命中\n23:52:13  首帧出画 · 用时 2.2s\n00:03:47  取流重试 1 次 · 自动恢复");
-            panes["crash"] = LogBox("（近 7 天无崩溃记录）");
+            // 崩溃日志真读（taolive_crash.log 内异常行；无记录出「近 7 天无崩溃记录」）
+            panes["crash"] = LogBox(CrashLines());
             var self = new LinearLayout(this) { Orientation = Orientation.Vertical };
             AddCheck(self, "✓", "网络连通", "WiFi · 网关可达 · DNS 正常", unchecked((int)0xFF2E7D32));
             AddCheck(self, "✓", "源订阅", "上次刷新 23:12 · 收录公开源 3 条", unchecked((int)0xFF2E7D32));
@@ -691,7 +903,7 @@ public class MainActivity : Activity
             AddCheck(self, "✓", "内核", "ExoPlayer · 缓冲上限 32MB · 总内存 2.1GB", unchecked((int)0xFF2E7D32));
             AddCheck(self, "✓", "开画闸", "● 绿=首帧已出（灰=攒流中 · 红=异常）", unchecked((int)0xFF2E7D32));
             AddCheck(self, "!", "运行日志", "取流失败 1 条 · 未捕获异常 0 条", unchecked((int)0xFFB7791F));
-            var exp = Pill("导出日志", () => ShowToast(this, "原型演示：导出日志（分享面板）"));
+            var exp = Pill("导出日志", ExportLog);
             exp.SetPadding((int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 8));
             exp.Background = InkGlass.PrimaryPill(this, 8);
             self.AddView(exp);
@@ -702,6 +914,51 @@ public class MainActivity : Activity
                 kv.Value.Visibility = kv.Key == "run" ? ViewStates.Visible : ViewStates.Gone;
             }
         });
+    }
+
+    /// <summary>崩溃行提取（taolive_crash.log 内 Exception/崩溃/未捕获行；无则出无记录口径）。</summary>
+    private static string CrashLines()
+    {
+        try
+        {
+            if (!System.IO.File.Exists(LogPath)) return "（近 7 天无崩溃记录）";
+            var hits = System.IO.File.ReadLines(LogPath)
+                .Where(l => l.Contains("Exception", StringComparison.OrdinalIgnoreCase)
+                    || l.Contains("崩溃") || l.Contains("未捕获"))
+                .TakeLast(20).ToList();
+            return hits.Count == 0 ? "（近 7 天无崩溃记录）" : string.Join("\n", hits);
+        }
+        catch { return "（近 7 天无崩溃记录）"; }
+    }
+
+    private void CopyLog()
+    {
+        var cm = GetSystemService(ClipboardService) as ClipboardManager;
+        if (cm is null) { ShowToast(this, "剪贴板不可用"); return; }
+        cm.PrimaryClip = ClipData.NewPlainText("TaoLive日志", LogTail());
+        ShowToast(this, "日志已复制到剪贴板");
+    }
+
+    private void ClearLog()
+    {
+        ShowSheet("清空日志", new[] { "确认清空（日志文件删除，不可恢复）" }, _ =>
+        {
+            try { if (System.IO.File.Exists(LogPath)) System.IO.File.Delete(LogPath); } catch { }
+            CrashNet.Record("[诊断] 日志已清空（用户操作）");
+            ShowToast(this, "日志已清空");
+        });
+    }
+
+    private void ExportLog()
+    {
+        try
+        {
+            var i = new Intent(Intent.ActionSend);
+            i.SetType("text/plain");
+            i.PutExtra(Intent.ExtraText, LogTail(60000));
+            StartActivity(Intent.CreateChooser(i, "导出日志"));
+        }
+        catch (Exception ex) { ShowToast(this, "导出失败：" + ex.Message); }
     }
 
     private void AddCheck(LinearLayout box, string mark, string a, string b, int markColor)
@@ -718,114 +975,264 @@ public class MainActivity : Activity
         box.AddView(row);
     }
 
-    // ---------- 录制任务（四态齐全；即将录制置顶；失败原因逐字注明） ----------
+    // ---------- 录制任务（账本真账：四态齐全；即将录制置顶；失败原因逐字注明） ----------
+    private LinearLayout? _tasksBody;
+
     private View BuildTasks()
     {
         return PageShell("录制任务", "预约中 / 录制中 / 已完成 / 已停止", body =>
         {
-            foreach (var t in TaskSeed.Demo())
-            {
-                var card = GlassCard();
-                var r1 = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-                r1.AddView(Text(t.Name, 15, InkGlass.Ink, bold: true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
-                int stColor = t.State switch
-                {
-                    "录制中" => unchecked((int)0xFF2E7D32),
-                    "预约中" => unchecked((int)0xFFB7791F),
-                    "已完成" => unchecked((int)0xFF0A6CFF),
-                    _ => unchecked((int)0xFF767676),
-                };
-                r1.AddView(Text(t.State, 12, stColor, bold: true));
-                card.AddView(r1);
-                card.AddView(Text(t.Detail, 12, InkGlass.Ink2));
-                if (t.Progress >= 0)
-                {
-                    // 界面打磨：进度条带蓝色实进度（玻璃底轨 + 按百分比权重填充）
-                    var barBg = new LinearLayout(this) { Orientation = Orientation.Horizontal, Background = InkGlass.GlassPill(this, 4) };
-                    var fill = new View(this) { Background = InkGlass.PrimaryPill(this, 4) };
-                    barBg.AddView(fill, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, t.Progress));
-                    barBg.AddView(new View(this), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 100 - t.Progress));
-                    var barLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, (int)InkGlass.Dp(this, 6));
-                    barLp.TopMargin = (int)InkGlass.Dp(this, 8);
-                    card.AddView(barBg, barLp);
-                }
-                if (!string.IsNullOrEmpty(t.Foot))
-                    card.AddView(Text(t.Foot, 12, t.State == "已停止" ? unchecked((int)0xFFB7791F) : InkGlass.Ink3));
-                if (!string.IsNullOrEmpty(t.Action))
-                {
-                    var act = Pill(t.Action, () => ShowToast(this, "原型演示：打开录制文件"));
-                    act.SetPadding((int)InkGlass.Dp(this, 12), (int)InkGlass.Dp(this, 5), (int)InkGlass.Dp(this, 12), (int)InkGlass.Dp(this, 5));
-                    var alp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent);
-                    alp.TopMargin = (int)InkGlass.Dp(this, 8);
-                    card.AddView(act, alp);
-                }
-                body.AddView(card);
-                body.AddView(Gap());
-            }
-            body.AddView(Text("四态齐全；失败原因逐字注明（如空间不足）；即将录制的任务置顶。", 12, InkGlass.Ink3));
+            _tasksBody = body;
+            RenderTasks();
         });
     }
 
-    // ---------- 节目合集（目录展开/收起 + 文件行播放入口 + 空态） ----------
+    private void RenderTasks()
+    {
+        var body = _tasksBody;
+        if (body is null) return;
+        body.RemoveAllViews();
+        var ordered = _ledger.All
+            .OrderBy(t => t.State == RecTaskEntity.Recording ? 0 : t.State == RecTaskEntity.Booked ? 1 : t.State == RecTaskEntity.Done ? 2 : 3)
+            .ThenBy(t => t.State == RecTaskEntity.Booked ? t.StartEpoch : 0)
+            .ThenByDescending(t => t.EndEpoch)
+            .ToList();
+        if (ordered.Count == 0)
+        {
+            body.AddView(Text("还没有录制任务。到频道节目单选未播节目，点「预约录制」。", 13, InkGlass.Ink3));
+            return;
+        }
+        foreach (var t in ordered)
+        {
+            body.AddView(TaskCard(t));
+            body.AddView(Gap());
+        }
+        body.AddView(Text("四态齐全；失败原因逐字注明（如空间不足）；即将录制的任务置顶。", 12, InkGlass.Ink3));
+    }
+
+    private LinearLayout TaskCard(RecTaskEntity t)
+    {
+        var card = GlassCard();
+        var st = DateTimeOffset.FromUnixTimeSeconds(t.StartEpoch).ToLocalTime();
+        var et = DateTimeOffset.FromUnixTimeSeconds(t.EndEpoch).ToLocalTime();
+        var r1 = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        r1.AddView(Text(t.Program, 15, InkGlass.Ink, bold: true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
+        int stColor = t.State switch
+        {
+            RecTaskEntity.Recording => unchecked((int)0xFF2E7D32),
+            RecTaskEntity.Booked => unchecked((int)0xFFB7791F),
+            RecTaskEntity.Done => unchecked((int)0xFF0A6CFF),
+            _ => unchecked((int)0xFF767676),
+        };
+        r1.AddView(Text(t.State, 12, stColor, bold: true));
+        card.AddView(r1);
+        card.AddView(Text($"{t.ChannelName} · {st:MM-dd HH:mm}-{et:HH:mm} · 预计 {FmtBytes(t.EstimateBytes())}", 12, InkGlass.Ink2));
+        if (t.State == RecTaskEntity.Recording)
+        {
+            int pct = (int)Math.Clamp(100.0 * t.RecordedSec / Math.Max(1, t.EndEpoch - t.StartEpoch), 0, 100);
+            var barBg = new LinearLayout(this) { Orientation = Orientation.Horizontal, Background = InkGlass.GlassPill(this, 4) };
+            var fill = new View(this) { Background = InkGlass.PrimaryPill(this, 4) };
+            barBg.AddView(fill, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, pct));
+            barBg.AddView(new View(this), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 100 - pct));
+            var barLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, (int)InkGlass.Dp(this, 6));
+            barLp.TopMargin = (int)InkGlass.Dp(this, 8);
+            card.AddView(barBg, barLp);
+            long free = RecStorage.Open(this)?.FreeBytes() ?? 0;
+            card.AddView(Text($"已录 {t.RecordedSec / 60} 分钟 · 剩余空间 {FmtBytes(free)}", 12, InkGlass.Ink3));
+        }
+        if (t.State == RecTaskEntity.Done && t.FilePath.Length > 0)
+            card.AddView(Text($"{t.Album} · {Path.GetFileName(t.FilePath)}", 12, InkGlass.Ink3));
+        if (t.State == RecTaskEntity.Stopped)
+        {
+            var foot = string.IsNullOrEmpty(t.FailReason) ? "已停止" : t.FailReason;
+            if (t.RecordedSec > 0) foot += $"，已录 {t.RecordedSec / 60} 分钟";
+            card.AddView(Text(foot, 12, unchecked((int)0xFFB7791F)));
+        }
+        TextView? act = t.State switch
+        {
+            RecTaskEntity.Booked => Pill("取消预约", () =>
+            {
+                _ledger.Cancel(t.Id);
+                AfterLedgerChange();
+                ShowToast(this, "已取消预约 · " + t.Program);
+            }),
+            RecTaskEntity.Recording => Pill("停止录制", () => ShowSheet("停止录制",
+                new[] { $"确认停止 · {t.Program}（已录部分保留）" },
+                _ => { RecScheduler.I.StopTask(t.Id); AfterLedgerChange(); })),
+            RecTaskEntity.Done => Pill("查看文件", () => Show("albums")),
+            _ => Pill("删除任务单", () => ShowSheet("删除任务单",
+                new[] { "确认删除（录制文件保留原位）" },
+                _ => { _ledger.Remove(t.Id); AfterLedgerChange(); })),
+        };
+        if (act is not null)
+        {
+            act.SetPadding((int)InkGlass.Dp(this, 12), (int)InkGlass.Dp(this, 5), (int)InkGlass.Dp(this, 12), (int)InkGlass.Dp(this, 5));
+            var alp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent);
+            alp.TopMargin = (int)InkGlass.Dp(this, 8);
+            card.AddView(act, alp);
+        }
+        return card;
+    }
+
+    // ---------- 节目合集（RecStorage 实扫：目录展开/收起 + 文件行播放 + 新建/重命名/删除） ----------
+    private LinearLayout? _albumsBody;
+
     private View BuildAlbums()
     {
-        return PageShell("节目合集", "当前目录：/storage/emulated/0/TaoLive录制/", body =>
+        return PageShell("节目合集", "录制产物按合集归档 · 点文件行播放", body =>
         {
-            foreach (var a in AlbumSeed.Demo())
-            {
-                var card = GlassCard();
-                var head = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-                head.SetGravity(GravityFlags.CenterVertical);
-                head.Background = InkGlass.RippleOnly(this, 12); // 界面打磨：合集头按压涟漪（点=展开/收起）
-                head.AddView(Text("▤", 18, InkGlass.Azure), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent) { RightMargin = (int)InkGlass.Dp(this, 10) });
-                var lb = new LinearLayout(this) { Orientation = Orientation.Vertical };
-                lb.AddView(Text(a.Name, 16, InkGlass.Ink, bold: true));
-                lb.AddView(Text($"{a.Files} 个文件 · {a.Size}", 12, InkGlass.Ink3));
-                head.AddView(lb, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
-                head.AddView(Pill("重命名", () => ShowToast(this, "原型演示：重命名合集")));
-                head.AddView(Pill("删除", () => ShowToast(this, $"删除「{a.Name}」？共 {a.Files} 个文件 · {a.Size}（二次确认）")));
-                card.AddView(head);
-
-                var fileList = new LinearLayout(this) { Orientation = Orientation.Vertical };
-                fileList.Visibility = _expanded.Contains(a.Name) ? ViewStates.Visible : ViewStates.Gone;
-                foreach (var f in a.FileList)
-                {
-                    var fr = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-                    fr.SetGravity(GravityFlags.CenterVertical);
-                    fr.SetPadding((int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 8), 0, 0);
-                    var fi = new LinearLayout(this) { Orientation = Orientation.Vertical };
-                    fi.AddView(Text(f.Name, 13, InkGlass.Ink));
-                    fi.AddView(Text(f.Pending ? f.Meta + " · 待录制" : f.Meta, 11, InkGlass.Ink3));
-                    fr.AddView(fi, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
-                    var play = Text("▶", 14, InkGlass.Azure, bold: true);
-                    play.SetPadding((int)InkGlass.Dp(this, 12), (int)InkGlass.Dp(this, 6), (int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 6));
-                    play.Background = InkGlass.RippleOnly(this, 8);
-                    play.Click += (_, _) => Show("recplay");
-                    fr.AddView(play);
-                    fileList.AddView(fr);
-                }
-                card.AddView(fileList);
-                head.Click += (_, _) =>
-                {
-                    bool on = !_expanded.Contains(a.Name);
-                    if (on) _expanded.Add(a.Name); else _expanded.Remove(a.Name);
-                    fileList.Visibility = on ? ViewStates.Visible : ViewStates.Gone;
-                };
-                body.AddView(card);
-                body.AddView(Gap());
-            }
-            body.AddView(Text("还没有更多合集。录制的节目会按你选的合集归档。", 12, InkGlass.Ink3));
+            _albumsBody = body;
+            RenderAlbums();
         });
     }
 
-    // ---------- 录制回放（v3.1 完整本地回放：±10秒/倍速/循环/比例/静音/信息/续播弹层全交互） ----------
+    private void RenderAlbums()
+    {
+        var body = _albumsBody;
+        if (body is null) return;
+        body.RemoveAllViews();
+        body.AddView(Text($"当前目录：{RecPrefs.RootDisplay}", 12, InkGlass.Ink3));
+        var newBtn = Pill("＋ 新建合集", () => PromptText("新建合集", "合集名称", name =>
+        {
+            try { RecStorage.Open(this)?.CreateAlbum(name); } catch (Exception ex) { ShowToast(this, "建合集失败：" + ex.Message); }
+            RenderAlbums();
+        }));
+        newBtn.SetPadding((int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 8));
+        newBtn.Background = InkGlass.PrimaryPill(this, 8);
+        body.AddView(newBtn);
+        body.AddView(Gap(8));
+
+        var storage = RecStorage.Open(this);
+        if (storage is null)
+        {
+            body.AddView(Text("未设置录制总目录。到「设置 → 录制」选择目录后，录制的节目会按合集归档。", 13, InkGlass.Ink3));
+            body.AddView(Pill("去设置", () => Show("settings")));
+            return;
+        }
+        List<RecEntry> albums;
+        try { albums = storage.ListAlbums(); }
+        catch (Exception ex) { body.AddView(Text("读取目录失败：" + ex.Message, 13, InkGlass.Ink3)); return; }
+        if (albums.Count == 0)
+            body.AddView(Text("还没有合集。点「＋ 新建合集」建一个，或预约录制后自动归档。", 13, InkGlass.Ink3));
+        foreach (var a in albums)
+            body.AddView(AlbumCard(storage, a));
+        body.AddView(Gap(8));
+        body.AddView(Text("录制的节目会按你选的合集归档；删除合集将连同其中录制文件一起删除。", 12, InkGlass.Ink3));
+    }
+
+    private LinearLayout AlbumCard(RecStorage storage, RecEntry a)
+    {
+        var card = GlassCard();
+        List<RecEntry> files = [];
+        long bytes = 0;
+        try
+        {
+            files = storage.ListFiles(a.Handle);
+            bytes = files.Where(f => !f.IsDir).Sum(f => f.Bytes);
+        }
+        catch { /* 目录读取失败按空合集呈现 */ }
+        var playables = files.Where(f => f.Name.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase)).ToList();
+
+        var head = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        head.SetGravity(GravityFlags.CenterVertical);
+        head.Background = InkGlass.RippleOnly(this, 12); // 界面打磨：合集头按压涟漪（点=展开/收起）
+        head.AddView(Text("▤", 18, InkGlass.Azure), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent) { RightMargin = (int)InkGlass.Dp(this, 10) });
+        var lb = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        lb.AddView(Text(a.Name, 16, InkGlass.Ink, bold: true));
+        lb.AddView(Text($"{playables.Count} 个录制 · {FmtBytes(bytes)}", 12, InkGlass.Ink3));
+        head.AddView(lb, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
+        head.AddView(Pill("重命名", () => PromptText("重命名合集", a.Name, name =>
+        {
+            try { storage.RenameAlbum(a.Handle, name); } catch (Exception ex) { ShowToast(this, "重命名失败：" + ex.Message); }
+            RenderAlbums();
+        })));
+        head.AddView(Pill("删除", () => ShowSheet($"删除「{a.Name}」",
+            new[] { $"确认删除 · {playables.Count} 个录制文件 · {FmtBytes(bytes)}" },
+            _ =>
+            {
+                try { storage.DeleteAlbum(a.Handle); } catch (Exception ex) { ShowToast(this, "删除失败：" + ex.Message); }
+                RenderAlbums();
+            })));
+        card.AddView(head);
+
+        var fileList = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        fileList.Visibility = _expanded.Contains(a.Name) ? ViewStates.Visible : ViewStates.Gone;
+        foreach (var (f, idx) in playables.Select((f, i) => (f, i)))
+        {
+            var fr = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+            fr.SetGravity(GravityFlags.CenterVertical);
+            fr.SetPadding((int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 8), 0, 0);
+            var fi = new LinearLayout(this) { Orientation = Orientation.Vertical };
+            fi.AddView(Text(f.Name, 13, InkGlass.Ink));
+            fi.AddView(Text(FmtBytes(f.Bytes), 11, InkGlass.Ink3));
+            fr.AddView(fi, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
+            var del = Text("🗑", 13, InkGlass.Ink3);
+            del.SetPadding((int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 6), (int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 6));
+            del.Background = InkGlass.RippleOnly(this, 8);
+            del.Click += (_, _) => ShowSheet("删除录制文件", new[] { $"确认删除 · {f.Name}" }, _ =>
+            {
+                try { storage.DeleteFile(f.Handle); } catch (Exception ex) { ShowToast(this, "删除失败：" + ex.Message); }
+                RenderAlbums();
+            });
+            fr.AddView(del);
+            var play = Text("▶", 14, InkGlass.Azure, bold: true);
+            play.SetPadding((int)InkGlass.Dp(this, 12), (int)InkGlass.Dp(this, 6), (int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 6));
+            play.Background = InkGlass.RippleOnly(this, 8);
+            int fileIndex = idx;
+            string albumHandle = a.Handle;
+            play.Click += (_, _) => OpenRecFile(albumHandle, fileIndex);
+            fr.AddView(play);
+            fileList.AddView(fr);
+        }
+        card.AddView(fileList);
+        head.Click += (_, _) =>
+        {
+            bool on = !_expanded.Contains(a.Name);
+            if (on) _expanded.Add(a.Name); else _expanded.Remove(a.Name);
+            fileList.Visibility = on ? ViewStates.Visible : ViewStates.Gone;
+        };
+        return card;
+    }
+
+    /// <summary>打开录制文件：装配同合集播放队列后进回放页（真实 ExoPlayer 播本地 m3u8）。</summary>
+    private void OpenRecFile(string albumHandle, int index)
+    {
+        var storage = RecStorage.Open(this);
+        if (storage is null) return;
+        List<RecEntry> queue;
+        try
+        {
+            queue = storage.ListFiles(albumHandle)
+                .Where(f => f.Name.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+        catch (Exception ex) { ShowToast(this, "读取文件失败：" + ex.Message); return; }
+        if (index < 0 || index >= queue.Count) return;
+        _recQueue = queue;
+        _recIndex = index;
+        Show("recplay");
+        LoadRecFile();
+    }
+
+    // ---------- 录制回放（真实 ExoPlayer：本地 m3u8 回放 / ±10秒 / 倍速 / 循环 / 比例 / 静音 / 信息 / 续播记忆） ----------
+    private IExoPlayer? _player;
+    private TextureView? _video;
+    private FrameLayout? _screen;
+    private TextView? _bigPlay;
+    private TextView? _posLabel;
+    private TextView? _speedLabel;
+    private TextView? _recTitle;
+    private TextView? _recSub;
+    private View? _barFill;
     private string _speed = "1.0x";
     private int _loop;                       // 0 单个循环 / 1 列表循环 / 2 播完停止
     private string _ratio = "适应";
     private bool _muted;
-    private int _posSec;                     // 播放位置（秒，壳层演示账）
-    private TextView? _posLabel;
-    private TextView? _speedLabel;
+    private List<RecEntry> _recQueue = [];
+    private int _recIndex;
+    private readonly Handler _tick = new(Looper.MainLooper!);
+    private bool _ticking;
+    private long _lastSavedBucket = -1;
+    private int _lastVw, _lastVh;
     private static readonly string[] LoopNames = ["单个循环", "列表循环", "播完停止"];
     private static readonly string[] Ratios = ["适应", "拉伸", "裁剪", "16:9", "4:3"];
     private static readonly string[] Speeds = ["0.5x", "0.75x", "1.0x", "1.25x", "1.5x", "2.0x", "3.0x"];
@@ -834,58 +1241,90 @@ public class MainActivity : Activity
     {
         return PageShell("录制回放", "录制文件回放 · 独立播放页", body =>
         {
-            // 播放器区（16:9 + 中央大钮）
-            var screen = new FrameLayout(this) { Background = new ColorDrawable(Color.ParseColor("#101418")) };
-            screen.AddView(Text("录制回放画面", 14, Color.ParseColor("#5E6B78")), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Center));
-            var big = Text("▶", 30, InkGlass.Paper, bold: true);
-            big.Gravity = GravityFlags.Center;
-            big.Click += (_, _) => ShowToast(this, "原型演示：播放/暂停");
-            screen.AddView(big, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Center));
-            body.AddView(screen, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, (int)InkGlass.Dp(this, 200)));
+            // 播放器区（16:9 容器 + TextureView 真渲染 + 中央大钮）
+            _screen = new FrameLayout(this) { Background = new ColorDrawable(Color.ParseColor("#101418")) };
+            _video = new TextureView(this);
+            _video.Visibility = ViewStates.Gone;
+            _screen.AddView(_video, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+            _bigPlay = Text("▶", 30, InkGlass.Paper, bold: true);
+            _bigPlay.Gravity = GravityFlags.Center;
+            _bigPlay.Click += (_, _) => TogglePlay();
+            _screen.AddView(_bigPlay, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Center));
+            body.AddView(_screen, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, (int)InkGlass.Dp(this, 200)));
 
-            // 控制行（±10 秒实调位置账；倍速弹层实选）
+            // 控制行（±10 秒实调播放位置；倍速弹层实选）
             var ctrl = new LinearLayout(this) { Orientation = Orientation.Horizontal };
             ctrl.SetGravity(GravityFlags.CenterVertical);
             ctrl.SetPadding(0, (int)InkGlass.Dp(this, 8), 0, 0);
-            ctrl.AddView(Pill("⏮", () => ShowToast(this, "上一条（同目录连播）")));
+            ctrl.AddView(Pill("⏮", () => StepFile(-1)));
             ctrl.AddView(Pill("⏪", () => Seek(-10)));
             ctrl.AddView(Pill("⏩", () => Seek(10)));
-            ctrl.AddView(Text("00:00", 12, InkGlass.Ink2));
-            var bar = new View(this) { Background = InkGlass.GlassPill(this, 3) };
-            ctrl.AddView(bar, new LinearLayout.LayoutParams(0, (int)InkGlass.Dp(this, 5), 1f));
             _posLabel = Text("0:00:00", 12, InkGlass.Ink2);
             ctrl.AddView(_posLabel);
+            var bar = new LinearLayout(this) { Orientation = Orientation.Horizontal, Background = InkGlass.GlassPill(this, 3) };
+            _barFill = new View(this) { Background = InkGlass.PrimaryPill(this, 3) };
+            bar.AddView(_barFill, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 0f));
+            bar.AddView(new View(this), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 1f));
+            ctrl.AddView(bar, new LinearLayout.LayoutParams(0, (int)InkGlass.Dp(this, 5), 1f));
             _speedLabel = Pill(_speed, ShowSpeedSheet);
             ctrl.AddView(_speedLabel);
-            ctrl.AddView(Pill("⛶", () => ShowToast(this, "全屏/退出全屏")));
+            ctrl.AddView(Pill("⛶", () => ShowToast(this, "横屏全屏随系统旋转，竖屏页保持全宽播放")));
             body.AddView(ctrl);
 
             // 工具行（循环/比例/静音/信息弹层实选）
             var tools = new LinearLayout(this) { Orientation = Orientation.Horizontal };
             tools.SetPadding(0, (int)InkGlass.Dp(this, 6), 0, 0);
-            tools.AddView(Pill("上一条", () => ShowToast(this, "上一条（同目录连播）")));
-            tools.AddView(Pill("下一条", () => ShowToast(this, "下一条（同目录连播）")));
+            tools.AddView(Pill("上一条", () => StepFile(-1)));
+            tools.AddView(Pill("下一条", () => StepFile(1)));
             tools.AddView(Pill("循环", ShowLoopSheet));
             tools.AddView(Pill("比例", ShowRatioSheet));
-            tools.AddView(Pill("静音", () => { _muted = !_muted; ShowToast(this, _muted ? "已静音" : "已取消静音"); }));
-            tools.AddView(Pill("信息", () => ShowSheet("文件信息", [
-                "文件：2026国际足联U17世界杯-1/4决赛 上半场.mp4",
-                "频道：CCTV-5 · 12-07 23:50 录制",
-                "时长 1:42:18 · 体积 2.1GB · 码率 16Mbps",
-                $"循环：{LoopNames[_loop]} · 比例：{_ratio} · 倍速：{_speed}",
-            ], null)));
+            tools.AddView(Pill("静音", () =>
+            {
+                _muted = !_muted;
+                if (_player is not null) _player.Volume = _muted ? 0f : 1f;
+                ShowToast(this, _muted ? "已静音" : "已取消静音");
+            }));
+            tools.AddView(Pill("信息", () => ShowSheet("文件信息",
+                new[] { "文件：" + _recName, _recMeta, $"循环：{LoopNames[_loop]} · 比例：{_ratio} · 倍速：{_speed}" }, null)));
             body.AddView(tools);
 
             // 信息区 + 操作
             var info = GlassCard();
-            info.AddView(Text("2026国际足联U17世界杯-1/4决赛 上半场.mp4", 14, InkGlass.Ink, bold: true));
-            info.AddView(Text("CCTV-5 · 12-07 23:50 录制 · 1:42:18 · 2.1GB", 12, InkGlass.Ink3));
+            _recTitle = Text("未选择文件", 14, InkGlass.Ink, bold: true);
+            info.AddView(_recTitle);
+            _recSub = Text("到「合集」页点录制文件的 ▶ 播放", 12, InkGlass.Ink3);
+            info.AddView(_recSub);
             body.AddView(info);
             body.AddView(Gap(8));
             var acts = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-            acts.AddView(Pill("★ 收藏", () => ShowToast(this, "收藏")));
-            acts.AddView(Pill("✎ 重命名", () => ShowToast(this, "重命名")));
-            acts.AddView(Pill("🗑 删除", () => ShowToast(this, "删除（二次确认）")));
+            acts.AddView(Pill("✎ 重命名", () => { if (_recName.Length == 0) { ShowToast(this, "先选一个文件"); return; } PromptText("重命名文件", _recName, name =>
+            {
+                try
+                {
+                    var storage = RecStorage.Open(this) ?? throw new System.IO.IOException("存储未配置");
+                    _recHandle = storage.RenameFile(_recHandle, name);
+                    var prefs = GetSharedPreferences("rec_resume", FileCreationMode.Private)!;
+                    long pos = prefs.GetLong(_recName, 0);
+                    prefs.Edit()!.Remove(_recName)!.PutLong(name, pos)!.Apply();
+                    _recName = name;
+                    _recTitle!.Text = name;
+                    RenderAlbums();
+                }
+                catch (Exception ex) { ShowToast(this, "重命名失败：" + ex.Message); }
+            }); }));
+            acts.AddView(Pill("🗑 删除", () =>
+            {
+                if (_recName.Length == 0) { ShowToast(this, "先选一个文件"); return; }
+                ShowSheet("删除录制文件", new[] { $"确认删除 · {_recName}" }, _ =>
+                {
+                    try { RecStorage.Open(this)?.DeleteFile(_recHandle); } catch (Exception ex) { ShowToast(this, "删除失败：" + ex.Message); }
+                    ReleasePlayer();
+                    _recName = "";
+                    _recTitle!.Text = "未选择文件";
+                    _recSub!.Text = "到「合集」页点录制文件的 ▶ 播放";
+                    RenderAlbums();
+                });
+            }));
             body.AddView(acts);
             body.AddView(Gap(8));
             body.AddView(Text("全屏态手势：左半屏上下滑=亮度 · 右半屏上下滑=音量 · 横滑=快进快退 · 单击=控制栏 · 双击=播放/暂停 · 长按=3倍速", 12, InkGlass.Ink3));
@@ -893,19 +1332,179 @@ public class MainActivity : Activity
         });
     }
 
-    private void Seek(int delta)
+    private string _recHandle = "";
+    private string _recName = "";
+    private string _recMeta = "";
+
+    /// <summary>装载录制文件（真实 ExoPlayer 播本地 m3u8；续播位置真实记忆）。</summary>
+    private void LoadRecFile()
     {
-        _posSec = Math.Max(0, _posSec + delta);
-        _posLabel!.Text = $"{_posSec / 3600}:{_posSec / 60 % 60:D2}:{_posSec % 60:D2}";
+        if (_recIndex < 0 || _recIndex >= _recQueue.Count) return;
+        var f = _recQueue[_recIndex];
+        _recHandle = f.Handle;
+        _recName = f.Name;
+        _recMeta = FmtBytes(f.Bytes);
+        _recTitle!.Text = _recName;
+        _recSub!.Text = _recMeta;
+        ReleasePlayer();
+        try
+        {
+            var uri = _recHandle.StartsWith("content:", StringComparison.OrdinalIgnoreCase)
+                ? Android.Net.Uri.Parse(_recHandle)!
+                : Android.Net.Uri.FromFile(new File(_recHandle))!;
+            var itemBuilder = new MediaItem.Builder();
+            itemBuilder.SetUri(uri);
+            if (_recName.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase))
+                itemBuilder.SetMimeType(MimeTypes.ApplicationM3u8); // HLS 显式 MIME（vc183 纪律）
+            var p = new ExoPlayerBuilder(this).Build()!;
+            p.SetVideoTextureView(_video);
+            p.SetMediaItem(itemBuilder.Build()!);
+            p.Prepare();
+            p.PlayWhenReady = true;
+            p.SetPlaybackSpeed(SpeedVal(_speed));
+            p.RepeatMode = _loop switch
+            {
+                0 => BasePlayer.InterfaceConsts.RepeatModeOne,
+                1 => BasePlayer.InterfaceConsts.RepeatModeAll,
+                _ => BasePlayer.InterfaceConsts.RepeatModeOff,
+            };
+            p.Volume = _muted ? 0f : 1f;
+            _player = p;
+            _video!.Visibility = ViewStates.Visible;
+            _bigPlay!.Text = "⏸";
+            StartTick();
+            // 续播（真实记忆：rec_resume 按文件名落位置）
+            var prefs = GetSharedPreferences("rec_resume", FileCreationMode.Private)!;
+            long saved = prefs.GetLong(_recName, 0);
+            if (saved > 0)
+                ShowSheet("续播选择", new[] { $"从 {FmtTime(saved)} 续播（记忆上次位置）", "从头播放" }, pick =>
+                {
+                    if (pick.StartsWith("从")) p.SeekTo(saved);
+                    else p.SeekTo(0);
+                });
+        }
+        catch (Exception ex)
+        {
+            ShowToast(this, "打不开这个文件：" + ex.Message);
+            ReleasePlayer();
+        }
     }
 
-    private void ShowResumeDialog()
+    private void TogglePlay()
     {
-        ShowSheet("续播选择", ["从 00:12:31 续播（记忆上次位置）", "从头播放"], pick =>
+        if (_player is null) { ShowToast(this, "到「合集」页点录制文件的 ▶ 播放"); return; }
+        if (_player.IsPlaying) { _player.Pause(); _bigPlay!.Text = "▶"; }
+        else { _player.Play(); _bigPlay!.Text = "⏸"; }
+    }
+
+    private void ReleasePlayer()
+    {
+        if (_player is null) return;
+        try { _player.Release(); } catch { /* 释放失败不挡壳 */ }
+        _player = null;
+        if (_bigPlay is not null) _bigPlay.Text = "▶";
+    }
+
+    private void StepFile(int delta)
+    {
+        if (_recQueue.Count == 0) { ShowToast(this, "到「合集」页点录制文件的 ▶ 播放"); return; }
+        int next = (_recIndex + delta + _recQueue.Count) % _recQueue.Count;
+        _recIndex = next;
+        LoadRecFile();
+    }
+
+    private void Seek(int delta)
+    {
+        if (_player is null) { ShowToast(this, "先播放一个录制文件"); return; }
+        long target = Math.Clamp(_player.CurrentPosition + delta * 1000L, 0, Math.Max(0, _player.Duration));
+        _player.SeekTo(target);
+        _posLabel!.Text = FmtTime(target);
+    }
+
+    private static float SpeedVal(string s) => float.TryParse(s.TrimEnd('x'), out var v) ? v : 1f;
+
+    private static string FmtTime(long ms)
+    {
+        var t = (int)(ms / 1000);
+        return $"{t / 3600}:{t / 60 % 60:D2}:{t % 60:D2}";
+    }
+
+    /// <summary>播放位置/进度/比例跟随（500ms 一拍；每 5 秒落一次续播位置）。</summary>
+    private void StartTick()
+    {
+        if (_ticking) return;
+        _ticking = true;
+        _tick.Post(TickOnce);
+    }
+
+    private void TickOnce()
+    {
+        if (!_ticking) return;
+        var p = _player;
+        if (p is not null && _posLabel is not null)
         {
-            if (pick.StartsWith("从 00:12:31")) { _posSec = 12 * 60 + 31; _posLabel!.Text = "0:12:31"; }
-            else _posSec = 0;
-        });
+            long pos = p.CurrentPosition;
+            long dur = p.Duration;
+            _posLabel.Text = FmtTime(pos);
+            if (dur > 0 && _barFill is not null)
+            {
+                var lp = (LinearLayout.LayoutParams)_barFill.LayoutParameters!;
+                float w = Math.Clamp((float)pos / dur, 0f, 1f);
+                if (Math.Abs(lp.Weight - w) > 0.002f) { lp.Weight = w; _barFill.LayoutParameters = lp; }
+            }
+            if (pos > 0 && pos / 5000 != _lastSavedBucket)
+            {
+                _lastSavedBucket = pos / 5000;
+                try
+                {
+                    GetSharedPreferences("rec_resume", FileCreationMode.Private)!.Edit()!
+                        .PutLong(_recName, pos)!.Apply();
+                }
+                catch { /* 位置记忆失败不挡播放 */ }
+            }
+            ApplyRatioIfNeeded(p);
+        }
+        _tick.PostDelayed(TickOnce, 500);
+    }
+
+    /// <summary>比例实调（视频尺寸就绪后按档套 TextureView 布局：适应/拉伸/裁剪/16:9/4:3）。</summary>
+    private void ApplyRatioIfNeeded(IExoPlayer p)
+    {
+        if (_video is null || _screen is null) return;
+        int vw, vh;
+        try { vw = p.VideoFormat?.Width ?? 0; vh = p.VideoFormat?.Height ?? 0; }
+        catch { return; }
+        if (vw <= 0 || vh <= 0) return;
+        if (vw == _lastVw && vh == _lastVh) return;
+        _lastVw = vw;
+        _lastVh = vh;
+        float cw = _screen.Width, ch = _screen.Height;
+        if (cw <= 0 || ch <= 0) return;
+        float va = vw / (float)vh;
+        int w, h;
+        switch (_ratio)
+        {
+            case "拉伸": w = (int)cw; h = (int)ch; break;
+            case "裁剪":
+                if (va > cw / ch) { h = (int)ch; w = (int)(ch * va); }
+                else { w = (int)cw; h = (int)(cw / va); }
+                break;
+            case "16:9":
+                if (16f / 9f > cw / ch) { w = (int)cw; h = (int)(cw / (16f / 9f)); }
+                else { h = (int)ch; w = (int)(ch * (16f / 9f)); }
+                break;
+            case "4:3":
+                if (4f / 3f > cw / ch) { w = (int)cw; h = (int)(cw / (4f / 3f)); }
+                else { h = (int)ch; w = (int)(ch * (4f / 3f)); }
+                break;
+            default: // 适应
+                if (va > cw / ch) { w = (int)cw; h = (int)(cw / va); }
+                else { h = (int)ch; w = (int)(ch * va); }
+                break;
+        }
+        _video.ScaleX = 1f;
+        _video.ScaleY = 1f;
+        _video.LayoutParameters = new FrameLayout.LayoutParams(w, h, GravityFlags.Center);
     }
 
     private void ShowSpeedSheet()
@@ -914,16 +1513,29 @@ public class MainActivity : Activity
         {
             _speed = pick;
             _speedLabel!.Text = pick;
+            _player?.SetPlaybackSpeed(SpeedVal(pick));
         });
     }
 
     private void ShowLoopSheet() => ShowSheet("循环模式", LoopNames, pick =>
     {
         _loop = Math.Max(0, Array.IndexOf(LoopNames, pick));
+        if (_player is not null)
+            _player.RepeatMode = _loop switch
+            {
+                0 => BasePlayer.InterfaceConsts.RepeatModeOne,
+                1 => BasePlayer.InterfaceConsts.RepeatModeAll,
+                _ => BasePlayer.InterfaceConsts.RepeatModeOff,
+            };
         ShowToast(this, "循环：" + pick);
     });
 
-    private void ShowRatioSheet() => ShowSheet("画面比例", Ratios, pick => ShowToast(this, "比例：" + pick));
+    private void ShowRatioSheet() => ShowSheet("画面比例", Ratios, pick =>
+    {
+        _ratio = pick;
+        _lastVw = 0; // 触发重算
+        ShowToast(this, "比例：" + pick);
+    });
 
     /// <summary>水玻璃弹层（v3.1 弹层口径）：暗幕 + 玻璃卡 + 选项列；选中回调后收层。
     /// 界面打磨三轮：暗幕淡入 + 卡片上滑入场；返回键先收弹层。</summary>

@@ -72,14 +72,14 @@ public sealed class ChannelAdapter : BaseAdapter<object>
     /// <summary>按当前页签重灌；收藏页签按 favoriteOrder 收藏先后顺次铺开（源码口径）。</summary>
     public void Refill()
     {
-        var favSet = new HashSet<string>(_favs.Order);
+        var favSet = new HashSet<int>(_favs.Order);
         var filtered = Catalog.Filter(_all, _getTab(), favSet).ToList();
         if (_getTab() == "收藏")
         {
             var byOrder = new List<Channel>();
-            foreach (var name in _favs.Order)
+            foreach (var num in _favs.Order)
                 foreach (var c in filtered)
-                    if (c.Name == name && !byOrder.Contains(c)) { byOrder.Add(c); break; }
+                    if (c.Num == num && !byOrder.Contains(c)) { byOrder.Add(c); break; }
             filtered = byOrder;
         }
         _rows = [];
@@ -134,11 +134,11 @@ public sealed class ChannelAdapter : BaseAdapter<object>
             {
                 // 源码口径：长按频道可收藏（600ms 系统长按）；已收藏长按=拿起拖动（vc146）
                 if (ho.Ch is null) { e.Handled = true; return; }
-                if (DragEnabled && _getTab() == "收藏" && _favs.IsFav(ho.Ch.Name))
+                if (DragEnabled && _getTab() == "收藏" && _favs.IsFav(ho.Ch.Num))
                 {
                     StartDrag(ho.Pos, v);
                 }
-                else if (!_favs.IsFav(ho.Ch.Name))
+                else if (!_favs.IsFav(ho.Ch.Num))
                 {
                     _onToggleFav(ho.Ch);
                 }
@@ -151,7 +151,7 @@ public sealed class ChannelAdapter : BaseAdapter<object>
         ho.Pos = position;
 
         bool dead = ch.Dead;
-        bool fav = _favs.IsFav(ch.Name);
+        bool fav = _favs.IsFav(ch.Num);
         // 真实台标（LogoMap 命中=随包 PNG；映射外=首字占位，源码 v4 口径）
         var bmp = dead ? null : ChannelLogos.Bitmap(ch.Name);
         if (bmp is not null)
@@ -171,21 +171,13 @@ public sealed class ChannelAdapter : BaseAdapter<object>
         ho.Star.SetTextColor(InkGlass.Col(fav ? InkGlass.Gold : InkGlass.Ink3));
         ho.Name.Text = ch.Name;
         ho.Sub.Text = dead ? "无信号" : $"{ch.Sources.Length}路";
-        var prog = Epg.Demo(ch.Name).FirstOrDefault(e => e.IsLive);
         ho.LiveBox.Visibility = dead ? ViewStates.Gone : ViewStates.Visible;
         if (!dead)
         {
+            // 正式 EPG（老板令「全部真实接入」）：官方数据已同步的台出节目名；未同步不硬造，出重试提示
             var official = LiveLookup?.Invoke(ch);
-            if (official is not null)
-            {
-                ho.LiveName.Text = official;
-                ho.LiveName.SetTextColor(InkGlass.Col(InkGlass.Ink2));
-            }
-            else
-            {
-                ho.LiveName.Text = prog is null ? "⟳ 节目单暂时没取到 · 点重试" : prog.Name;
-                ho.LiveName.SetTextColor(InkGlass.Col(prog is null ? InkGlass.Azure : InkGlass.Ink2));
-            }
+            ho.LiveName.Text = official ?? "⟳ 节目单暂时没取到 · 点重试";
+            ho.LiveName.SetTextColor(InkGlass.Col(official is null ? InkGlass.Azure : InkGlass.Ink2));
         }
         ho.GuideBtn.Visibility = dead ? ViewStates.Gone : ViewStates.Visible;
         return v;
@@ -312,7 +304,8 @@ public sealed class ChannelAdapter : BaseAdapter<object>
     }
 }
 
-/// <summary>节目单适配器（频道节目单页）：时间 / 节目名+正播标记 / 时段 / 正播「立即播放」/ 晚间档「预约录制」。Refill(channel) 换频道重灌。</summary>
+/// <summary>节目单适配器（频道节目单页）：时间 / 节目名+正播标记 / 时段 / 正播「立即播放」/ 未播档「预约录制」。
+/// 预约态走录制账本（RecLedger 真账，老板令「全部真实接入」）：isBooked 查账回调 + RefreshBooked 整列刷新。</summary>
 public sealed class GuideAdapter : BaseAdapter<Epg.Item>
 {
     private sealed class Holder : Java.Lang.Object
@@ -325,35 +318,31 @@ public sealed class GuideAdapter : BaseAdapter<Epg.Item>
 
     private readonly Context _ctx;
     private List<Epg.Item> _items;
-    private readonly ISet<string> _booked = new HashSet<string>();
+    private readonly Func<Epg.Item, bool> _isBooked;
     private readonly Action<Epg.Item> _onPlay;
     private readonly Action<Epg.Item> _onBook;
 
-    public GuideAdapter(Context ctx, List<Epg.Item> items, Action<Epg.Item> onPlay, Action<Epg.Item> onBook)
+    public GuideAdapter(Context ctx, Func<Epg.Item, bool> isBooked, Action<Epg.Item> onPlay, Action<Epg.Item> onBook)
     {
-        _ctx = ctx; _items = items; _onPlay = onPlay; _onBook = onBook;
+        _ctx = ctx; _items = []; _isBooked = isBooked; _onPlay = onPlay; _onBook = onBook;
     }
 
+    /// <summary>换频道清列（正式 EPG 由 SetItems 灌入；演示档已退役，官方数据回来前保持空态）。</summary>
     public void Refill(Channel channel)
     {
-        _items = Epg.Demo(channel.Name);
+        _items = [];
         NotifyDataSetChanged();
     }
 
-    /// <summary>外部灌入正式 EPG（CntvEpg 官方数据）；演示数据回落由调用方决定。</summary>
+    /// <summary>外部灌入正式 EPG（CntvEpg 官方数据）。</summary>
     public void SetItems(List<Epg.Item> items)
     {
         _items = items;
         NotifyDataSetChanged();
     }
 
-    /// <summary>切换预约态并整列刷新（云测实锤修复 2026-12-08：此前回调改的是外部账，本表恒空，预约后按钮文案永不更新）。</summary>
-    public bool ToggleBook(string time)
-    {
-        if (!_booked.Remove(time)) _booked.Add(time);
-        NotifyDataSetChanged();
-        return _booked.Contains(time);
-    }
+    /// <summary>预约账变更后整列刷新（预约态从账本重查）。</summary>
+    public void RefreshBooked() => NotifyDataSetChanged();
 
     public override Epg.Item this[int position] => _items[position];
     public override int Count => _items.Count;
@@ -416,7 +405,7 @@ public sealed class GuideAdapter : BaseAdapter<Epg.Item>
         h.Btns.Visibility = (showPlay || showBook) ? ViewStates.Visible : ViewStates.Gone;
         h.Play.Visibility = showPlay ? ViewStates.Visible : ViewStates.Gone;
         h.Book.Visibility = showBook ? ViewStates.Visible : ViewStates.Gone;
-        bool booked = _booked.Contains(it.Time);
+        bool booked = _isBooked(it);
         h.Book.Text = booked ? "已预约" : "⏰ 预约录制";
         return row;
     }

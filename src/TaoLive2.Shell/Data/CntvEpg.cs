@@ -35,11 +35,16 @@ public static class CntvEpg
 
     private const string UrlFmt = "https://api.cntv.cn/epg/epginfo?serviceId=tvcctv&c={0}&d={1}";
 
-    /// <summary>壳层频道 → 央视网台号；映射外 null。</summary>
+    /// <summary>壳层频道 → 央视网台号；键归一（库灌 ID c_cctv1 剥前缀；cctv5p 补全）后查表，映射外 null。</summary>
     public static string? CntvId(Channel ch)
-        => ch.Key.Length > 0 && CntvIds.TryGetValue(ch.Key, out var byKey) ? byKey
-         : CntvIds.TryGetValue(ch.Name, out var byName) ? byName
-         : null;
+    {
+        var key = ch.Key;
+        if (key.StartsWith("c_")) key = key[2..];
+        if (key == "cctv5p") key = "cctv5plus";
+        return key.Length > 0 && CntvIds.TryGetValue(key, out var byKey) ? byKey
+             : CntvIds.TryGetValue(ch.Name, out var byName) ? byName
+             : null;
+    }
 
     private const string LogTag = "CntvEpg";
 

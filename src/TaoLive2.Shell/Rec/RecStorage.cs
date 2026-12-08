@@ -154,6 +154,24 @@ public sealed class RecStorage
         else if (File.Exists(fileHandle)) File.Delete(fileHandle);
     }
 
+    /// <summary>重命名录制文件（.m3u8 清单与 .ts 分片通用；SAF 走 RenameDocument）。返回改名后的有效句柄（SAF 提供方可能换发新 URI）。</summary>
+    public string RenameFile(string fileHandle, string newName)
+    {
+        if (string.IsNullOrWhiteSpace(newName)) throw new IOException("名称不能为空");
+        newName = newName.Trim();
+        if (IsSaf)
+        {
+            if (Android.Net.Uri.Parse(fileHandle) is not { } uri) throw new IOException("文件句柄失效");
+            var renamed = DocumentsContract.RenameDocument(_ctx.ContentResolver!, uri, newName);
+            return renamed?.ToString() ?? throw new IOException("SAF 改名失败");
+        }
+        if (!File.Exists(fileHandle)) throw new IOException("文件不存在");
+        var target = Path.Combine(Path.GetDirectoryName(fileHandle)!, newName);
+        if (File.Exists(target)) throw new IOException("同名文件已存在");
+        File.Move(fileHandle, target);
+        return target;
+    }
+
     /// <summary>合集内文件总占用（字节）。</summary>
     public long AlbumBytes(string albumHandle)
         => ListFiles(albumHandle).Where(f => !f.IsDir).Sum(f => f.Bytes);
