@@ -121,7 +121,8 @@ public sealed class RecStorage
         if (IsSaf)
         {
             if (Android.Net.Uri.Parse(albumHandle) is not { } dirU) throw new IOException("合集句柄失效");
-            DocumentsContract.RenameDocument(_ctx.ContentResolver!, dirU, newName);
+            var renamed = DocumentsContract.RenameDocument(_ctx.ContentResolver!, dirU, newName);
+            Android.Util.Log.Info("TaoLive2Shell", $"RenameAlbum ok={renamed is not null}"); // 云测链路实锤用
         }
         else
         {
@@ -138,7 +139,10 @@ public sealed class RecStorage
         if (IsSaf)
         {
             if (Android.Net.Uri.Parse(albumHandle) is { } uri)
-                DocumentsContract.DeleteDocument(_ctx.ContentResolver!, uri);
+            {
+                var ok = DocumentsContract.DeleteDocument(_ctx.ContentResolver!, uri);
+                Android.Util.Log.Info("TaoLive2Shell", $"DeleteAlbum ok={ok}"); // 云测链路实锤用（Run#49：确认删除后合集仍在、无异常 toast）
+            }
         }
         else if (Directory.Exists(albumHandle)) Directory.Delete(albumHandle, true);
     }
@@ -149,7 +153,10 @@ public sealed class RecStorage
         if (IsSaf)
         {
             if (Android.Net.Uri.Parse(fileHandle) is { } uri)
-                DocumentsContract.DeleteDocument(_ctx.ContentResolver!, uri);
+            {
+                var ok = DocumentsContract.DeleteDocument(_ctx.ContentResolver!, uri);
+                Android.Util.Log.Info("TaoLive2Shell", $"DeleteFile ok={ok}"); // 云测链路实锤用
+            }
         }
         else if (File.Exists(fileHandle)) File.Delete(fileHandle);
     }

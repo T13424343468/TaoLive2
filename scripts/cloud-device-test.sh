@@ -164,7 +164,13 @@ wait_txt "CloudTmp2" 5 && grn S2 "重命名合集" || red S2 "重命名合集未
 shot 02b-album-renamed
 tap S2 "删除" 2
 tap S2 "确认删除" 2
-find_txt "CloudTmp2" && red S2 "删除合集未生效" || grn S2 "删除合集"
+# Run#49 实锤：确认删除后单次 dump 仍见 CloudTmp2（截图同证非陈旧）——a11y 滞后与真失败难辨，重试 3 次 absence 检查，仍见则落 SAF 目录 ls 地面真相
+DELD=0
+for i in 1 2 3; do
+  if ! dump; then sleep 2; continue; fi  # dump 全败不算「已删除」，宁红勿假绿
+  if python3 scripts/tapfind.py "CloudTmp2" >/dev/null 2>&1; then sleep 2; else DELD=1; break; fi
+done
+if [ "$DELD" = "1" ]; then grn S2 "删除合集"; else red S2 "删除合集未生效"; echo "== SAF 总目录地面真相："; adb shell ls -la /sdcard/Download/TaoLiveRoot/ 2>&1; adb logcat -d | grep -E "TaoLive2Shell" > shots/logcat-S2.txt 2>&1 || true; fi
 shot 02c-album-deleted
 
 # ---------- S3 录制文件：回放·重命名·删除全链路 ----------
@@ -181,12 +187,14 @@ tap S3 "返回"; tap S3 "合集"
 tapo S3 "CloudAlbum" 1
 wait_txt "playlist.m3u8" 5 && grn S3 "种子文件可见" || red S3 "种子文件不可见"
 shot 03-album-files
-# 回放链路：▶ → 续播弹层 → 从头播放 → 回放页
+# 回放链路：▶ → 续播弹层（有历史位置才弹）→ 从头播放 → 回放页
 dump; PB=$(python3 scripts/tapfind.py "▶" 2>/dev/null || true)
 if [ -n "$PB" ]; then
   adb shell input tap $PB; sleep 2; shot 04b-recplay-resume
+  # Run#49 实锤：首次播放无 rec_resume 历史位置，不弹续播层直接起播（截图证实回放页已在播）——两种路径都算回放页打开
   dump; RB=$(python3 scripts/tapfind.py "从头播放" 2>/dev/null || true)
-  if [ -n "$RB" ]; then adb shell input tap $RB; sleep 2; shot 04c-recplay; grn S3 "回放页打开"; else red S3 "续播弹层无从头播放"; fi
+  if [ -n "$RB" ]; then adb shell input tap $RB; sleep 2; shot 04c-recplay; grn S3 "回放页打开(续播弹层)"; else
+    dump; find_txt "信息" && grn S3 "回放页打开(无历史位置直接起播)" || red S3 "回放页未打开"; fi
   # 回放页弹层与工具行
   tapo S3 "信息"; shot 04g-info-sheet
   tapo S3 "1.0x"; tapo S3 "0.5x"
@@ -198,7 +206,7 @@ if [ -n "$PB" ]; then
   tap S3 "✎ 重命名" 2
   type_dialog S3 "renamed.m3u8"
   adb shell input keyevent 4; sleep 1   # 回合集页
-  tapo S3 "CloudAlbum" 1
+  # Run#49 实锤：此处 tapo CloudAlbum 点在合集头=收起列表，文件行被折叠才找不到 renamed.m3u8——合集页本就展开，直接验
   wait_txt "renamed.m3u8" 5 && grn S3 "重命名文件落账" || red S3 "重命名文件未生效"
   shot 04h-file-renamed
   # 重命名后再播放（SAF 新句柄验证）
@@ -206,13 +214,19 @@ if [ -n "$PB" ]; then
   if [ -n "$PB2" ]; then
     adb shell input tap $PB2; sleep 2
     dump; RB2=$(python3 scripts/tapfind.py "从头播放" 2>/dev/null || true)
-    if [ -n "$RB2" ]; then adb shell input tap $RB2; sleep 2; grn S3 "重命名后可再播"; else red S3 "重命名后句柄失效"; fi
+    if [ -n "$RB2" ]; then adb shell input tap $RB2; sleep 2; grn S3 "重命名后可再播"; else
+      dump; find_txt "信息" && grn S3 "重命名后可再播(直接起播)" || red S3 "重命名后句柄失效"; fi
     # 删除文件
     tap S3 "🗑 删除" 2
     tap S3 "确认删除" 2
     adb shell input keyevent 4; sleep 1
-    tapo S3 "CloudAlbum" 1
-    find_txt "renamed.m3u8" && red S3 "删除文件未生效" || grn S3 "删除文件落账"
+    # Run#49 实锤：tapo CloudAlbum 会收起列表——直接重试 absence 检查
+    DELF=0
+    for i in 1 2 3; do
+      if ! dump; then sleep 2; continue; fi  # dump 全败不算「已删除」，宁红勿假绿
+      if python3 scripts/tapfind.py "renamed.m3u8" >/dev/null 2>&1; then sleep 2; else DELF=1; break; fi
+    done
+    if [ "$DELF" = "1" ]; then grn S3 "删除文件落账"; else red S3 "删除文件未生效"; adb logcat -d | grep -E "TaoLive2Shell" > shots/logcat-S3.txt 2>&1 || true; fi
     shot 04i-file-deleted
   else red S3 "重命名后无 ▶ 可点"; fi
   adb shell input keyevent 4; sleep 1
