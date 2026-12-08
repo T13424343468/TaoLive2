@@ -16,13 +16,24 @@ red(){ SEGRED[$1]=1; FAIL=1; echo "RED[$1]: $2"; }
 grn(){ echo "GREEN[$1]: $2"; }
 
 shot(){ adb shell screencap -p /sdcard/_s.png && adb pull /sdcard/_s.png "shots/$1.png" >/dev/null && echo "== $1 captured" || { echo "RED: shot $1"; FAIL=1; }; }
+# dump（Run#46 实锤）：uiautomator 失败（如 could not get idle state）时旧 /sdcard/window_dump.xml 残留，
+# 旧脚本静默拉回陈旧文件当新 dump 用——弹窗开着却 dump 出旧页面，S2/S3/S6 全被坑。
+# 修法：先删设备端旧文件，dump 后验文件真实存在，失败重试 3 次；全败删本地 ui.xml，宁红勿陈旧。
 dump(){
-  adb shell uiautomator dump >/dev/null 2>&1
-  if adb pull /sdcard/window_dump.xml ui.xml >/dev/null 2>&1 && [ -s ui.xml ]; then
-    echo "DUMP: ui.xml $(wc -c < ui.xml) bytes"
-  else
-    echo "DUMP: window_dump.xml 拉取失败或为空"
-  fi
+  local try out
+  for try in 1 2 3; do
+    adb shell rm -f /sdcard/window_dump.xml >/dev/null 2>&1
+    out=$(adb shell uiautomator dump /sdcard/window_dump.xml 2>&1 | tr -d '\r')
+    if adb pull /sdcard/window_dump.xml ui.xml >/dev/null 2>&1 && [ -s ui.xml ]; then
+      echo "DUMP: ui.xml $(wc -c < ui.xml) bytes"
+      return 0
+    fi
+    echo "DUMP: 第${try}次失败(${out}) 重试"
+    sleep 2
+  done
+  rm -f ui.xml
+  echo "DUMP: 连续3次失败，已删本地 ui.xml 防陈旧误判"
+  return 1
 }
 # 必验点击：找不到记段红
 tap(){
