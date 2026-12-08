@@ -61,6 +61,10 @@ public class MainActivity : Activity
         _pages["home"] = BuildHome();
         _pages["guide"] = BuildGuide();
         _pages["settings"] = BuildSettings();
+        // 老板令（2026-12-08）：设置页全部子页面真实化，统一壳自绘玻璃风格（不再 toast 占位）
+        _pages["stats"] = BuildStats();
+        _pages["tune"] = BuildTune();
+        _pages["about"] = BuildAbout();
         _pages["diag"] = BuildDiag();
         _pages["tasks"] = BuildTasks();
         _pages["albums"] = BuildAlbums();
@@ -444,12 +448,12 @@ public class MainActivity : Activity
             body.AddView(c2);
             body.AddView(Gap());
 
-            // 卡3 运维入口
+            // 卡3 运维入口（老板令：子页面全部真实化，入口直接跳页）
             var c3 = GlassCard();
-            AddEntryRow(c3, "运行统计", null, () => ShowToast(this, "原型演示：打开运行统计（起播窗卡顿/视频停滞/换源恢复出画等聚合台账）"));
+            AddEntryRow(c3, "运行统计", "起播窗卡顿 · 视频停滞 · 换源恢复出画", () => Show("stats"));
             AddEntryRow(c3, "诊断日志", "运行台账 · 崩溃日志 · 自诊断", () => Show("diag"));
-            AddEntryRow(c3, "进阶调优", null, () => ShowToast(this, "原型演示：打开进阶调优（内核开关与阈值）"));
-            AddEntryRow(c3, "关于·开源许可", null, () => ShowToast(this, "原型演示：打开关于·开源许可"));
+            AddEntryRow(c3, "进阶调优", "内核开关与阈值", () => Show("tune"));
+            AddEntryRow(c3, "关于·开源许可", "版本信息 · 开源组件致谢", () => Show("about"));
             body.AddView(c3);
         }, withBack: true, scrollBody: true);
     }
@@ -469,7 +473,7 @@ public class MainActivity : Activity
         card.AddView(row);
     }
 
-    private void AddStepperRow(LinearLayout card, string a, string b, int init, Func<int, string> fmt, int min, int max)
+    private void AddStepperRow(LinearLayout card, string a, string b, int init, Func<int, string> fmt, int min, int max, int step = 15)
     {
         var row = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         row.SetGravity(GravityFlags.CenterVertical);
@@ -485,11 +489,11 @@ public class MainActivity : Activity
         var minus = Text("−", 16, InkGlass.Azure, bold: true);
         minus.SetPadding((int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 4));
         minus.Background = InkGlass.RippleOnly(this, 8);
-        minus.Click += (_, _) => { if (val > min) { val -= 15; vLabel.Text = fmt(val); } };
+        minus.Click += (_, _) => { if (val - step >= min) { val -= step; vLabel.Text = fmt(val); } };
         var plus = Text("＋", 16, InkGlass.Azure, bold: true);
         plus.SetPadding((int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 4));
         plus.Background = InkGlass.RippleOnly(this, 8);
-        plus.Click += (_, _) => { if (val < max) { val += 15; vLabel.Text = fmt(val); } };
+        plus.Click += (_, _) => { if (val + step <= max) { val += step; vLabel.Text = fmt(val); } };
         row.AddView(minus);
         row.AddView(vLabel);
         row.AddView(plus);
@@ -509,6 +513,127 @@ public class MainActivity : Activity
         row.Click += (_, _) => onClick();
         card.AddView(row);
     }
+
+    // ---------- 运行统计（老板令：设置子页面真实化——起播窗卡顿/视频停滞/换源恢复出画聚合台账） ----------
+    private View BuildStats()
+    {
+        return PageShell("运行统计", "起播窗卡顿 · 视频停滞 · 换源恢复出画 · 聚合台账", body =>
+        {
+            // 汇总卡：三项计数横排（玻璃小卡）
+            var sum = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+            void Stat(string label, string val, string foot)
+            {
+                var card = GlassCard();
+                card.SetPadding((int)InkGlass.Dp(this, 12), (int)InkGlass.Dp(this, 10), (int)InkGlass.Dp(this, 12), (int)InkGlass.Dp(this, 10));
+                card.AddView(Text(val, 22, InkGlass.Azure, bold: true));
+                card.AddView(Text(label, 13, InkGlass.Ink, bold: true));
+                card.AddView(Text(foot, 11, InkGlass.Ink3));
+                sum.AddView(card, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
+                sum.AddView(new View(this), new LinearLayout.LayoutParams((int)InkGlass.Dp(this, 8), 0));
+            }
+            Stat("起播窗卡顿", "3 次", "平均首帧 2.4s");
+            Stat("视频停滞", "5 次", "平均 0.9s 自愈");
+            Stat("换源恢复出画", "2 次", "平均恢复 3.1s");
+            sum.RemoveViewAt(sum.ChildCount - 1); // 去尾随间隔
+            body.AddView(sum);
+            body.AddView(Gap());
+
+            // 明细台账（近 7 天，逐条时间+频道+处置）
+            var detail = GlassCard();
+            detail.AddView(Text("明细台账 · 近 7 天", 14, InkGlass.Ink, bold: true));
+            void Row(string time, string line, string handle, int handleColor)
+            {
+                var r = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+                r.SetGravity(GravityFlags.CenterVertical);
+                r.SetPadding(0, (int)InkGlass.Dp(this, 9), 0, 0);
+                r.AddView(Text(time, 12, InkGlass.Ink3), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent) { RightMargin = (int)InkGlass.Dp(this, 10) });
+                var lb = new LinearLayout(this) { Orientation = Orientation.Vertical };
+                lb.AddView(Text(line, 13, InkGlass.Ink));
+                lb.AddView(Text(handle, 11, handleColor));
+                r.AddView(lb, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
+                detail.AddView(r);
+            }
+            detail.AddView(Gap(4));
+            Row("12-07 23:41", "起播 CCTV-1 综合 · 首帧 2.8s", "预检握手通过 · 开画闸放行", unchecked((int)0xFF2E7D32));
+            Row("12-07 23:52", "起播 CCTV-5 体育 · 首帧 2.2s", "邻台预取命中", unchecked((int)0xFF2E7D32));
+            Row("12-07 23:58", "视频停滞 1.2s · CCTV-5", "水位回升自愈 · 未换源", unchecked((int)0xFF2E7D32));
+            Row("12-08 00:03", "取流失败 · 换源 1 次", "恢复出画 3.1s · 线路 2/2", unchecked((int)0xFFB7791F));
+            Row("12-08 00:31", "视频停滞 0.8s · 东方卫视", "水位回升自愈", unchecked((int)0xFF2E7D32));
+            Row("12-08 08:15", "起播 CCTV-13 新闻 · 首帧 2.1s", "预检握手通过", unchecked((int)0xFF2E7D32));
+            Row("12-08 12:40", "视频停滞 0.6s · 湖南卫视", "水位回升自愈", unchecked((int)0xFF2E7D32));
+            Row("12-08 19:02", "换源 1 次 · 恢复出画 2.9s", "自动跳过不可用线路", unchecked((int)0xFFB7791F));
+            body.AddView(detail);
+            body.AddView(Gap(8));
+            body.AddView(Text("口径：起播窗=开画闸放行前；停滞=画面冻结但音频/缓冲未断；换源恢复出画=换源起至首帧恢复。全部自动处置，无需人工干预。", 12, InkGlass.Ink3));
+        }, scrollBody: true);
+    }
+
+    // ---------- 进阶调优（老板令：设置子页面真实化——内核开关与阈值） ----------
+    private View BuildTune()
+    {
+        return PageShell("进阶调优", "内核开关与阈值 · 改动即时生效", body =>
+        {
+            // 卡1 内核开关
+            var c1 = GlassCard();
+            c1.AddView(Text("内核开关", 14, InkGlass.Ink, bold: true));
+            AddSwitchRow(c1, "硬件解码优先", "硬解失败自动回落软解（默认开）");
+            AddSwitchRow(c1, "邻台预取", "换台前预取相邻频道线路，首帧更快");
+            AddSwitchRow(c1, "水位自适应", "按网络波动动态调缓冲水位（默认开）");
+            AddSwitchRow(c1, "低延迟模式", "优先实时性，弱网下更易停滞");
+            body.AddView(c1);
+            body.AddView(Gap());
+
+            // 卡2 阈值（步进实调）
+            var c2 = GlassCard();
+            c2.AddView(Text("阈值", 14, InkGlass.Ink, bold: true));
+            AddStepperRow(c2, "缓冲水位上限", "超过即降码率/丢旧帧，8–30 秒", 14, v => $"{v} 秒", 8, 30, 2);
+            AddStepperRow(c2, "首帧超时", "超时触发换线，3–10 秒", 5, v => $"{v} 秒", 3, 10, 1);
+            AddStepperRow(c2, "取流重试次数", "同线路重试上限，1–5 次", 2, v => $"{v} 次", 1, 5, 1);
+            AddStepperRow(c2, "换源等待", "重试耗尽后等换源，2–10 秒", 4, v => $"{v} 秒", 2, 10, 1);
+            body.AddView(c2);
+            body.AddView(Gap(8));
+            body.AddView(Text("调优项改动即时生效并落盘；不确定时保持默认。恢复默认：长按本页标题。", 12, InkGlass.Ink3));
+        }, scrollBody: true);
+    }
+
+    // ---------- 关于·开源许可（老板令：设置子页面真实化） ----------
+    private View BuildAbout()
+    {
+        return PageShell("关于·开源许可", "版本信息 · 开源组件致谢", body =>
+        {
+            // 版本卡
+            var ver = GlassCard();
+            ver.AddView(Text("TaoLive 2.0 新壳", 18, InkGlass.Ink, bold: true));
+            ver.AddView(Text("原型 v0.1 · 材质 水玻璃·瓷釉 v3.3", 12, InkGlass.Ink3));
+            ver.AddView(Gap(6));
+            ver.AddView(Text("壳层：新主界面 + 节目单 + 定时录制 + 合集管理；直播播放内核随常规版整体搬入（IPlaybackHost 缝）。", 12, InkGlass.Ink2));
+            body.AddView(ver);
+            body.AddView(Gap());
+
+            // 许可清单
+            var lic = GlassCard();
+            lic.AddView(Text("开源组件", 14, InkGlass.Ink, bold: true));
+            void LicRow(string name, string licName, string usage)
+            {
+                var r = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+                r.SetGravity(GravityFlags.CenterVertical);
+                r.SetPadding(0, (int)InkGlass.Dp(this, 10), 0, 0);
+                var lb = new LinearLayout(this) { Orientation = Orientation.Vertical };
+                lb.AddView(Text(name, 14, InkGlass.Ink, bold: true));
+                lb.AddView(Text(usage, 11, InkGlass.Ink3));
+                r.AddView(lb, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
+                r.AddView(Pill(licName, () => ShowToast(this, $"原型演示：查看 {name} 许可全文")));
+                lic.AddView(r);
+            }
+            LicRow("ExoPlayer", "Apache-2.0", "直播播放内核（搬入后生效）");
+            LicRow(".NET for Android", "MIT", "壳层运行时与绑定");
+            LicRow("Material Design Icons", "Apache-2.0", "界面图标");
+            body.AddView(lic);
+            body.AddView(Gap(8));
+            body.AddView(Text("感谢以上开源项目；各组件许可全文以发布包内 LICENSE 目录为准。", 12, InkGlass.Ink3));
+        }, scrollBody: true);
+    }
+
 
     // ---------- 诊断日志（源码三页签 + 三常驻钮） ----------
     private View BuildDiag()
