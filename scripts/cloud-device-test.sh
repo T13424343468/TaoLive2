@@ -49,13 +49,13 @@ if [ -n "$PB" ]; then
   adb shell input tap $PB; sleep 2; shot 04b-recplay-resume
   dump; RB=$(python3 scripts/tapfind.py "从头播放" 2>/dev/null || true)
   if [ -n "$RB" ]; then adb shell input tap $RB; sleep 2; shot 04c-recplay; fi
-  # 回放页弹层状态：倍速 / 循环 / 比例 / 信息
-  dump; tap_text "倍速" || true; sleep 1; shot 04d-speed-sheet
-  dump; tap_text "1.0x" || true; sleep 1
+  # 回放页弹层状态：倍速(1.0x 钮) / 循环 / 比例 / 信息；选项用弹层内精确唯一文案，避免双向包含点到暗幕
+  dump; tap_text "1.0x" || true; sleep 1; shot 04d-speed-sheet
+  dump; tap_text "0.5x" || true; sleep 1
   dump; tap_text "循环" || true; sleep 1; shot 04e-loop-sheet
-  dump; tap_text "单个循环" || true; sleep 1
+  dump; tap_text "列表循环" || true; sleep 1
   dump; tap_text "比例" || true; sleep 1; shot 04f-ratio-sheet
-  dump; tap_text "适应" || true; sleep 1
+  dump; tap_text "裁剪" || true; sleep 1
   dump; tap_text "信息" || true; sleep 1; shot 04g-info-sheet
   adb shell input keyevent 4; sleep 1
   # 弹层若还在先退键收层，再退键回合集页

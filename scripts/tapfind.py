@@ -39,7 +39,22 @@ def main():
         sys.exit(0)
 
     want = sys.argv[1]
-    nodes = list(root.iter('node'))
+    # 只认屏幕内节点：ListView 回收的屏外节点也会进 dump，点到它们等于点空
+    root_b = root.get('bounds') or root.find('node').get('bounds') if root.find('node') is not None else None
+    def on_screen(n):
+        m = re.findall(r'-?\d+', n.get('bounds', ''))
+        if len(m) != 4:
+            return False
+        x1, y1, x2, y2 = map(int, m)
+        if x2 <= x1 or y2 <= y1:
+            return False
+        sw = root.get('bounds')
+        if sw:
+            nums = list(map(int, re.findall(r'-?\d+', sw)))
+            if len(nums) == 4:
+                return x1 < nums[2] and x2 > nums[0] and y1 < nums[3] and y2 > nums[1]
+        return True
+    nodes = [n for n in root.iter('node') if on_screen(n)]
     # 先精确匹配；再退回包含匹配（双向），兼容「‹ 返回」等带前缀文本
     for exact in (True, False):
         for n in nodes:
