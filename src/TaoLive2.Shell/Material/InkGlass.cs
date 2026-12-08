@@ -39,12 +39,41 @@ public static class InkGlass
 
     public static Drawable PorcelainBackdrop(Context c)
     {
-        var d = new GradientDrawable(GradientDrawable.Orientation.TlBr, new int[]
+        // 瓷底两层：纵向渐变打底 + 三向径向环境光晕（原型 .phone 口径：左上冷蓝/右上暖杏/底部青瓷绿）
+        var base_ = new GradientDrawable(GradientDrawable.Orientation.TopBottom, new int[]
         {
             unchecked((int)0xFFF7F6F2), unchecked((int)0xFFEFF2F6), unchecked((int)0xFFF4F1EA)
         });
-        // 三向柔和色晕：用多层渐变近似（冷蓝/暖杏/青瓷绿），径向光晕由上层玻璃卡折射补足
-        return d;
+        return new LayerDrawable(new Drawable[] { base_, new AmbientGlowDrawable() });
+    }
+
+    /// <summary>三向径向环境光晕（画布直绘 RadialGradient，圆心锚在左上/右上/底中）。</summary>
+    private sealed class AmbientGlowDrawable : Drawable
+    {
+        public override void Draw(Canvas canvas)
+        {
+            var b = Bounds;
+            float short_ = Math.Min(b.Width(), b.Height());
+            Paint p = new() { AntiAlias = true };
+            // (圆心x比例, 圆心y比例, 半径比例, 颜色)
+            (float, float, float, int)[] glows =
+            {
+                (0.08f, 0.04f, 0.72f, unchecked((int)0x339EC5FF)),   // 左上冷蓝
+                (0.94f, 0.06f, 0.66f, unchecked((int)0x2EFFD9A8)),   // 右上暖杏
+                (0.50f, 1.02f, 0.78f, unchecked((int)0x29A8D8C0)),   // 底部青瓷绿
+            };
+            foreach (var (fx, fy, fr, argb) in glows)
+            {
+                float cx = b.Left + b.Width() * fx, cy = b.Top + b.Height() * fy, r = short_ * fr;
+                using var shader = new RadialGradient(cx, cy, r, new int[] { argb, argb & 0x00FFFFFF }, null, Shader.TileMode.Clamp!);
+                p.SetShader(shader);
+                canvas.DrawCircle(cx, cy, r, p);
+                p.SetShader(null!);
+            }
+        }
+        public override void SetAlpha(int alpha) { }
+        public override void SetColorFilter(ColorFilter? cf) { }
+        public override int Opacity => (int)Android.Graphics.Format.Transparent;
     }
 
     /// <summary>玻璃卡片：半透白渐变 + 釉面顶光内圈 + 浮起投影（原型 .scard/.task/.folder 口径）。</summary>
