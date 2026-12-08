@@ -10,7 +10,7 @@ on:
 
 jobs:
   emulator:
-    name: 云真机·壳八页逐页亲验
+    name: 云真机·壳十一页逐页亲验
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

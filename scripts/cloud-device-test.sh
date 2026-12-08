@@ -54,10 +54,17 @@ shot 04-albums-expanded
 dump; tap_text "返回"; sleep 1
 dump; tap_text "设置"; shot 05-settings
 adb shell input swipe 160 500 160 150 300; sleep 1
-dump; tap_text "诊断日志" || true; shot 06-diag
-adb shell input swipe 160 150 160 500 300; sleep 1
-# 三键逐级回退：诊断 → 设置 → 主页
+# 老板令（2026-12-08）：设置子页面逐页亲验——运行统计/诊断日志/进阶调优/关于·开源许可
+dump; tap_text "运行统计" || true; shot 05b-stats
 dump; tap_text "返回"; sleep 1
+dump; tap_text "诊断日志" || true; shot 06-diag
+dump; tap_text "返回"; sleep 1
+dump; tap_text "进阶调优" || true; shot 05c-tune
+dump; tap_text "返回"; sleep 1
+dump; tap_text "关于·开源许可" || true; shot 05d-about
+dump; tap_text "返回"; sleep 1
+adb shell input swipe 160 150 160 500 300; sleep 1
+# 三键逐级回退：设置 → 主页
 dump; tap_text "返回"; sleep 1
 # 节目单（官方 EPG）：行尾 ☰ 进节目单，等官方接口回包再截
 dump; tap_text "☰" || true; sleep 6; shot 07-guide
