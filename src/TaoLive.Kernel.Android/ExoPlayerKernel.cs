@@ -576,6 +576,10 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
                 // 备路按需解码（卡屏审查高危批）：停解态激活先对准直播边再播——预热首帧后已停解，
                 // 直播窗口已前移，直接续播=从旧窗口头放旧画面；SeekToDefaultPosition 跳回直播头
                 if (!_preDecodeActive) { try { pre.SeekToDefaultPosition(); } catch { } }
+                // 先对后播（先对后播批 2026-12-09，老板令「播几秒又突然退回去播」）：激活沿先落挂账
+                // 寻位再出画——旧口径激活即出画、会话层寻位后到，画面先露直播头内容再倒回重播；
+                // 现口径预装实例已就绪（预热期在播），挂账在此同步落位，画面在对准位置才出画
+                ApplyPendingSeek(pre);
                 // 旧实例先退场（摘面→释放，防旧实例错误沿进会话）；随后新实例接真面
                 ReleasePlayer();
                 if (_surfaceHandle != IntPtr.Zero)
@@ -760,10 +764,13 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
     }
 
     /// <summary>落位挂账寻位（主线程）：窗口偏移按清单窗口头直接落；位置回退按当时播放位置落。
-    /// 位置未就绪（TIME_UNSET）保留挂账等下次就绪沿；落位即清账，失败也清账不重试（现状位置兜底）。</summary>
-    private void ApplyPendingSeek()
+    /// 位置未就绪（TIME_UNSET）保留挂账等下次就绪沿；落位即清账，失败也清账不重试（现状位置兜底）。
+    /// 目标实例（先对后播批 2026-12-09，老板令「播几秒又突然退回去播」）：显式指定打指定实例；
+    /// 缺省时预装实例在班打预装实例——对帧寻位语义=对准即将上屏的新源，激活前挂账不许落到旧实例上
+    /// （旧口径落旧实例=旧画面倒回重播）；无预装打主实例。</summary>
+    private void ApplyPendingSeek(IExoPlayer? target = null)
     {
-        var p = _player;
+        var p = target ?? _prePlayer ?? _player;
         var mode = _pendingSeekMode;
         var val = _pendingSeekMs;
         if (p is null || mode == 0) return;

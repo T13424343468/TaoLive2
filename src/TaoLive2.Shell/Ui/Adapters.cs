@@ -307,6 +307,11 @@ public sealed class ChannelAdapter : BaseAdapter<object>
         holder.LiveName.SetTextColor(InkGlass.Col(InkGlass.Ink2));
         holder.LiveName.SetSingleLine(true);
         holder.LiveName.Ellipsize = Android.Text.TextUtils.TruncateAt.End;
+        // 对齐修三轮（2026-12-09 老板令「中心点对齐明白吗」）：行框几何居中≠视觉居中——行框下延留白把
+        // 几何中心压低，圆点按行框居中看着偏下；改按字体度量算文字视觉中心点（基线-字面高/2，字面高取
+        // 实测字面框），圆点平移对齐该点，字体度量怎么变都钉在文字中心
+        var h = holder;   // out 参数不可入 lambda（CS1628），落局部再挂监听
+        holder.LiveName.LayoutChange += (_, _) => AlignDotToTextCenter(h.LiveDot, h.LiveName);
         holder.LiveBox.AddView(holder.LiveName);
         var liveLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1.2f);
         liveLp.MarginEnd = (int)InkGlass.Dp(_ctx, 6);
@@ -331,6 +336,27 @@ public sealed class ChannelAdapter : BaseAdapter<object>
         d.SetTint(InkGlass.Col(fav ? InkGlass.Gold : InkGlass.Ink3));
         iv.SetImageDrawable(d);
         iv.ContentDescription = "☆"; // 无障碍+云测定位（图标批后字符钮退役，云测按描述找星标）
+    }
+
+    /// <summary>绿点中心点对齐（2026-12-09 老板令「中心点对齐明白吗」）：按字体度量算节目名首行
+    /// 视觉中心点——基线位置减字面高一半（字面高用实测字面框，CJK 字面贴满 em 主体），
+    /// 圆点中心平移到该点；行框几何中心因下延留白偏低，直接居中会看着沉。文本/字号变化随
+    /// LayoutChange 重算，异常不外溢（对齐是打磨不是功能，失败退回几何居中）。</summary>
+    private static void AlignDotToTextCenter(View? dot, TextView? text)
+    {
+        try
+        {
+            if (dot is null || text is null || text.Height <= 0 || text.Paint is null) return;
+            var fm = new Android.Graphics.Paint.FontMetrics();
+            text.Paint.GetFontMetrics(fm);
+            if (fm.Ascent >= 0 || fm.Descent <= fm.Ascent) return;
+            float baseline = -fm.Ascent; // 单行首行基线（行框顶为原点）
+            var glyph = new Android.Graphics.Rect();
+            text.Paint.GetTextBounds("节", 0, 1, glyph); // 实测 CJK 字面框（相对基线）
+            float opticalCenter = baseline + (glyph.Top + glyph.Bottom) / 2f;
+            dot.TranslationY = opticalCenter - text.Height / 2f;
+        }
+        catch { /* 对齐失败退回几何居中，不外溢 */ }
     }
 
     /// <summary>台标墨色衬底（2026-12-09 老板令「白色底板上频道图标看不清楚」）：台标多为白底设计，
