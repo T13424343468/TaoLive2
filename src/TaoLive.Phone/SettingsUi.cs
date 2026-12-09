@@ -693,7 +693,7 @@ public partial class MainActivity
             if (w <= 0 || h <= 0) return;
             float density = Resources!.DisplayMetrics!.Density * UiScale.Scale;
             float r = h / 2f;
-            _paint.Color = Checked ? Color.ParseColor("#6FBF8E") : Color.ParseColor("#3A444D"); // 原型 --bam / --line
+            _paint.Color = Checked ? Color.ParseColor("#6FBF8E") : Color.ParseColor(InkTranslucency.LineColor); // 原型 --bam / --line
             canvas.DrawRoundRect(0, 0, w, h, r, r, _paint);
             float inset = 3 * density; // 滑块内距 3dp
             float td = h - 2 * inset;
@@ -732,7 +732,7 @@ public partial class MainActivity
         }
 
         // vc119：分组横线（原型 --line 同色 1dp 全宽，替代原圆角描边框的上下边）
-        View CardLine() => new View(this) { Background = new Android.Graphics.Drawables.ColorDrawable(Color.ParseColor("#3A444D")) };
+        View CardLine() => new View(this) { Background = new Android.Graphics.Drawables.ColorDrawable(Color.ParseColor(InkTranslucency.LineColor)) };
 
         // 行按压反馈（原型 .set-row:active=card-2 底；焦点高亮沿用全局 FocusDrawable）
         void BindPressFeedback(View row)
@@ -758,7 +758,7 @@ public partial class MainActivity
         {
             if (!first)
             {
-                var divider = new View(this) { Background = new Android.Graphics.Drawables.ColorDrawable(Color.ParseColor("#3A444D")) }; // 原型 --line
+                var divider = new View(this) { Background = new Android.Graphics.Drawables.ColorDrawable(Color.ParseColor(InkTranslucency.LineColor)) }; // 原型 --line
                 card.AddView(divider, new LinearLayout.LayoutParams(-1, Dp(1)));
             }
             var row = new LinearLayout(this) { Orientation = Orientation.Horizontal };
@@ -1184,9 +1184,9 @@ public partial class MainActivity
     private void StyleOverlayButton(View b, bool accent = false)
     {
         // accent=改动性按钮（如一键还原默认）：线框与提亮走朱砂；普通按钮走纸白
-        byte cr = accent ? InkTranslucency.AccentR : InkTranslucency.PaperR;
-        byte cg = accent ? InkTranslucency.AccentG : InkTranslucency.PaperG;
-        byte cb = accent ? InkTranslucency.AccentB : InkTranslucency.PaperB;
+        byte cr = accent ? InkTranslucency.AccentR : InkTranslucency.StrokeR;
+        byte cg = accent ? InkTranslucency.AccentG : InkTranslucency.StrokeG;
+        byte cb = accent ? InkTranslucency.AccentB : InkTranslucency.StrokeB;
         GradientDrawable Skin(int strokeAlpha)
         {
             var d = new GradientDrawable();
@@ -1734,7 +1734,7 @@ public partial class MainActivity
             {
                 // vc119 老板令（触发点令）：标题与说明整块可点——说明行同样挂弹层，点哪儿都触发
                 var row = new TextView(this) { TextSize = UiScale.Item };
-                row.SetTextColor(Color.ParseColor("#F7F5EE"));
+                row.SetTextColor(Color.ParseColor(InkTranslucency.PaperToken));
                 row.SetPadding(Dp(24), Dp(8), Dp(24), Dp(2)); // vc137 老板令（「每一行元素压缩一点 不要出现滚动条」）：行上下距 12/4→8/2
                 row.Focusable = true;
                 InkTranslucency.ApplyReadabilityShadow(row);
@@ -1750,7 +1750,7 @@ public partial class MainActivity
 
                 // vc120 老板令（2026-11-28「进阶调优那个选项页的横线」）：调优行间横线补回——
                 // vc119「只保留横线」令在此页同样执行走样成全去掉。档位弹层 OptLine 同款口径（#3A444D 1dp 全宽）
-                View TuningLine() => new View(this) { Background = new Android.Graphics.Drawables.ColorDrawable(Color.ParseColor("#3A444D")) };
+                View TuningLine() => new View(this) { Background = new Android.Graphics.Drawables.ColorDrawable(Color.ParseColor(InkTranslucency.LineColor)) };
                 body.AddView(TuningLine(), new LinearLayout.LayoutParams(-1, Dp(1)) { TopMargin = Dp(1) }); // vc137 老板令：横线上距 2→1
 
                 void Refresh() => row.Text = $"{valueText()} ›";
@@ -1912,7 +1912,7 @@ public partial class MainActivity
             int curVal = cur();
             // vc120 老板令（2026-11-28 真机「选择项的横线被改没了」）：选项行横线补回——vc119「只保留横线」
             // 令在弹层执行成了全去掉，走样。按卡片同款横线口径（#3A444D 1dp 全宽）：组顶线+行间线+底横线收组
-            View OptLine() => new View(this) { Background = new Android.Graphics.Drawables.ColorDrawable(Color.ParseColor("#3A444D")) };
+            View OptLine() => new View(this) { Background = new Android.Graphics.Drawables.ColorDrawable(Color.ParseColor(InkTranslucency.LineColor)) };
             optsCol.AddView(OptLine(), new LinearLayout.LayoutParams(-1, Dp(1)) { TopMargin = Dp(6) }); // 组顶横线
             foreach (var step in steps)
             {
@@ -1934,7 +1934,7 @@ public partial class MainActivity
                 pill.SetCornerRadius(Dp(10));
                 pill.SetColor(Color.Transparent);
                 pill.SetStroke(Math.Max(1, UiScale.Px(1)), Color.Argb(selected ? 255 : InkTranslucency.FocusStrokeAlpha,
-                    InkTranslucency.PaperR, InkTranslucency.PaperG, InkTranslucency.PaperB));
+                    InkTranslucency.StrokeR, InkTranslucency.StrokeG, InkTranslucency.StrokeB));
                 opt.Background = pill;
                 int val = step;
                 opt.Click += (_, _) =>

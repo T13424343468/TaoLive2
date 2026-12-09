@@ -195,6 +195,10 @@ public partial class MainActivity : Activity
         // base.OnCreate 之后第一件事——启动早期（装配/采集/接线之前）的崩溃也要有网兜，不留无网窗口
         CrashNet.Install(); // 未捕获异常先落日志再放行（崩溃日志页可查可清）
 
+        // 双主题（2026-12-09 老板令「播放页也要都跟着统一，不要外面是白的里面是黑的」）：
+        // 与壳层同读一份主题账，先于 BuildRoot 装载——播放页建树取色即随主题（深=水墨白字/浅=瓷釉黑字）
+        InkTranslucency.LoadTheme(this);
+
         // 持久化设置（vc53 口径）：UI 缩放档 + 后台预热开关 + 进阶调优旋钮，启动装载
         //（缩放档须在 BuildRoot 前就位，全套令牌按档位重算）
         _prefs = GetSharedPreferences("taolive_prefs", FileCreationMode.Private)!;
@@ -1334,7 +1338,7 @@ public partial class MainActivity : Activity
         // 开机到首帧之间露底不再白屏，跟切台一样黑底+延迟亮牌 Loading，首帧出画自动撤；
         // 原「暖宣浅底不露黑」口径废止：真机白屏几秒实锤比黑更难看）
         _root = new FrameLayout(this);
-        _root.SetBackgroundColor(Color.ParseColor("#2B333B"));
+        _root.SetBackgroundColor(Color.ParseColor(InkTranslucency.RootBackdrop)); // 双主题随动（2026-12-09 老板令「播放页也要跟着统一」）
 
         _toastHide = new Java.Lang.Runnable(() =>
         {
@@ -1558,7 +1562,7 @@ public partial class MainActivity : Activity
         };
         filterBox.SetSingleLine(true);
         filterBox.SetTextColor(InkTranslucency.TextPrimary(this));
-        filterBox.SetHintTextColor(Color.ParseColor("#8894A0"));
+        filterBox.SetHintTextColor(Color.ParseColor(InkTranslucency.HintColor));
         filterBox.SetBackgroundResource(0); // 去系统下划线底
         filterBox.Background = InkTranslucency.OutlineBox(this, 10, InkTranslucency.FocusStrokeAlpha); // vc116⑨：全透明+圆角线框（界面元素统一皮）
         filterBox.SetPadding(UiScale.Px(8), UiScale.Px(12), UiScale.Px(8), UiScale.Px(12)); // vc117 令6：内距 8dp 呼吸边（框边 24dp 与全页边线对齐，vc119）
@@ -2383,7 +2387,7 @@ public partial class MainActivity : Activity
                 sheet.AddView(lane, new LinearLayout.LayoutParams(-1, -2) { BottomMargin = Dp(2) });
             }
 
-            View OptLine() => new View(this) { Background = new Android.Graphics.Drawables.ColorDrawable(Color.ParseColor("#3A444D")) };
+            View OptLine() => new View(this) { Background = new Android.Graphics.Drawables.ColorDrawable(Color.ParseColor(InkTranslucency.LineColor)) };
             sheet.AddView(OptLine(), new LinearLayout.LayoutParams(-1, Dp(1)) { TopMargin = Dp(6) });
             // 2026-12-02 老板令「全部落实：高度不够滚动条自动出现」：选项区包进封顶滚动容器——
             // 横屏矮高度时选项可滚可达、滚动条溢出期间常驻；封顶 55% 屏高（进阶调优档位弹层同口径），
@@ -2410,7 +2414,7 @@ public partial class MainActivity : Activity
                 pill.SetCornerRadius(Dp(10));
                 pill.SetColor(Color.Transparent);
                 pill.SetStroke(Math.Max(1, UiScale.Px(1)), Color.Argb(selected ? 255 : InkTranslucency.FocusStrokeAlpha,
-                    InkTranslucency.PaperR, InkTranslucency.PaperG, InkTranslucency.PaperB));
+                    InkTranslucency.StrokeR, InkTranslucency.StrokeG, InkTranslucency.StrokeB));
                 opt.Background = pill;
                 long? capVal = cap;
                 opt.Click += (_, _) =>
@@ -4115,7 +4119,7 @@ public partial class MainActivity : Activity
             _tabViews[i].SetBackgroundColor(active
                 ? Color.ParseColor("#8A3B34") // vc53 StyleTabs：朱砂底
                 : Color.Transparent);
-            _tabViews[i].SetTextColor(Color.ParseColor(active ? "#F7F5EE" : InkTranslucency.TextSecondary));
+            _tabViews[i].SetTextColor(Color.ParseColor(active ? InkTranslucency.PaperToken : InkTranslucency.TextSecondary));
         }
     }
 
@@ -5421,7 +5425,7 @@ public partial class MainActivity : Activity
             h.Placeholder = new TextView(ctx);
             Style(h.Placeholder, InkTranslucency.TextSecondary, UiScale.Item);
             h.Placeholder.Gravity = GravityFlags.Center;
-            h.Placeholder.SetBackgroundColor(Color.ParseColor("#3A4750"));
+            h.Placeholder.SetBackgroundColor(Color.ParseColor(InkTranslucency.PlaceholderColor));
             h.Line.AddView(h.Placeholder, new LinearLayout.LayoutParams(logoW, logoH) // vc146：与台标同框（#61 尺寸令补漏口径不变）
             { RightMargin = UiScale.Px(16), Gravity = GravityFlags.CenterVertical });
 
@@ -5460,7 +5464,7 @@ public partial class MainActivity : Activity
             var pillBg = new Android.Graphics.Drawables.GradientDrawable();
             pillBg.SetShape(Android.Graphics.Drawables.ShapeType.Rectangle);
             pillBg.SetCornerRadius(UiScale.Px(10));
-            pillBg.SetColor(Color.ParseColor("#33D8E2EC")); // 纸色 20% 透明底
+            pillBg.SetColor(Color.ParseColor(InkTranslucency.PaperPillBg)); // 纸色 20% 透明底
             h.Pill.Background = pillBg;
             h.Pill.SetPadding(UiScale.Px(12), UiScale.Px(2), UiScale.Px(12), UiScale.Px(2));
             var pillLp = new LinearLayout.LayoutParams(-2, -2) { LeftMargin = UiScale.Px(12), Gravity = GravityFlags.CenterVertical };
@@ -5543,7 +5547,7 @@ public partial class MainActivity : Activity
             {
                 // 分组/空态行：只有标题（vc53 v22 第 15 项：空态行次色平铺，不作分组标题渲染）
                 bool isNote = row.IsNote;
-                Style(h.Header, isNote ? InkTranslucency.TextSecondary : "#A9CFEC", UiScale.Caption);
+                Style(h.Header, isNote ? InkTranslucency.TextSecondary : InkTranslucency.IsDark ? "#A9CFEC" : "#3D6E9E", UiScale.Caption);
                 h.Header.Text = row.Header;
                 h.Header.Visibility = ViewStates.Visible;
                 h.Logo.Visibility = ViewStates.Gone;
@@ -5614,7 +5618,7 @@ public partial class MainActivity : Activity
 
             var isCur = _currentId() == ch.Id;
             h.Name.Text = ch.Name;
-            Style(h.Name, isCur ? "#FFFFFF" : InkTranslucency.TextSecondary, UiScale.Item);
+            Style(h.Name, isCur ? InkTranslucency.PaperToken : InkTranslucency.TextSecondary, UiScale.Item);
             h.Name.Typeface = isCur ? Typeface.DefaultBold! : Typeface.Default!; // 复用件必须显式回置，防上一行粗体残留
             // vc115 D2：当前台改 deep #3D6E9E 描边（原型 .chan-row.current），去棕色 Accent 填充。
             // vc117 令6：描边内收与行内容同边线；vc121 老板拍板方案A（2026-11-28 真机「框线盖到台标」）：
