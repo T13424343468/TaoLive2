@@ -29,9 +29,11 @@ public static class InkTranslucency
     /// <summary>当前是否深色主题（水墨深底白字）。</summary>
     public static bool IsDark => _dark;
 
-    /// <summary>主题装载（播放页 OnCreate 先于建树调用）：与壳层同读一份偏好。</summary>
+    /// <summary>主题装载（播放页 OnCreate 先于建树调用）：与壳层同读一份偏好。
+    /// vc48修复（2026-12-09 真机「界面全变白」）：手机版无壳层写账方，shell_dark 恒缺——
+    /// 缺省必须回深色（原水墨口径），只有壳层明确写过浅色才跟浅；缺省 false 致首装/未写账全变白。</summary>
     public static void LoadTheme(Context c) =>
-        _dark = c.GetSharedPreferences("taolive_prefs", FileCreationMode.Private)!.GetBoolean("shell_dark", false);
+        _dark = c.GetSharedPreferences("taolive_prefs", FileCreationMode.Private)!.GetBoolean("shell_dark", true);
 
     // 主题随动基色：深色=墨（与壳层 InkGlass 玻璃卡 #1E2126 同源，2026-12-09 双色重设计令——
     // 原蓝灰 #2B333B 与壳层近黑两头像两个软件，统一进同一套墨色）；浅色=瓷釉（与壳层浅色同源）
