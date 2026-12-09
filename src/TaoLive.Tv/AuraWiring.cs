@@ -106,10 +106,11 @@ public static class AuraWiring
         try
         {
             var resolver = context.ApplicationContext?.ContentResolver ?? context.ContentResolver;
-            if (resolver != null)
+            var brightnessUri = Android.Provider.Settings.System.GetUriFor(Android.Provider.Settings.System.ScreenBrightness);
+            if (resolver != null && brightnessUri != null)
             {
                 resolver.RegisterContentObserver(
-                    Android.Provider.Settings.System.GetUriFor(Android.Provider.Settings.System.ScreenBrightness),
+                    brightnessUri,
                     true,
                     new ScreenBrightnessObserver(() =>
                         AuraVideoEngine.SetScreenBrightness(ReadScreenBrightness(context))));
