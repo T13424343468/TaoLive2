@@ -1765,6 +1765,16 @@ public partial class MainActivity
             // 旋钮⑥口径差修复（方案④，自决=改 UI 说明文案不动内核）：本旋钮实际只喂预防性换源
             // 触发线（弱灌线=min(7s, 档位×0.5s)），起播定位由内核按源窗口自动取最深、
             // 不随此档——原「播放落后」行名与说明误导口径，改「预防性换源灵敏度」如实告知。
+            // 分组（2026-12-09 老板令「同一块的单独成块」）：与壳层调优页同一种排法——断流与换源/后台供流/缓冲水位
+            void AddSection(string title)
+            {
+                var h = new TextView(this) { Text = title, TextSize = UiScale.Caption };
+                h.SetTextColor(Color.ParseColor(InkTranslucency.TextSecondary));
+                InkTranslucency.ApplyReadabilityShadow(h);
+                h.SetPadding(Dp(24), Dp(10), Dp(24), Dp(2));
+                body.AddView(h);
+            }
+            AddSection("断流与换源");
             AddTuningRow("换备线多勤快：越小越勤越抗卡",
                 AdvLagSecSteps,
                 () => $"预防换源灵敏度：{AdvancedTuning.LiveLagSec}",
@@ -1787,6 +1797,7 @@ public partial class MainActivity
                 () => AdvancedTuning.SelfHealFailGate, v => v == AdvancedTuning.DefaultFailGate);
             // 统一发令处饥饿阈值（老板 2026-12-02 拍板「60s/120s 同意且要加旋钮」）：
             // 后台四车道（取票＞探活＞预热＞订阅）排队超过阈值即提到最高后台道插队，防高道常满饿死低道
+            AddSection("后台供流");
             AddTuningRow("探活排队多久提到队头",
                 AdvStarveProbeSteps,
                 () => $"探活插队阈值：{AdvancedTuning.StarveProbeSec} 秒",
@@ -1800,6 +1811,7 @@ public partial class MainActivity
                 v => { AdvancedTuning.Apply(AdvancedTuning.SelfHealFailGate, AdvancedTuning.SelfHealReprobeMs, AdvancedTuning.ListCacheSec, AdvancedTuning.RetryBaseMs, AdvancedTuning.RetryMaxMs, AdvancedTuning.PrefetchWindowSec, AdvancedTuning.LiveLagSec, AdvancedTuning.FailoverCapPerMin, AdvancedTuning.StarveProbeSec, v); PushTuningToRuntime(); },
                 () => AdvancedTuning.StarvePreheatSec, v => v == AdvancedTuning.DefaultStarvePreheatSec);
             // 缓冲三档（老板 2026-12-02 定稿接旋钮）：下发走内核 SetBufferConfigAsync，出厂 7s/30s/120s（老板 12-04 令），上限档含不限制
+            AddSection("缓冲水位");
             AddTuningRow("缓冲攒几秒才出画面",
                 AdvBufStartSteps,
                 () => $"起播水位：{MsSecText(AdvancedTuning.StartWatermarkMs)} 秒",

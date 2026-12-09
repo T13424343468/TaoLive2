@@ -344,6 +344,43 @@ public class MainActivity : Activity
     private readonly Dictionary<string, List<Epg.Item>> _epgCache = new();
     private int _epgSeq;
 
+    // 首页频道表对账（2026-12-09 老板令「首页列表和播放页列表数据分类对不上」）：播放页会从库重灌频道表
+    // （ApplyDbChannelTable）并并入订阅新收录（MergeSubscriptionChannels），首页此前只在启动灌一次静态兜底表、
+    // 之后永不刷新——两边必然走样。回前台即对账：重读库灌快照 + 订阅新收录同账并入，两边列表逐台一致。
+    protected override void OnResume()
+    {
+        base.OnResume();
+        RefreshChannels();
+    }
+
+    /// <summary>首页频道表对账刷新：库灌快照重读 + 订阅新收录并入（与播放页同账同口径：表尾追加，编号顺延；
+    /// 自有源归地方台，ListTabs.Local 口径）。库空不换表（首启库未灌完不挡列表，静态兜底仍在位）。</summary>
+    private void RefreshChannels()
+    {
+        try
+        {
+            var fresh = Catalog.Build().ToList();
+            if (fresh.Count == 0) return;
+            var extra = SubscriptionSourceStore.Shared.GetNewChannels(fresh.Select(c => c.Name));
+            int number = fresh.Max(c => c.Num);
+            foreach (var (name, entries) in extra)
+            {
+                number++;
+                fresh.Add(new Channel
+                {
+                    Num = number,
+                    Key = $"sub_{name}", // 与播放页并入键同式（sub_{name}），收藏/断点账跨壳连续
+                    Name = name,
+                    Cat = ChannelCat.City,
+                    Sources = entries.Select(e => e.Url).ToArray(),
+                });
+            }
+            _channels = fresh;
+            if (_list?.Adapter is ChannelAdapter) RefillMain(); // 已建页原位重灌；未建页建树时自取新表
+        }
+        catch { /* 对账失败不挡首页：旧表继续在位 */ }
+    }
+
     private View BuildHome()
     {
         var page = new LinearLayout(this) { Orientation = Orientation.Vertical };
@@ -355,12 +392,19 @@ public class MainActivity : Activity
         top.Background = InkGlass.GlassBar(this);
         // 双主题切换入口（2026-12-09 老板拍板「主题直接用图标和软件名切换」）：顶栏 TaoTV 名字+图标即开关，
         // 点一下切主题——深色软件名白字、浅色软件名黑字（随 InkGlass 主题随动色自动换色）；落盘后整体重建换装
+        // 2026-12-09 老板令「和APP用同一个就行」：软件名左侧补启动图标同款（mipmap 原图不 tint，保水墨原色）；
+        // 软件名版本号去掉（「 2.0」退役，版本号只在设置页版本卡展示）
         var brand = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         brand.SetGravity(GravityFlags.CenterVertical);
         brand.SetPadding(0, (int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 4));
         brand.Background = InkGlass.RippleOnly(this, 8);
+        var brandIcon = new ImageView(this);
+        brandIcon.SetImageResource(Resource.Mipmap.ic_launcher);
+        int iconDp = (int)InkGlass.Dp(this, 24);
+        brandIcon.LayoutParameters = new LinearLayout.LayoutParams(iconDp, iconDp) { Gravity = GravityFlags.CenterVertical, RightMargin = (int)InkGlass.Dp(this, 7) };
+        brandIcon.ContentDescription = "TaoTV"; // 无障碍+云测定位与软件名同链
+        brand.AddView(brandIcon);
         brand.AddView(Text("TaoTV", 19, InkGlass.Ink, bold: true));
-        brand.AddView(Text(" 2.0", 19, InkGlass.Azure, bold: true));
         brand.Click += (_, _) =>
         {
             bool toDark = !InkGlass.IsDark;
@@ -440,8 +484,8 @@ public class MainActivity : Activity
         var inner = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         inner.SetGravity(GravityFlags.Center);
         inner.SetPadding((int)InkGlass.Dp(this, 10), (int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 10), (int)InkGlass.Dp(this, 4));
-        inner.AddView(IconView(iconRes, InkGlass.Azure, 15));
-        inner.AddView(Text(label, 12, InkGlass.Ink2));
+        inner.AddView(IconView(iconRes, InkGlass.Azure, 16));
+        inner.AddView(Text(label, 14, InkGlass.Ink2)); // 2026-12-09 老板令「顶部右侧三个菜单应对比列表页分类稍大」：12→14sp，图标 15→16dp
         inner.Background = InkGlass.RippleOnly(this, 12);
         inner.Click += (_, _) => onClick();
         box.AddView(inner);
@@ -909,66 +953,94 @@ public class MainActivity : Activity
 
     // ---------- 进阶调优（2026-12-09 全量审查收口：假旋钮退役，接真实内核旋钮——
     // 与播放页进阶调优同一本偏好账 taolive_prefs，档位表逐一对齐 SettingsUi；进播放页读档生效） ----------
+    // 2026-12-09 老板令「这才是最新旋钮和默认值」：行名/行序/说明/档位文案逐行对齐播放页进阶调优——
+    // 预防换源灵敏度→防快切闸→断流重试次数→探活插队阈值→预热订阅插队阈值→起播水位→播放中水位→缓冲上限，
+    // 不再自造「落后目标/探活道饥饿阈值」等行名与分组
     private View BuildTune()
     {
         return PageShell("进阶调优", "内核旋钮 · 与播放页调优同账 · 进播放页生效", body =>
         {
             var prefs = GetSharedPreferences("taolive_prefs", FileCreationMode.Private)!;
+            var refreshers = new List<Action>(); // 一键还原默认后原位刷新各行值
+            // 分组（2026-12-09 老板令「同一块的单独成块」）：与播放页调优面板同一种排法——
+            // 断流与换源（灵敏度/防快切/断流）→ 后台供流（探活/预热）→ 缓冲水位（起播/播放中/上限）
             var c1 = GlassCard();
             c1.AddView(Text("断流与换源", 14, InkGlass.Ink, bold: true));
-            AddStepRow(c1, "断流重试次数", "出画后连续致命错误判死档，0=不限制",
-                prefs.GetInt("adv_fail_gate", AdvancedTuning.DefaultFailGate),
-                new[] { 3, 4, 5, 6, 8, 10, 30, 0 },
-                v => v == 0 ? "不限制" : $"{v} 次",
-                v => prefs.Edit()?.PutInt("adv_fail_gate", v)?.Apply());
-            AddStepRow(c1, "防快切闸", "每分钟换源上限，防线路连环跳",
+            AddStepRow(c1, "预防换源灵敏度", "换备线多勤快：越小越勤越抗卡",
+                prefs.GetInt("adv_live_lag_sec", AdvancedTuning.DefaultLiveLagSec),
+                new[] { 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60 },
+                v => $"{v}",
+                v => prefs.Edit()?.PutInt("adv_live_lag_sec", v)?.Apply(), refreshers);
+            AddStepRow(c1, "防快切闸", "每分钟换源上限，防连环快切",
                 prefs.GetInt("adv_failover_cap", AdvancedTuning.DefaultFailoverCapPerMin),
                 new[] { 1, 2, 3, 4, 5, 6, 8, 10 },
                 v => $"{v} 次/分钟",
-                v => prefs.Edit()?.PutInt("adv_failover_cap", v)?.Apply());
-            AddStepRow(c1, "落后目标", "追直播边缘的灵敏度，0=最贴边",
-                prefs.GetInt("adv_live_lag_sec", AdvancedTuning.DefaultLiveLagSec),
-                new[] { 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60 },
-                v => $"{v} 秒",
-                v => prefs.Edit()?.PutInt("adv_live_lag_sec", v)?.Apply());
+                v => prefs.Edit()?.PutInt("adv_failover_cap", v)?.Apply(), refreshers);
+            AddStepRow(c1, "断流重试次数", "断流救几次才判死换台",
+                prefs.GetInt("adv_fail_gate", AdvancedTuning.DefaultFailGate),
+                new[] { 3, 4, 5, 6, 8, 10, 30, 0 },
+                v => v == 0 ? "不限制" : $"{v} 次",
+                v => prefs.Edit()?.PutInt("adv_fail_gate", v)?.Apply(), refreshers);
             body.AddView(c1);
             body.AddView(Gap());
 
             var c2 = GlassCard();
-            c2.AddView(Text("缓冲水位", 14, InkGlass.Ink, bold: true));
-            AddStepRow(c2, "起播水位", "起播攒到该水位才开画",
-                prefs.GetInt("adv_buf_start_ms", (int)AdvancedTuning.DefaultStartWatermarkMs),
-                new[] { 600, 800, 1000, 1200, 1500, 2000, 3000, 7000 },
-                MsSecText,
-                v => prefs.Edit()?.PutInt("adv_buf_start_ms", v)?.Apply());
-            AddStepRow(c2, "播放中水位", "播放中维持的水位线",
-                prefs.GetInt("adv_buf_ongoing_ms", (int)AdvancedTuning.DefaultOngoingWatermarkMs),
-                new[] { 8000, 15000, 30000, 45000, 60000 },
-                MsSecText,
-                v => prefs.Edit()?.PutInt("adv_buf_ongoing_ms", v)?.Apply());
-            AddStepRow(c2, "缓冲上限", "超过即降码率/丢旧帧，0=不限制",
-                prefs.GetInt("adv_buf_max_ms", (int)AdvancedTuning.DefaultMaxBufferMs),
-                new[] { 60000, 120000, 240000, 0 },
-                v => v == 0 ? "不限制" : MsSecText(v),
-                v => prefs.Edit()?.PutInt("adv_buf_max_ms", v)?.Apply());
+            c2.AddView(Text("后台供流", 14, InkGlass.Ink, bold: true));
+            AddStepRow(c2, "探活插队阈值", "探活排队多久提到队头",
+                prefs.GetInt("adv_starve_probe_s", AdvancedTuning.DefaultStarveProbeSec),
+                new[] { 30, 60, 120, 300 },
+                v => $"{v} 秒",
+                v => prefs.Edit()?.PutInt("adv_starve_probe_s", v)?.Apply(), refreshers);
+            AddStepRow(c2, "预热订阅插队阈值", "预热订阅排队多久插队",
+                prefs.GetInt("adv_starve_preheat_s", AdvancedTuning.DefaultStarvePreheatSec),
+                new[] { 60, 120, 300, 600 },
+                v => $"{v} 秒",
+                v => prefs.Edit()?.PutInt("adv_starve_preheat_s", v)?.Apply(), refreshers);
             body.AddView(c2);
             body.AddView(Gap());
 
             var c3 = GlassCard();
-            c3.AddView(Text("后台供流", 14, InkGlass.Ink, bold: true));
-            AddStepRow(c3, "探活道饥饿阈值", "探活取流被饿超此时长即提级",
-                prefs.GetInt("adv_starve_probe_s", AdvancedTuning.DefaultStarveProbeSec),
-                new[] { 30, 60, 120, 300 },
-                v => $"{v} 秒",
-                v => prefs.Edit()?.PutInt("adv_starve_probe_s", v)?.Apply());
-            AddStepRow(c3, "预热道饥饿阈值", "预热/订阅取流被饿超此时长即提级",
-                prefs.GetInt("adv_starve_preheat_s", AdvancedTuning.DefaultStarvePreheatSec),
-                new[] { 60, 120, 300, 600 },
-                v => $"{v} 秒",
-                v => prefs.Edit()?.PutInt("adv_starve_preheat_s", v)?.Apply());
+            c3.AddView(Text("缓冲水位", 14, InkGlass.Ink, bold: true));
+            AddStepRow(c3, "起播水位", "缓冲攒几秒才出画面",
+                prefs.GetInt("adv_buf_start_ms", (int)AdvancedTuning.DefaultStartWatermarkMs),
+                new[] { 600, 800, 1000, 1200, 1500, 2000, 3000, 7000 },
+                MsSecText,
+                v => prefs.Edit()?.PutInt("adv_buf_start_ms", v)?.Apply(), refreshers);
+            AddStepRow(c3, "播放中水位", "播放中存量跌破就继续攒",
+                prefs.GetInt("adv_buf_ongoing_ms", (int)AdvancedTuning.DefaultOngoingWatermarkMs),
+                new[] { 8000, 15000, 30000, 45000, 60000 },
+                MsSecText,
+                v => prefs.Edit()?.PutInt("adv_buf_ongoing_ms", v)?.Apply(), refreshers);
+            AddStepRow(c3, "缓冲上限", "最多囤多少存量，防吃内存",
+                prefs.GetInt("adv_buf_max_ms", (int)AdvancedTuning.DefaultMaxBufferMs),
+                new[] { 60000, 120000, 240000, 0 },
+                v => v == 0 ? "不限制" : MsSecText(v),
+                v => prefs.Edit()?.PutInt("adv_buf_max_ms", v)?.Apply(), refreshers);
             body.AddView(c3);
             body.AddView(Gap(8));
-            body.AddView(Text("旋钮与播放页进阶调优同一本账，改动落盘；下次进播放页读档生效。不确定时保持默认。", 12, InkGlass.Ink3));
+            body.AddView(Text("点按调优行弹出档位选择，点选即落盘；下次进播放页读档生效。改坏了随时点「一键还原默认」回出厂值。", 12, InkGlass.Ink3));
+
+            // 一键还原默认（与播放页同口径）：八行偏好账全部回出厂，原位刷新行值不整页重建
+            var reset = new TextView(this) { Text = "一键还原默认", Gravity = GravityFlags.Center };
+            reset.SetTextColor(InkGlass.Col(InkGlass.Azure));
+            reset.SetPadding((int)InkGlass.Dp(this, 12), (int)InkGlass.Dp(this, 12), (int)InkGlass.Dp(this, 12), (int)InkGlass.Dp(this, 12));
+            reset.Background = InkGlass.Rippled(this, InkGlass.GlassPill(this, 10), 10);
+            reset.Click += (_, _) =>
+            {
+                prefs.Edit()
+                    ?.PutInt("adv_live_lag_sec", AdvancedTuning.DefaultLiveLagSec)
+                    ?.PutInt("adv_failover_cap", AdvancedTuning.DefaultFailoverCapPerMin)
+                    ?.PutInt("adv_fail_gate", AdvancedTuning.DefaultFailGate)
+                    ?.PutInt("adv_starve_probe_s", AdvancedTuning.DefaultStarveProbeSec)
+                    ?.PutInt("adv_starve_preheat_s", AdvancedTuning.DefaultStarvePreheatSec)
+                    ?.PutInt("adv_buf_start_ms", (int)AdvancedTuning.DefaultStartWatermarkMs)
+                    ?.PutInt("adv_buf_ongoing_ms", (int)AdvancedTuning.DefaultOngoingWatermarkMs)
+                    ?.PutInt("adv_buf_max_ms", (int)AdvancedTuning.DefaultMaxBufferMs)
+                    ?.Apply();
+                foreach (var rf in refreshers) rf();
+                ShowToast(this, "进阶调优：已全部还原出厂默认");
+            };
+            body.AddView(reset, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { TopMargin = (int)InkGlass.Dp(this, 6) });
         }, scrollBody: true);
     }
 
@@ -976,8 +1048,9 @@ public class MainActivity : Activity
     private static string MsSecText(int ms) => ms % 1000 == 0 ? $"{ms / 1000} 秒" : $"{ms / 1000.0:0.#} 秒";
 
     /// <summary>档位选择行（2026-12-09 老板令「改成和播放页内一样的下拉」）：加减号旋钮退役，
-    /// 与播放页进阶调优同口径——整行大热区，点行弹底部档位弹层（单选、当前档高亮、点选即生效、点遮罩收层）。</summary>
-    private void AddStepRow(LinearLayout card, string a, string b, int init, int[] steps, Func<int, string> fmt, Action<int> persist)
+    /// 与播放页进阶调优同口径——整行大热区，点行弹底部档位弹层（单选、当前档高亮、点选即生效、点遮罩收层）。
+    /// refreshers：一键还原默认后原位刷新行值用（与播放页 refreshers 同账）。</summary>
+    private void AddStepRow(LinearLayout card, string a, string b, int init, int[] steps, Func<int, string> fmt, Action<int> persist, List<Action>? refreshers = null)
     {
         var row = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         row.SetGravity(GravityFlags.CenterVertical);
@@ -992,6 +1065,7 @@ public class MainActivity : Activity
         var vLabel = Text(fmt(steps[idx]), 13, InkGlass.Ink);
         row.AddView(vLabel);
         row.AddView(Text("›", 18, InkGlass.Ink3));
+        refreshers?.Add(() => vLabel.Text = fmt(steps[idx])); // 一键还原默认原位刷新（与播放页同账）
         row.Click += (_, _) =>
         {
             var labels = steps.Select(fmt).ToArray();

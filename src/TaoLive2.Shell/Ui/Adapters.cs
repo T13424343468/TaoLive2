@@ -235,13 +235,16 @@ public sealed class ChannelAdapter : BaseAdapter<object>
         holder = new Holder();
         var row = new LinearLayout(_ctx) { Orientation = Orientation.Horizontal };
         row.SetGravity(GravityFlags.CenterVertical);
+        row.BaselineAligned = false; // 对齐修（2026-12-09 老板令「图标和文字没对齐」）：横向行基线对齐会把小字号子项抬高，改整行垂直居中
         row.SetPadding((int)InkGlass.Dp(_ctx, 12), (int)InkGlass.Dp(_ctx, 10), (int)InkGlass.Dp(_ctx, 12), (int)InkGlass.Dp(_ctx, 10));
         row.Background = InkGlass.RippleOnly(_ctx, 10); // 界面打磨：整行按压涟漪
 
-        // 台标（真实台标 PNG；映射外首字占位块，源码 v4 口径）
+        // 台标（真实台标 PNG；映射外首字占位块，源码 v4 口径）。
+        // 白底可读衬底（2026-12-09 老板令「白色底板上频道图标看不清楚」）：台标多为白底设计贴白玻璃板即糊，
+        // 台标统一垫水墨墨色小圆角衬底，不换主题大方向，浅深两主题下都看得清
         holder.Logo = new TextView(_ctx) { TextSize = UiScale.Sp(11), Gravity = GravityFlags.Center };
-        holder.Logo.SetTextColor(InkGlass.Col(unchecked((int)0xFF5B7AA9)));
-        holder.Logo.Background = InkGlass.GlassPill(_ctx, 6);
+        holder.Logo.SetTextColor(InkGlass.Col(unchecked((int)0xFFD8DEE9)));
+        holder.Logo.Background = InkChip(_ctx, 6);
         holder.Logo.SetSingleLine(true);
         var logoLp = new LinearLayout.LayoutParams((int)InkGlass.Dp(_ctx, 29), (int)InkGlass.Dp(_ctx, 20));
         logoLp.MarginEnd = (int)InkGlass.Dp(_ctx, 6);
@@ -249,6 +252,8 @@ public sealed class ChannelAdapter : BaseAdapter<object>
         holder.LogoImg = new ImageView(_ctx);
         holder.LogoImg.SetAdjustViewBounds(true);
         holder.LogoImg.SetScaleType(ImageView.ScaleType.FitCenter);
+        holder.LogoImg.Background = InkChip(_ctx, 6);
+        holder.LogoImg.SetPadding((int)InkGlass.Dp(_ctx, 2), (int)InkGlass.Dp(_ctx, 2), (int)InkGlass.Dp(_ctx, 2), (int)InkGlass.Dp(_ctx, 2));
         var imgLp = new LinearLayout.LayoutParams((int)InkGlass.Dp(_ctx, 29), (int)InkGlass.Dp(_ctx, 20));
         imgLp.MarginEnd = (int)InkGlass.Dp(_ctx, 6);
         row.AddView(holder.LogoImg, imgLp);
@@ -280,9 +285,12 @@ public sealed class ChannelAdapter : BaseAdapter<object>
         // 界面打磨三轮：权重再平衡——台名块 1.4f，正播行 1.2f（小屏台名不再被截成「CCT…」）
         row.AddView(cn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1.4f));
 
-        // 正在播：绿点 + 节目名（当天节目表连播表口径）
+        // 正在播：绿点 + 节目名（当天节目表连播表口径）。
+        // 对齐修（2026-12-09 老板令「绿点和右侧没对齐」）：关基线对齐改垂直居中——小字号绿点按基线
+        // 对齐 13sp 文字会被抬到字头，改整盒垂直居中后绿点与节目名、行尾节目单钮同一水平线
         holder.LiveBox = new LinearLayout(_ctx) { Orientation = Orientation.Horizontal };
         holder.LiveBox.SetGravity(GravityFlags.CenterVertical);
+        holder.LiveBox.BaselineAligned = false;
         holder.LiveDot = new TextView(_ctx) { Text = "●", TextSize = UiScale.Sp(9) };
         holder.LiveDot.SetTextColor(InkGlass.Col(unchecked((int)0xFF2E7D32)));
         holder.LiveDot.SetPadding(0, 0, (int)InkGlass.Dp(_ctx, 4), 0);
@@ -315,6 +323,17 @@ public sealed class ChannelAdapter : BaseAdapter<object>
         d.SetTint(InkGlass.Col(fav ? InkGlass.Gold : InkGlass.Ink3));
         iv.SetImageDrawable(d);
         iv.ContentDescription = "☆"; // 无障碍+云测定位（图标批后字符钮退役，云测按描述找星标）
+    }
+
+    /// <summary>台标墨色衬底（2026-12-09 老板令「白色底板上频道图标看不清楚」）：台标多为白底设计，
+    /// 贴白玻璃板即糊——统一垫水墨墨色小圆角衬底，白标可读；深色主题下同色系不突兀，不改大方向主题。</summary>
+    private static Android.Graphics.Drawables.Drawable InkChip(Context c, float cornerDp)
+    {
+        var d = new Android.Graphics.Drawables.GradientDrawable();
+        d.SetShape(Android.Graphics.Drawables.ShapeType.Rectangle);
+        d.SetColor(Android.Graphics.Color.Argb(235, 30, 34, 42));
+        d.SetCornerRadius(InkGlass.Dp(c, cornerDp));
+        return d;
     }
 }
 
