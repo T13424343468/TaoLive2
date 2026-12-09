@@ -59,6 +59,10 @@ public sealed class AuraVideoEngine
     /// <summary>宿主灌源码率（Mbps，⑲）：转发纯逻辑口，非正值忽略。</summary>
     public static void SetSourceBitrateMbps(float mbps) => AuraQualityPresets.SetSourceBitrateMbps(mbps);
 
+    /// <summary>宿主灌设备屏幕亮度（0–1，2026-12-09 老板令「自适应屏幕亮度」）：转发纯逻辑口，
+    /// 低亮度下引擎自动收敛对比、增强曝光纠偏保暗部观感；负值忽略，0=未灌入不联动。</summary>
+    public static void SetScreenBrightness(float brightness) => AuraQualityPresets.SetScreenBrightness(brightness);
+
     /// <summary>源色彩传输特征（⑬真 HDR 通路，2026-12-08 老板令「拉到最高 设备上自适应」）：
     /// MediaFormat.ColorTransfer 原值（6=PQ/ST2084、7=HLG、1=SDR sRGB、0=未知），内核解码回调灌入，
     /// 管线逐帧消费判 HDR 输出面；直出态也记账（接线在 Enabled 判前）。</summary>

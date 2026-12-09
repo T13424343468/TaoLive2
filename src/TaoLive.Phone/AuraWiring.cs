@@ -81,6 +81,10 @@ public static class AuraWiring
             // 马赛克第一刀接线（2026-12-08 老板令）：内核轨码率灌引擎——<4M 源插帧自动停，
             // 低码率锐化收敛/降噪上调系数同步生效；未探得灌 0 清旧账。接在开关判前：直出态也记账
             ExoPlayerKernel.SourceBitrateSink = v => AuraVideoEngine.SetSourceBitrateMbps(v / 1_000_000f);
+            // 屏幕亮度自适应接线（2026-12-09 老板令「设备最低亮度画面观感也必须保证，应该自适应屏幕亮度」）：
+            // 启动读当前亮度灌引擎，系统亮度变化沿（观察者）与手势调亮沿同步跟；
+            // 接在开关判前：直出态也记账
+            WireScreenBrightness(context);
             if (!Enabled) return;
             if (context is Android.App.Activity activity)
                 AuraVideoEngine.Current.Initialize(activity);
@@ -96,6 +100,59 @@ public static class AuraWiring
             WireSinkFactory(); // 装配失败回直出
             TaoLive.Session.SessionTrace.Sink?.Invoke($"[Aura] 引擎装配失败回直出：{ex.Message}");
         }
+    }
+
+    /// <summary>屏幕亮度接线（2026-12-09 老板令「自适应屏幕亮度」）：启动读当前亮度灌引擎 +
+    /// 注册系统亮度观察者跟变化沿；手势调亮沿由 TouchUi.SetBrightness 调 NotifyScreenBrightness 跟账。
+    /// 观察者异常只落日志不挡装配（自适应降级为启动值）。</summary>
+    private static void WireScreenBrightness(Context context)
+    {
+        NotifyScreenBrightness(ReadScreenBrightness(context));
+        try
+        {
+            var resolver = context.ApplicationContext?.ContentResolver ?? context.ContentResolver;
+            var brightnessUri = Android.Provider.Settings.System.GetUriFor(Android.Provider.Settings.System.ScreenBrightness);
+            if (resolver != null && brightnessUri != null)
+            {
+                resolver.RegisterContentObserver(
+                    brightnessUri,
+                    true,
+                    new ScreenBrightnessObserver(() =>
+                        NotifyScreenBrightness(ReadScreenBrightness(context))));
+            }
+        }
+        catch (System.Exception ex)
+        {
+            TaoLive.Session.SessionTrace.Sink?.Invoke($"[Aura] 亮度观察者装配失败（自适应降级为启动值）：{ex.Message}");
+        }
+    }
+
+    /// <summary>读当前实际亮度（TouchUi 同构口径）：窗口覆写→系统亮度→兜底 0.5；只读不改。</summary>
+    public static float ReadScreenBrightness(Context context)
+    {
+        try
+        {
+            if (context is Android.App.Activity activity &&
+                activity.Window?.Attributes is { } attr && attr.ScreenBrightness >= 0f)
+                return Math.Clamp(attr.ScreenBrightness, 0.05f, 1f);
+            int v = Android.Provider.Settings.System.GetInt(
+                context.ContentResolver!, Android.Provider.Settings.System.ScreenBrightness, 128);
+            return Math.Clamp(v / 255f, 0.05f, 1f);
+        }
+        catch
+        {
+            return 0.5f;
+        }
+    }
+
+    /// <summary>亮度沿灌引擎（手势与系统观察者共用）：钳 0.05–1 后灌，引擎侧低亮度自适应即时生效。</summary>
+    public static void NotifyScreenBrightness(float brightness)
+        => AuraVideoEngine.SetScreenBrightness(Math.Clamp(brightness, 0.05f, 1f));
+
+    /// <summary>系统亮度观察者：变化沿回调宿主重读灌引擎（auto-brightness 与设置页改动都走这条沿）。</summary>
+    private sealed class ScreenBrightnessObserver(Action onChange) : Android.Database.ContentObserver(null)
+    {
+        public override void OnChange(bool selfChange) => onChange();
     }
 
     /// <summary>

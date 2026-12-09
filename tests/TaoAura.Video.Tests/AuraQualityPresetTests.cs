@@ -152,7 +152,7 @@ public class AuraQualityPresetTests
             var e = AuraQualityPresets.EnhanceScaledOf(AuraQualityPreset.Standard);
             Assert.Equal(0f, e.Denoise);   // vc38 定罪轮：时域降噪停用恒 0（缩放后仍 0）
             Assert.Equal(0f, e.Spatial);   // 全单项寻优 2026-12-08：空间降噪关断（缩放后仍 0）
-            Assert.Equal(0.4f * 0.6f, e.Sharpen);
+            Assert.Equal(0.5f * 0.6f, e.Sharpen);
             Assert.Equal(1f, e.Deband);    // 1.2×1.3=1.56 → 逐项封顶 1
             Assert.Equal(0.6f * 1.3f, e.SkinProt);
             Assert.Equal(0.005f, e.Black);   // 第二轮寻优 2026-12-08：黑位 0.005
@@ -178,7 +178,7 @@ public class AuraQualityPresetTests
             var e = AuraQualityPresets.EnhanceScaledOf(AuraQualityPreset.Standard);
             Assert.Equal(0f, e.Denoise);   // vc38 定罪轮：时域降噪停用恒 0（缩放后仍 0）
             Assert.Equal(0f, e.Spatial);   // 全单项寻优 2026-12-08：空间降噪关断（缩放后仍 0）
-            Assert.Equal(0.4f * 0.8f, e.Sharpen);
+            Assert.Equal(0.5f * 0.8f, e.Sharpen);
             Assert.Equal(1.2f * 0.8f, e.Deband);
             Assert.Equal(0.6f * 0.8f, e.SkinProt);
             var src = AuraQualityPresets.EnhanceScaledOf(AuraQualityPreset.Source);
@@ -187,5 +187,92 @@ public class AuraQualityPresetTests
             Assert.Equal(0f, src.Sharpen);
         }
         finally { AuraQualityPresets.SetSourceBitrateMbps(0f); }
+    }
+
+    [Fact]
+    public void ScreenBrightness_NoInput_IsNoOp()
+    {
+        // 2026-12-09 老板令「自适应屏幕亮度」：未灌入=0=不联动，系数恒 1（档位原值零差异）。
+        Assert.Equal(0f, AuraQualityPresets.ScreenBrightness);
+        Assert.Equal(1f, AuraQualityPresets.BrightnessContrastScale);
+        Assert.Equal(1f, AuraQualityPresets.BrightnessExposureScale);
+    }
+
+    [Fact]
+    public void ScreenBrightness_SetClampsAndIgnoresNegative()
+    {
+        // 灌入口径：负值忽略；>1 钳到 1；0=清账。
+        try
+        {
+            AuraQualityPresets.SetScreenBrightness(-0.5f);
+            Assert.Equal(0f, AuraQualityPresets.ScreenBrightness);   // 负值忽略
+            AuraQualityPresets.SetScreenBrightness(1.5f);
+            Assert.Equal(1f, AuraQualityPresets.ScreenBrightness);   // 钳到 1
+            AuraQualityPresets.SetScreenBrightness(0f);
+            Assert.Equal(0f, AuraQualityPresets.ScreenBrightness);   // 0=清账
+        }
+        finally { AuraQualityPresets.SetScreenBrightness(0f); }
+    }
+
+    [Fact]
+    public void ScreenBrightness_NormalBrightness_NoAdaptation()
+    {
+        // 亮度 ≥0.5：不干预，系数恒 1。
+        try
+        {
+            AuraQualityPresets.SetScreenBrightness(0.5f);
+            Assert.Equal(1f, AuraQualityPresets.BrightnessContrastScale);
+            Assert.Equal(1f, AuraQualityPresets.BrightnessExposureScale);
+            AuraQualityPresets.SetScreenBrightness(1f);
+            Assert.Equal(1f, AuraQualityPresets.BrightnessContrastScale);
+            Assert.Equal(1f, AuraQualityPresets.BrightnessExposureScale);
+        }
+        finally { AuraQualityPresets.SetScreenBrightness(0f); }
+    }
+
+    [Fact]
+    public void ScreenBrightness_LowBrightness_ProtectsShadows()
+    {
+        // 2026-12-09 老板令「设备最低亮度画面观感也必须保证」：0.5→0.05 线性——
+        // 对比力度 ×(1→0.7) 收敛（暗部不被压死）、曝光纠偏拉比 ×(1→1.3) 增强（画面提起来）。
+        try
+        {
+            AuraQualityPresets.SetScreenBrightness(0.05f);
+            Assert.Equal(0.7f, AuraQualityPresets.BrightnessContrastScale);
+            Assert.Equal(1.3f, AuraQualityPresets.BrightnessExposureScale);
+            AuraQualityPresets.SetScreenBrightness(0.275f);           // 区间中点≈一半力度
+            Assert.Equal(0.85f, AuraQualityPresets.BrightnessContrastScale, 2);
+            Assert.Equal(1.15f, AuraQualityPresets.BrightnessExposureScale, 2);
+        }
+        finally { AuraQualityPresets.SetScreenBrightness(0f); }
+    }
+
+    [Fact]
+    public void ScreenBrightness_Apply_LowBrightnessAdaptsUniforms()
+    {
+        // Apply 折算：低亮度下曝光纠偏拉比增强、对比力度收敛；亮度正常与未灌入=零差异；Source 档直出不联动。
+        var u = new AuraHdrUniforms(Exposure: 1.2f, Contrast: 1.3f, Saturation: 1f, PeakNits: 0f, LocalStrength: 0f, Standard: 1f, Gamma: 2f);
+        try
+        {
+            // 未灌入：档位原值
+            var baseU = AuraQualityPresets.Apply(u, AuraQualityPreset.Cinema);
+            // 最低亮度：曝光偏差放大 ×1.3、对比偏差收敛 ×0.7
+            AuraQualityPresets.SetScreenBrightness(0.05f);
+            var lowU = AuraQualityPresets.Apply(u, AuraQualityPreset.Cinema);
+            Assert.Equal(1f + (1.2f - 1f) * 0.4f * 1.3f, lowU.Exposure, 3);
+            Assert.Equal(1f + (1.3f - 1f) * 1.2f * 0.7f, lowU.Contrast, 3);
+            Assert.True(lowU.Exposure > baseU.Exposure, "低亮度曝光纠偏应增强");
+            Assert.True(lowU.Contrast < baseU.Contrast, "低亮度对比力度应收敛");
+            // Source 档直出：亮度联动不进直出口
+            var src = AuraQualityPresets.Apply(u, AuraQualityPreset.Source);
+            Assert.Equal(1f, src.Exposure);
+            Assert.Equal(1f, src.Contrast);
+            // 恢复正常亮度：与未灌入零差异
+            AuraQualityPresets.SetScreenBrightness(0.8f);
+            var norm = AuraQualityPresets.Apply(u, AuraQualityPreset.Cinema);
+            Assert.Equal(baseU.Exposure, norm.Exposure, 5);
+            Assert.Equal(baseU.Contrast, norm.Contrast, 5);
+        }
+        finally { AuraQualityPresets.SetScreenBrightness(0f); }
     }
 }

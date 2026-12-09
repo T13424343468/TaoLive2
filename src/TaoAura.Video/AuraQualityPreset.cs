@@ -38,15 +38,17 @@ public static class AuraQualityPresets
         // 色温 -0.02→-0.01（更中性）；曝光拉比/局部/gamma/软肩维持第三轮寻优值；
         // 增强：空间降噪关（搜参定 0）、去色带 1.2、肤色 0.6、黑位 0.005；
         // 验证口径：压碎 max ≤2%、裁剪 0%（黑保形软对比渲染链）
-        [AuraQualityPreset.Natural] = new(0.4f, 1.05f, 1.08f, 0.75f, 2.0f, 0.9f, 0f, 0f, 0.35f, 1.2f, 0.6f, 0.005f, -0.01f),
+        // 远景清晰度（2026-12-09 老板令「远景清晰度有问题、画面不够清晰干净」）：锐化 0.35→0.45（细节增益 1.27→1.34）
+        [AuraQualityPreset.Natural] = new(0.4f, 1.05f, 1.08f, 0.75f, 2.0f, 0.9f, 0f, 0f, 0.45f, 1.2f, 0.6f, 0.005f, -0.01f),
         // 标准档（第四轮同令「肉眼看必须舒适」）：对比缩放 1.3→1.2（收重对比防硬）、饱和缩放 1.15→1.1、锐化 0.45→0.4；
-        // 其余维持第三轮寻优值
-        [AuraQualityPreset.Standard] = new(0.5f, 1.2f, 1.1f, 0.5f, 1.9f, 0.9f, 0f, 0f, 0.4f, 1.2f, 0.6f, 0.005f, -0.02f),
+        // 其余维持第三轮寻优值；远景清晰度同令：锐化 0.4→0.5（细节增益 1.33→1.40）
+        [AuraQualityPreset.Standard] = new(0.5f, 1.2f, 1.1f, 0.5f, 1.9f, 0.9f, 0f, 0f, 0.5f, 1.2f, 0.6f, 0.005f, -0.02f),
         // 影院档（第四轮老板令「影院应尽量达到影院那种 3D 的沉浸感」+「不能失真」）：
         // 3D 沉浸感=暗部下潜层次+色彩体积+局部纵深：对比缩放 1.1→1.2（暗部下潜出纵深，247 帧全池验证零违例）、
         // 饱和缩放 0.4→0.9（色彩体积回来，肤色有 SkinProt 0.5 保护不失真）、锐化 0.3→0.35、
-        // 黑位 0.01→0.005（黑得下去才有沉浸感，抬黑发雾）；局部满强 1.0、gamma 1.9（压暗中低调=暗室取向）维持
-        [AuraQualityPreset.Cinema] = new(0.4f, 1.2f, 0.9f, 1.0f, 1.9f, 0.9f, 0f, 0.2f, 0.35f, 1.2f, 0.5f, 0.005f, -0.02f),
+        // 黑位 0.01→0.005（黑得下去才有沉浸感，抬黑发雾）；局部满强 1.0、gamma 1.9（压暗中低调=暗室取向）维持；
+        // 远景清晰度同令：锐化 0.35→0.45
+        [AuraQualityPreset.Cinema] = new(0.4f, 1.2f, 0.9f, 1.0f, 1.9f, 0.9f, 0f, 0.2f, 0.45f, 1.2f, 0.5f, 0.005f, -0.02f),
     };
 
     /// <summary>画质增强批参数（2026-12-08 老板令 21 项）：每档独立降噪/锐化/去色带/肤色/黑位/色温组；
@@ -92,6 +94,34 @@ public static class AuraQualityPresets
         SourceBitrateMbps < 4f ? 0.6f :
         SourceBitrateMbps > 10f ? 0.8f : 1f;
 
+    /// <summary>设备屏幕亮度（0–1 归一，2026-12-09 老板令「联动设备亮度：设备最低亮度画面观感也必须保证，
+    /// 应该自适应屏幕亮度」）：宿主从窗口覆写→系统亮度→兜底链灌入，手势调亮与系统亮度变化沿都跟；
+    /// 0=未灌入=不联动（保持档位原值）。逻辑本体在纯逻辑文件（引擎文件只在安卓目标编译，全测走本口）。</summary>
+    public static float ScreenBrightness { get; private set; }
+
+    /// <summary>宿主灌屏幕亮度（0–1，2026-12-09 老板令）：负值忽略；&gt;1 钳到 1。0=清账（未灌入口防旧账串台）。</summary>
+    public static void SetScreenBrightness(float brightness)
+    {
+        if (brightness < 0f) return;
+        ScreenBrightness = Math.Clamp(brightness, 0f, 1f);
+    }
+
+    /// <summary>低亮度归一量（内部）：亮度 ≥0.5 或未灌入=0（不干预）；0.5→0.05 线性升到 1。</summary>
+    private static float LowBrightnessAmount =>
+        ScreenBrightness <= 0f || ScreenBrightness >= 0.5f
+            ? 0f
+            : (0.5f - ScreenBrightness) / 0.45f;
+
+    /// <summary>低亮度对比收敛系数（2026-12-09 老板令「最低亮度观感也必须保证」）：屏幕越暗，人眼暗部
+    /// 分辨率越差、对比加工越容易把暗细节压没——对比力度 ×(1→0.7) 线性收敛，暗部保形不压死；
+    /// 亮度正常（≥0.5）与未灌入=1.0 不干预。纯计算口，测试可直接断言。</summary>
+    public static float BrightnessContrastScale => 1f - 0.3f * LowBrightnessAmount;
+
+    /// <summary>低亮度曝光增强系数（同令）：屏幕暗了整幅画面跟着暗，引擎按目标曝光的纠偏拉比
+    /// ×(1→1.3) 线性增强，暗场提起来、亮场略收，最低亮度下画面依然看得清；亮度正常与未灌入=1.0。
+    /// 纯计算口，测试可直接断言。</summary>
+    public static float BrightnessExposureScale => 1f + 0.3f * LowBrightnessAmount;
+
     /// <summary>取档位增强参数并按源码率缩放力度（⑲按源码率自适应力度，2026-12-08 老板令 21 项；
     /// v25 真机令锐化拆专项）：降噪/空间/去色带/肤色四项乘码率系数——&lt;4M ×1.3、&gt;10M ×0.8、区间内与未灌入=原值；
     /// 锐化乘专项系数（低码率 ×0.6 收敛防勾块）。逐项封顶 1；黑位/色温为校准偏移量不缩放。源质档全 0 乘任何系数仍全 0=直出。</summary>
@@ -111,7 +141,9 @@ public static class AuraQualityPresets
     }
 
     /// <summary>把档位预设套到一帧映射产出上。Standard 原样返回（逐字段相等，老板令「标准=现值不动」）；
-    /// Source 档（源画质）加工全关：曝光/对比/饱和/局部/gamma/软肩全中性，只保留 EOTF 标准与显示峰值（信号必要通路）。</summary>
+    /// Source 档（源画质）加工全关：曝光/对比/饱和/局部/gamma/软肩全中性，只保留 EOTF 标准与显示峰值（信号必要通路）。
+    /// 屏幕亮度自适应（2026-12-09 老板令）：低亮度下对比力度收敛、曝光纠偏拉比增强（暗部保形、画面提起），
+    /// 亮度正常与未灌入系数恒 1=零差异；Source 档直出不联动。</summary>
     public static AuraHdrUniforms Apply(AuraHdrUniforms u, AuraQualityPreset preset)
     {
         if (preset == AuraQualityPreset.Source)
@@ -127,10 +159,12 @@ public static class AuraQualityPresets
             };
         }
         var p = Scales[preset];
+        float bc = BrightnessContrastScale;
+        float be = BrightnessExposureScale;
         return u with
         {
-            Exposure = 1f + (u.Exposure - 1f) * p.ExpPull,
-            Contrast = 1f + (u.Contrast - 1f) * p.ContrastScale,
+            Exposure = 1f + (u.Exposure - 1f) * p.ExpPull * be,
+            Contrast = 1f + (u.Contrast - 1f) * p.ContrastScale * bc,
             Saturation = 1f + (u.Saturation - 1f) * p.SatScale,
             LocalStrength = u.LocalStrength * p.LocalScale,
             Gamma = p.Gamma,
