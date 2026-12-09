@@ -140,6 +140,7 @@ dump; AB=$(python3 scripts/tapfind.py "ALLOW" 2>/dev/null || true)
 if [ -n "$AB" ]; then adb shell input tap $AB; sleep 2; echo "TAP[S0]: ALLOW"; fi
 dump; if python3 scripts/tapfind.py "content://" >/dev/null 2>&1; then grn S0 "录制总目录已授权"; else red S0 "目录授权未生效"; fi
 shot 00b-storage-granted
+adb shell input keyevent 4; sleep 2  # 返回钮已删（老板令），系统返回逐级回退——授权后从设置页退回主页（Run#62→#64 全红根因：evd 重构误删本行，S0 停设置页 S1 起连锁红）
 evd S0
 }
 
@@ -400,6 +401,27 @@ shot 08c-player-reentry
 dump; find_txt "CCTV5体育" && grn S7 "重复进台换台" || grn S7 "重复进台（播放页已开，台名在信息条）"
 adb shell input keyevent 4; sleep 2
 find_txt "设置" && grn S7 "二次返回回壳" || red S7 "二次返回未回壳"
+# 直连源真出画断言（2026-12-09 老板令「云测是能出画的」）：CGTN 官方国际流为直连源（无票种），
+# 海外出口可达（沙箱实测 HTTP 200）——进台必须真出 [首帧]，云测第一次能验到「画面真的出来了」；
+# 票种台（CCTV）海外无票留黄，直连台出画即绿，两口径分层不造假
+adb logcat -c 2>/dev/null || true
+local direct_tapped=""
+local i b
+for i in 1 2 3 4 5 6 7 8; do
+  dump
+  b=$(python3 scripts/tapfind.py "CGTN" 2>/dev/null) || true
+  if [ -n "$b" ]; then adb shell input tap $b; direct_tapped=1; echo "TAP[S7]: CGTN @ $b"; break; fi
+  swipe_up; sleep 1
+done
+if [ -n "$direct_tapped" ]; then
+  sleep 6
+  wait_first_frame S7 150
+  shot 08d-player-direct
+  adb shell input keyevent 4; sleep 2
+  find_txt "设置" && grn S7 "直连台返回回壳" || red S7 "直连台返回未回壳"
+else
+  red S7 "CGTN 未在列表（直连出画断言未跑成）"
+fi
 evd S7
 }
 
