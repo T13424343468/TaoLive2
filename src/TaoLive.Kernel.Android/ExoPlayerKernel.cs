@@ -592,6 +592,14 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
                 pre.Play();
                 // 静音过渡兜底（优化3）：Ready 沿迟迟不来（源卡住）也限时恢复，不哑场
                 _main.PostDelayed(RestoreAudioVolume, 800);
+                // 统一闸残闸清账（2026-12-09 真机「打开列表才有画，收起即连接遮罩」批）：预装接棒不经统一闸
+                // （无缝接棒口径），但被顶掉的旧装载若死在 StateReady 之前，残闸留在真值——激活实例已 Ready
+                // 无状态变化沿可放行，后续挂面全被残闸静默拦死=永不出画。激活即接管出画口径，残闸随旧实例退场。
+                if (_deferSurfaceUntilReady)
+                {
+                    _deferSurfaceUntilReady = false;
+                    Trace("[统一闸] 预装激活清残闸（被顶装载未过 Ready 沿）");
+                }
                 _player = pre;
                 // 对帧对音（老板 12-06 终版口径）：预装指纹转正为主实例账，帧指纹管线随激活撤
                 _mainFp = _preFp;
@@ -984,6 +992,17 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
         {
             try
             {
+                // 统一闸漏沿自愈（2026-12-09 真机「打开列表才有画，收起即连接遮罩」批）：闸本该在 StateReady
+                // 沿放行（AttachDeferredSurface），但预装载激活顶装等时序会越过该沿——激活实例已 Ready，
+                // 不再有状态变化沿，残闸永挂=后续挂面（纹理沿/显面沿/挂面守卫补挂）全部静默落空，
+                // 画面永不出而水照灌（水位 16 秒实锤）。播放器已就绪即放行：闸的使命是拦海报帧抢跑，
+                // 就绪后挂面无抢跑风险，与 StateReady 沿同口径。
+                if (_deferSurfaceUntilReady && _player is { } readyCheck
+                    && readyCheck.PlaybackState == BasePlayer.InterfaceConsts.StateReady)
+                {
+                    _deferSurfaceUntilReady = false;
+                    Trace("[统一闸] 就绪残闸自愈放行（挂面沿补挂）");
+                }
                 if (_deferSurfaceUntilReady) return;   // 统一闸：水未满不挂面，StateReady 沿 AttachDeferredSurface 统一出画
                 if (_player is not null && surfaceHandle != IntPtr.Zero)
                 {
