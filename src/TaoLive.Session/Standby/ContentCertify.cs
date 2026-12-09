@@ -29,6 +29,12 @@ public static class ContentCertify
     /// <summary>同画阈值：平均绝对差归一相似度 ≥0.90 算同画（老板令口径）。</summary>
     public const double SimilarityThreshold = 0.90;
 
+    /// <summary>换屏终检阈值（整改红3，2026-12-09 老板令）：源帧取自流头（MediaMetadataRetriever
+    /// 只能取最早段首帧），与在屏当前帧天然有时间差，直播有动态相似度必掉 0.90 线——系统性误杀热备
+    /// 换屏。终检只挡「确认异内容」（彩条/广告位，64 宽灰度相似度远低于 0.60），同频道不同时刻帧
+    /// 通常高于 0.60；入库认证闸（三帧两票带时序投票）维持 0.90 不动。</summary>
+    public const double VerifyThreshold = 0.60;
+
     private const int CertifyFrameCount = 3;      // 三帧两票
     private const int CertifyPassVotes = 2;
     private const int MaxAttempts = 3;            // 有限重认证：最多 3 次
@@ -111,18 +117,18 @@ public static class ContentCertify
         var onScreen = SafeCapture(CaptureOnScreen);
         var sourceFrame = SafeCapture(CaptureSource, sourceUrl);
         if (onScreen is null || sourceFrame is null) return true;            // 取帧失败：放行
-        return IsSameContent(onScreen, sourceFrame);
+        return IsSameContent(onScreen, sourceFrame, VerifyThreshold);   // 整改红3：终检走时点容差阈值
     }
 
-    /// <summary>同画判定：归一帧平均绝对差 → 相似度 = 1 - diff/255，≥阈值算同画。</summary>
-    public static bool IsSameContent(GrayFrame a, GrayFrame b)
+    /// <summary>同画判定：归一帧平均绝对差 → 相似度 = 1 - diff/255，≥阈值算同画（缺省 0.90 闸口径）。</summary>
+    public static bool IsSameContent(GrayFrame a, GrayFrame b, double? threshold = null)
     {
         if (a.Width != b.Width || a.Height != b.Height || a.Pixels.Length != b.Pixels.Length)
             return false;   // 账不齐不硬凑（归一口径由端壳统一，尺寸不一致=异常帧放行前挡）
         long diff = 0;
         for (int i = 0; i < a.Pixels.Length; i++) diff += Math.Abs(a.Pixels[i] - b.Pixels[i]);
         var similarity = 1.0 - (double)diff / a.Pixels.Length / 255.0;
-        return similarity >= SimilarityThreshold;
+        return similarity >= (threshold ?? SimilarityThreshold);
     }
 
     private static GrayFrame? SafeCapture(Func<GrayFrame?> capture)
