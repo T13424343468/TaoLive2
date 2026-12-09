@@ -103,6 +103,9 @@ tap_switch(){
 # ---------- S0 准备：安装·启动·SAF 目录授权 ----------
 seg S0 "准备：安装·启动·SAF目录授权"
 adb install -r "$APK" || { echo "RED: install failed"; exit 1; }
+# Run#61 实锤：S6 拨钟+静置后壳进程被系统缓存冻结（logcat「freezing com.taotv.shell」），S7 点台输入不进进程=全段假死。
+# 设 debug-app 永久免冻结；S7 进台前再把壳拉回前台双保险。
+adb shell am set-debug-app --persistent com.taotv.shell 2>/dev/null || true
 adb shell monkey -p com.taotv.shell -c android.intent.category.LAUNCHER 1 >/dev/null
 sleep 8
 adb logcat -d > shots/logcat-launch.txt 2>&1 || true
@@ -332,6 +335,9 @@ adb shell input keyevent 4; sleep 2
 
 # ---------- S7 播放页：进台·真实拉流起播·退出·重复进台 ----------
 seg S7 "播放页：进台·真实拉流起播·退出·重复进台"
+# Run#61 实锤：静置后壳可能被冻结（点台无响应假死），进台前强制回前台
+adb shell monkey -p com.taotv.shell -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+sleep 2
 # 真实拉流起播断言（2026-12-10 老板令「谁告诉你覆盖不到的」→ Run#57 实锤分层）：
 # 模拟器出口在海外，央视直播取票 bkliveinfo.ysp.cctv.cn 对海外 IP 返回空（退避自救循环实锤，logcat 61 条 taolive 全是取票退避），
 # EPG 接口全球通但直播票不发——模拟器永远等不到 [首帧]。断言分两层不造假：
