@@ -46,6 +46,11 @@ public static class InkTranslucency
     /// ——底板回 208 实验前口径，可读性走字色与强调色，不再动底板。</summary>
     public const int PanelAlpha = 208;
 
+    /// <summary>播放页控制条底色透明度（2026-12-09 老板令「播放页透明度还是不够高」）：全局面板 208 偏实
+    /// 压画面，播放页单独开高透档 120——白底 RGB 不变（「白色为主」），只降透明度透出画面；
+    /// 文字可读性由可读性阴影兜底（「按看得清去改」），暗屏低亮度仍走 Boost 加深一档。</summary>
+    public const int PlayerBarAlpha = 120;
+
     /// <summary>进阶调优页底色：加深一档，不跟画面亮度走（vc41 口径；vc119 老板令 232 压深保可读）。</summary>
     public const int PanelDeepAlpha = 232;
 
@@ -194,11 +199,13 @@ public static class InkTranslucency
 
     /// <summary>vc119 丝滑过渡令：贴底面板背景——同 PanelColor 底色，底部两角自长圆角（半径=系统圆角），
     /// 弧线贴合屏幕角落；内容不再整体上移避让，圆角处由背景顺过去。
-    /// 瓷釉令（2026-12-02）：外包暗包边一圈+顶部釉面高光，底色透明度原样保留。</summary>
-    public static Android.Graphics.Drawables.Drawable PanelBgWithBottomCorner(Context ctx, int bottomRadiusPx)
+    /// 瓷釉令（2026-12-02）：外包暗包边一圈+顶部釉面高光，底色透明度原样保留。
+    /// 2026-12-09 老板令「播放页透明度还是不够高」：可选 alphaOverride——播放页控制条传 PlayerBarAlpha
+    /// 高透档，其余调用不传维持全局面板口径。</summary>
+    public static Android.Graphics.Drawables.Drawable PanelBgWithBottomCorner(Context ctx, int bottomRadiusPx, int? alphaOverride = null)
     {
         var d = new Android.Graphics.Drawables.GradientDrawable();
-        d.SetColor(PanelColor(ctx));
+        d.SetColor(Color.Argb(Boost(ctx, alphaOverride ?? PanelAlpha), PanelR, PanelG, PanelB));
         d.SetCornerRadii(new float[] { 0f, 0f, 0f, 0f, bottomRadiusPx, bottomRadiusPx, bottomRadiusPx, bottomRadiusPx });
         return Porcelainify(d, new float[] { 0f, 0f, 0f, 0f, bottomRadiusPx, bottomRadiusPx, bottomRadiusPx, bottomRadiusPx });
     }
