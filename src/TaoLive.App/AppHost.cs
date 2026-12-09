@@ -22,12 +22,42 @@ public static class AppHost
     /// 端壳读档后经此下发饥饿阈值旋钮（StarveProbeMs/StarvePreheatMs）。</summary>
     public static OutboundScheduler? Scheduler { get; private set; }
 
-    /// <summary>初始化：建库 → 灌内置台单 → 装配服务图。幂等（重复调用直接返回）。</summary>
-    public static async Task InitAsync(Func<IPlayerKernel> kernelFactory, string dbDir,
+    private static Task? _initTask; // 初始化单飞闸（2026-12-09 卡死批）：并发 InitAsync 共享同一份执行
+
+    /// <summary>初始化：建库 → 灌内置台单 → 装配服务图。幂等（重复调用直接返回）。
+    /// 单飞闸（2026-12-09 卡死批根因收口）：壳层录制恢复（RecScheduler.RecoverAsync，壳 OnCreate
+    /// 即点火）与播放页（InitAppHostSafe）都会调本方法，而 Initialized 在初始化末尾才置位——
+    /// 两路并发会让初始化体跑两份（双 DataHub 双服务图，后者覆盖前者，会话与读数各认一张图）。
+    /// 已在跑=共享同一任务；失败清闸允许重试。内核工厂取先到者（工厂只管造内核，埋点接线
+    /// 统一在播放页就绪任务做，与谁赢初始化无关，见 Phone.MainActivity.WireKernel）。</summary>
+    public static Task InitAsync(Func<IPlayerKernel> kernelFactory, string dbDir,
         string? resourceRoot = null, CancellationToken ct = default)
     {
-        if (Initialized) return;
+        if (Initialized) return Task.CompletedTask;
+        var existing = _initTask;
+        if (existing is not null) return existing;
+        var task = InitCoreAsync(kernelFactory, dbDir, resourceRoot, ct);
+        var winner = System.Threading.Interlocked.CompareExchange(ref _initTask, task, null);
+        return winner ?? task;
+    }
 
+    private static async Task InitCoreAsync(Func<IPlayerKernel> kernelFactory, string dbDir,
+        string? resourceRoot = null, CancellationToken ct = default)
+    {
+        try
+        {
+            await InitBodyAsync(kernelFactory, dbDir, resourceRoot, ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            _initTask = null; // 失败清闸：下次调用可重试，不永久卡在失败任务上
+            throw;
+        }
+    }
+
+    private static async Task InitBodyAsync(Func<IPlayerKernel> kernelFactory, string dbDir,
+        string? resourceRoot = null, CancellationToken ct = default)
+    {
         Directory.CreateDirectory(dbDir);
         var dbPath = Path.Combine(dbDir, "taolive.db");
         // 预置库随包落位（秒开即用 2026-12-02 老板令「建库建表提前建好，装好就有」）：

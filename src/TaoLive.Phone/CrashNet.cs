@@ -33,6 +33,10 @@ public static class CrashNet
     /// 空引用快路径，劫持=每个空引用异常都变进程死亡，绝不能碰）。</summary>
     public static void Install()
     {
+        // 2.0 壳挂入（2026-12-09 全量审查收口）：壳 OnCreate 与播放页 OnCreate 各装一次——
+        // 未捕获异常处理器重复挂=每条崩溃记两遍，会话标记/补投跑两轮。进程级只装一次。
+        if (_installed) return;
+        _installed = true;
         Record($"[启动] TaoLive {VersionTag()} 进程启动——此行起日志归属该包（vc99 令：日志自证版本，杜绝新旧包混淆）");
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
@@ -46,6 +50,8 @@ public static class CrashNet
         DeliverPreviousCrashEvidence(); // 上次异常退场/原生崩溃报告补投（三通道）
         MarkSessionStart(); // 本轮会话标记（正常退场时清除）
     }
+
+    private static bool _installed; // 进程级安装闸（2.0 壳挂入：壳+播放页双入口只装一次）
 
     /// <summary>正常退场清会话标记（OnDestroy 调用）：下次启动无标记=上轮正常，不误报。</summary>
     public static void MarkCleanExit()
@@ -191,6 +197,14 @@ public static class CrashNet
             try { WriteAndRotate($"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {text}\n\n"); } catch { }
             return;
         }
+        // 台账首笔同步落盘（Run#56 云测实锤 2026-12-09：首拍窗口内写盘失败=启动行丢失，
+        // 启动后无后续落账点时台账文件整段缺失，统计页/崩溃页全空）——文件尚不存在时直接写死，
+        // 台账从第一条 Record 起必在；文件已在则照旧走批量拍
+        if (!File.Exists(LogPath()))
+        {
+            try { if (WriteAndRotate($"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {text}\n\n")) return; }
+            catch { }
+        }
         try { Enqueue($"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {text}\n\n"); }
         catch { }
     }
@@ -215,7 +229,9 @@ public static class CrashNet
         _pending.Enqueue(line);
     }
 
-    /// <summary>后台批量落盘（每秒一拍，单飞护栏防并发写；≤32KB/拍防单拍过长占住 IO）。</summary>
+    /// <summary>后台批量落盘（每秒一拍，单飞护栏防并发写；≤32KB/拍防单拍过长占住 IO）。
+    /// Run#56 云测实锤（2026-12-09）：出队后写盘失败整拍静默丢账，启动后无后续落账点时
+    /// 台账文件整段缺失（统计页/崩溃页全空）——落盘失败整拍退回队列下拍再试。</summary>
     static void Flush()
     {
         if (_pending.IsEmpty) return;
@@ -230,18 +246,19 @@ public static class CrashNet
                 if (batch.Length >= 32 * 1024) break; // 单拍封顶，剩余下拍继续
             }
             if (batch.Length == 0) return;
-            WriteAndRotate(batch.ToString());
+            if (!WriteAndRotate(batch.ToString()))
+                Enqueue(batch.ToString()); // 落盘失败：整拍退回，下拍重试（有界队列满了才丢）
         }
         catch { }
         finally { Interlocked.Exchange(ref _flushing, 0); }
     }
 
     /// <summary>写入前按轮转策略收敛历史日志（1MB 两代封顶 + 只保留当天，过期自动清——老板令 2026-12-03），
-    /// 再追加本次内容。
+    /// 再追加本次内容。返回是否落盘成功（Flush 依此退回重试）。
     /// vc73 审查清零 P2：轮转与追加同一把 _ioGate 互斥——RecordNow（进程即死兜底）与后台
     /// Flush 并发走到这里，无共享锁时 File.AppendAllText 会抛 IOException，旧空吞=丢一条崩溃账；
     /// 落在 _ioGate 后互斥串行，IOException 概率归零，仍兜 catch（失败落 Console.Error 不空吞、不抛）。</summary>
-    static void WriteAndRotate(string line)
+    static bool WriteAndRotate(string line)
     {
         var path = LogPath();
         try
@@ -257,11 +274,13 @@ public static class CrashNet
                 }
                 File.AppendAllText(path, line);
             }
+            return true;
         }
         catch (Exception ex)
         {
             // 轮转/追加失败：落 Console.Error 不空吞（三.2），崩溃兜底路径仍不能抛
             try { Console.Error.WriteLine($"[CrashNet] write failed: {ex.Message}"); } catch { }
+            return false;
         }
     }
 

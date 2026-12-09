@@ -24,4 +24,12 @@ public interface IAuraVideoSink : IDisposable
     /// <summary>AI 推理在班旗（2138 班甲）：真=渲染线程正跑 AI 推理（整帧直进单帧可达秒级~数十秒），
     /// 属「忙」非「死」——内核探针据此放宽心跳判据，防慢帧被误判挂起摘引擎回直出（AI 标永不出现）。</summary>
     bool StageBusy { get; }
+
+    /// <summary>帧到达沿（2026-12-09 真机病根修复）：解码器每出一帧即触发（SurfaceTexture 帧回调线程）——
+    /// 引擎在班时 Media3 帧元数据回调失明（真机实锤），内核帧记账（帧判/帧活账）改吃本沿，防每秒误判停帧重连。</summary>
+    event Action? FrameArrived;
+
+    /// <summary>首帧出画沿（同批修复）：引擎渲染线程真出画第一帧即触发——内核据此进出画账、
+    /// 壳层撤「正在连接」遮罩；引擎路径 Media3 OnRenderedFirstFrame 同样失明，改吃本沿。</summary>
+    event Action? FirstFrameOut;
 }

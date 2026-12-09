@@ -228,14 +228,27 @@ public sealed class PlaybackSession : IPlaybackSession
             _currentSource = source;
             SetState(PlaybackState.Loading, "race_winner");
             _watchStartMs = _clock.GetTimestampMs();
-            _lastLoadedUrl = route.TakeFeedUrl() ?? source.Url;   // 本地水整包喂入；非 HLS 直连原址
+            // 取票闸（云测 48278880284 实锤）：冠军无本地水（非 HLS 直出）且为票种源时，先换真实流
+            // 地址再喂内核——非 HLS 票种源的探活只证明取票 API 活着（JSON 200 也算探活成功），
+            // 原始 API 地址直喂内核=UnrecognizedInputFormatException 根因。换不到票按装载失败走：
+            // 回退装载账退池冠军账（catch），放行其余就绪路（直连活源）重新竞选。
+            var takeFeed = route.TakeFeedUrl();
+            var feedUrl = takeFeed ?? source.Url;
+            if (takeFeed is null && !IsDirectSource && _tickets is not null)
+            {
+                var resolved = await _tickets.ResolveAsync(source, ChannelId, CancellationToken.None).ConfigureAwait(false);
+                if (string.IsNullOrEmpty(resolved))
+                    throw new InvalidOperationException($"竞速冠军取票失败：{source.Url}");
+                feedUrl = resolved;
+            }
+            _lastLoadedUrl = feedUrl;   // 本地水整包喂入；非 HLS 直连原址/票种源换票址
             _lastHeaders = BuildLoadHeaders(source, _lastLoadedUrl);
             _reissueCount = 0;
             _lastKernelErrorAtMs = 0;
             _preloadedRoute = null;   // 新装载即弃预热账（内核 Load 已释放预装载实例）
             _preDecodeActive = false;   // 按需解码账随清（预热路已弃）
             _chasing = false;
-            await _kernel.LoadAsync(_lastLoadedUrl, _lastHeaders, CancellationToken.None).ConfigureAwait(false);
+            await _kernel.LoadAsync(feedUrl, _lastHeaders, CancellationToken.None).ConfigureAwait(false);
             await _kernel.PlayAsync(CancellationToken.None).ConfigureAwait(false);
             _pool?.ConfirmWinnerLoaded();   // 装载确认账：竞速超时看护据此判已出画（起播竞争上岗修复）
         }
@@ -350,7 +363,10 @@ public sealed class PlaybackSession : IPlaybackSession
         _retryCountOnCurrentSource = 0;
     }
 
-    private async Task PlayCurrentSourceAsync(CancellationToken ct)
+    /// <summary>装载当前源并起播。alignBackMs（先对后播批 2026-12-09）：换线前记下的旧播放深度，
+    /// >0 时在 Load 后 Play 前挂账寻位——挂账在 StateReady 沿落位（先于首帧渲染），画面在对准
+    /// 位置才出画；旧口径 Play 后寻位=先播直播头再倒回重播。取票失败推进下一源时账随递归透传。</summary>
+    private async Task PlayCurrentSourceAsync(CancellationToken ct, long alignBackMs = 0)
     {
         if (_stopped) return;
         if (_sourceIndex >= _sources.Count)
@@ -414,6 +430,8 @@ public sealed class PlaybackSession : IPlaybackSession
         _chasing = false;
         var feedUrl = await ResolveFeedUrlAsync(_currentSource, url, ct).ConfigureAwait(false);
         await _kernel.LoadAsync(feedUrl, _lastHeaders, ct).ConfigureAwait(false);
+        if (alignBackMs > 0)
+            await SeekAlignedAsync(null, alignBackMs).ConfigureAwait(false);   // 先对后播：挂账先落再播，出画即对准
         await _kernel.PlayAsync(ct).ConfigureAwait(false);
     }
 
@@ -608,8 +626,9 @@ public sealed class PlaybackSession : IPlaybackSession
             var (alignOffsetMs, alignBackMs) = await PrepareAlignAsync(target, ct).ConfigureAwait(false);
             var feedUrl = target.TakeFeedUrl() ?? newSource.Url;   // 本地水整包喂入；非 HLS 直连原址
             var headers = BuildLoadHeaders(newSource, feedUrl);
-            // 对帧原子切换（拍板 A）：预热命中直接激活；未命中现场预装载——旧画面全程播到激活沿，零冻结
-            var (switched, crossOffsetMs) = await TryAtomicSwitchAsync(target, feedUrl, headers).ConfigureAwait(false);
+            // 对帧原子切换（拍板 A）：预热命中直接激活；未命中现场预装载——旧画面全程播到激活沿，零冻结。
+            // 先对后播（先对后播批 2026-12-09）：对准参数随入，寻位在激活沿之前挂账落预装实例
+            var (switched, _) = await TryAtomicSwitchAsync(target, feedUrl, headers, alignOffsetMs, alignBackMs).ConfigureAwait(false);
             if (switched)
             {
                 _lastLoadedUrl = feedUrl;
@@ -617,12 +636,8 @@ public sealed class PlaybackSession : IPlaybackSession
                 _preloadedRoute = null;   // 预热实例已转正
                 _preDecodeActive = false;   // 按需解码账随清（预热路已弃）
                 _chasing = false;
-                // 对帧对音（终版口径②）：跨源指纹对上=按实测偏移寻位（直接量得新旧位置差，比 PDT 估算准）；
-                // 同源对上/未比对=沿 PDT 窗口口径寻位。负偏移（新源落后）直播无法前进，交 PDT 口径
-                if (crossOffsetMs is { } fpOff && fpOff > 0)
-                    await SeekAlignedAsync(null, fpOff).ConfigureAwait(false);
-                else
-                    await SeekAlignedAsync(alignOffsetMs, alignBackMs).ConfigureAwait(false);   // 激活即寻位
+                // 先对后播：对准寻位已前置到激活沿之前（TryAtomicSwitchAsync 内），激活出画即对准位置，
+                // 此处不再补寻位（补=二次倒回）
                 if (from is not null) _pool.AdoptStandby(from);
                 return true;
             }
@@ -634,8 +649,10 @@ public sealed class PlaybackSession : IPlaybackSession
             _preDecodeActive = false;   // 按需解码账随清（预热路已弃）
             _chasing = false;
             await _kernel.LoadAsync(_lastLoadedUrl, _lastHeaders, CancellationToken.None).ConfigureAwait(false);
-            await _kernel.PlayAsync(CancellationToken.None).ConfigureAwait(false);
+            // 先对后播（先对后播批 2026-12-09）：寻位挪到 Play 之前——挂账在 StateReady 沿落位
+            // （先于首帧渲染），画面在对准位置才出画；旧口径 Play 后寻位=先播直播头再倒回
             await SeekAlignedAsync(alignOffsetMs, alignBackMs).ConfigureAwait(false);   // 降级路同口径寻位
+            await _kernel.PlayAsync(CancellationToken.None).ConfigureAwait(false);
             // 旧源处置（铁律 9）：活着转热备继续攒水（已在池幂等不动），确认死了交池补位
             if (from is not null) _pool.AdoptStandby(from);
             return true;
@@ -688,8 +705,11 @@ public sealed class PlaybackSession : IPlaybackSession
     /// 首帧）再激活。返回 false=内核不支持或预装载/激活失败，调用方走先停后建降级。
     /// 对帧对音（老板 2026-12-06 终版口径）：激活前指纹比对——同源硬比对双对上才激活；跨源感知
     /// 对齐算实测偏移随激活返回交寻位；指纹未就绪不空等、2 秒对不上落账，均走兜底
-    /// （直接激活+静音过渡已接住）。返回 (是否切换成功, 跨源实测偏移毫秒)。</summary>
-    private async Task<(bool Switched, long? CrossOffsetMs)> TryAtomicSwitchAsync(StandbyWater target, string feedUrl, IReadOnlyDictionary<string, string>? headers)
+    /// （直接激活+静音过渡已接住）。返回 (是否切换成功, 跨源实测偏移毫秒)。
+    /// 先对后播（先对后播批 2026-12-09，老板令「播几秒又突然退回去播」）：对准寻位前置到激活沿
+    /// 之前——指纹比对后、激活前挂账（内核缺省目标=预装实例），激活出画即在对准位置；
+    /// 旧口径激活后寻位=画面先露直播头再倒回重播，废。</summary>
+    private async Task<(bool Switched, long? CrossOffsetMs)> TryAtomicSwitchAsync(StandbyWater target, string feedUrl, IReadOnlyDictionary<string, string>? headers, long alignOffsetMs, long alignBackMs)
     {
         if (_kernel is not IPreloadCapableKernel pre) return (false, null);
         try
@@ -710,6 +730,13 @@ public sealed class PlaybackSession : IPlaybackSession
             }
             var crossOffsetMs = await CompareFingerprintsBeforeActivateAsync().ConfigureAwait(false);
             if (_stopped) { await pre.DiscardPreloadedAsync().ConfigureAwait(false); return (false, null); }
+            // 先对后播（先对后播批 2026-12-09）：对准寻位挂账前置到激活沿之前——挂账由内核落预装
+            // 实例（激活沿同步落位），出画即在对准位置。跨源指纹对上=按实测偏移回退（比 PDT 估算准）；
+            // 否则沿 PDT 窗口/水位回退口径。负偏移（新源落后）直播无法前进，交 PDT 口径
+            if (crossOffsetMs is { } fpOff && fpOff > 0)
+                await SeekAlignedAsync(null, fpOff).ConfigureAwait(false);
+            else
+                await SeekAlignedAsync(alignOffsetMs, alignBackMs).ConfigureAwait(false);
             if (!await pre.ActivatePreloadedAsync(CancellationToken.None).ConfigureAwait(false))
             {
                 await pre.DiscardPreloadedAsync().ConfigureAwait(false);
@@ -835,8 +862,8 @@ public sealed class PlaybackSession : IPlaybackSession
             lock (_failoverTickMs) { _failoverTickMs.Enqueue(nowMs); }   // 只记真实换线，被闸按住的尝试不占额度
             RaiseLineAdvanced(from, _sources[_sourceIndex], _failoverCount, reason);
             await _kernel.StopAsync(CancellationToken.None).ConfigureAwait(false);
-            await PlayCurrentSourceAsync(ct).ConfigureAwait(false);
-            await SeekAlignedAsync(null, alignBackMs).ConfigureAwait(false);   // 对帧对准：回退旧水位续播
+            // 先对后播（先对后播批 2026-12-09）：对准账随装载入口前置挂账，出画即对准位置
+            await PlayCurrentSourceAsync(ct, alignBackMs).ConfigureAwait(false);
         }
         else
         {
@@ -851,16 +878,25 @@ public sealed class PlaybackSession : IPlaybackSession
     {
         if (_stopped || _currentSource is null) return;
         _retryCountOnCurrentSource = 0;
-        var alignBackMs = CaptureAlignBackMs();
-        await _kernel.StopAsync(CancellationToken.None).ConfigureAwait(false);
-        SetState(PlaybackState.Loading, "manual_retry");
-        // 取票闸：同源重连也先换新票（死票重装同撞）；换不到按原地址走（直连源原样重连）
+        // 取票闸前置（云测 48278880284 实锤）：先换新票再动内核——票种源换不到票绝不停机后把原始
+        // API 地址喂内核（UnrecognizedInputFormatException 根因），也不原地空转：交换线推进下一源
+        //（直连活源要有机会上）。ForceFailover 自带单飞守卫，与静默重连/自救调用方互斥不交叉。
         var url = _currentSource.Url;
         if (_tickets is not null)
         {
             var resolved = await _tickets.ResolveAsync(_currentSource, ChannelId, ct).ConfigureAwait(false);
-            if (!string.IsNullOrEmpty(resolved)) url = resolved;
+            if (!string.IsNullOrEmpty(resolved))
+                url = resolved;
+            else if (!IsDirectSource)
+            {
+                SessionTrace.Emit("[会话] 同源重连取票失败（票种源），不喂原始取票地址，交换线推进下一源");
+                await ForceFailoverAsync("rebuild_ticket_failed", ct).ConfigureAwait(false);
+                return;
+            }
         }
+        var alignBackMs = CaptureAlignBackMs();
+        await _kernel.StopAsync(CancellationToken.None).ConfigureAwait(false);
+        SetState(PlaybackState.Loading, "manual_retry");
         _lastLoadedUrl = url;
         _lastHeaders = BuildLoadHeaders(_currentSource, url);
         _reissueCount = 0;
@@ -869,8 +905,11 @@ public sealed class PlaybackSession : IPlaybackSession
         _chasing = false;
         var feedUrl = await ResolveFeedUrlAsync(_currentSource, url, ct).ConfigureAwait(false);
         await _kernel.LoadAsync(feedUrl, _lastHeaders, ct).ConfigureAwait(false);
-        await _kernel.PlayAsync(ct).ConfigureAwait(false);
+        // 先对后播（先对后播批 2026-12-09，老板令「播几秒又突然退回去播」）：寻位挪到 Play 之前——
+        // 挂账在 StateReady 沿落位（先于首帧渲染），画面在对准位置才出画；旧口径 Play 后寻位=
+        // 快源 Ready 先到时先播直播头再倒回重播
         await SeekAlignedAsync(null, alignBackMs).ConfigureAwait(false);   // 对帧对准：回退旧水位续播
+        await _kernel.PlayAsync(ct).ConfigureAwait(false);
     }
 
     /// <summary>手动换线（界面备源列表点选）：切到指定线重连。
@@ -885,8 +924,8 @@ public sealed class PlaybackSession : IPlaybackSession
         _failoverCount++;
         RaiseLineAdvanced(from, _sources[lineIndex], _failoverCount, reason);
         await _kernel.StopAsync(CancellationToken.None).ConfigureAwait(false);
-        await PlayCurrentSourceAsync(ct).ConfigureAwait(false);
-        await SeekAlignedAsync(null, alignBackMs).ConfigureAwait(false);   // 对帧对准：回退旧水位续播
+        // 先对后播（先对后播批 2026-12-09）：对准账随装载入口前置挂账，出画即对准位置
+        await PlayCurrentSourceAsync(ct, alignBackMs).ConfigureAwait(false);
     }
 
     /// <summary>对帧回退量（对帧精度批）：出过画且水位读数可靠才给（旧水位+300ms 余量，上限 15 秒）；
