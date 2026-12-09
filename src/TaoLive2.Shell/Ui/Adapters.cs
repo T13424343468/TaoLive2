@@ -179,6 +179,10 @@ public sealed class ChannelAdapter : BaseAdapter<object>
             var official = LiveLookup?.Invoke(ch);
             ho.LiveName.Text = official ?? "⟳ 节目单暂时没取到 · 点重试";
             ho.LiveName.SetTextColor(InkGlass.Col(official is null ? InkGlass.Azure : InkGlass.Ink2));
+            // 绿点对齐随绑定即时重算（2026-12-09 老板令「首页列表绿点没对齐」）：回收行换文案但尺寸不变时
+            // LayoutChange 不触发，残留上一行文案算出的平移=陈旧对齐「还差一点」实锤；绑定后直接重对齐，
+            // 新建行高度未定时此处早退，仍由 LayoutChange 兜底
+            AlignDotToTextCenter(ho.LiveDot, ho.LiveName);
         }
         ho.GuideBtn.Visibility = dead ? ViewStates.Gone : ViewStates.Visible;
         return v;
@@ -343,7 +347,9 @@ public sealed class ChannelAdapter : BaseAdapter<object>
     /// 原基线用 -fm.Ascent 推算，漏掉 TextView 默认字面顶留白（includeFontPadding，首行基线实为
     /// -fm.Top）——圆点整体偏高几像素=「还差一点」实锤；改读布局真实首行基线（GetLineBaseline，
     /// 含内边距与字面顶留白），字面框改量实际文案（混合中英时取并集视觉中心，空文案退「节」）。
-    /// 文本/字号变化随 LayoutChange 重算，异常不外溢（对齐是打磨不是功能，失败退回几何居中）。</summary>
+    /// 五轮修（2026-12-09 老板令「首页列表绿点没对齐」）：对齐只挂 LayoutChange，回收行换文案而
+    /// 尺寸不变时该沿不触发，残留上一行文案的平移=陈旧对齐；GetView 绑定文案后即时重算（高度未定
+    /// 早退，LayoutChange 兜底），基线换算补计 PaddingTop。异常不外溢（对齐是打磨不是功能，失败退回几何居中）。</summary>
     private static void AlignDotToTextCenter(View? dot, TextView? text)
     {
         try
@@ -351,7 +357,8 @@ public sealed class ChannelAdapter : BaseAdapter<object>
             if (dot is null || text is null || text.Height <= 0 || text.Paint is null) return;
             var layout = text.Layout;
             if (layout is null || layout.LineCount <= 0) return;
-            float baseline = layout.GetLineBaseline(0); // 首行真实基线（行框顶为原点，含字面顶留白）
+            // 布局坐标原点在视图内边距之后：视图系基线=PaddingTop+行基线（主题带内边距时漏加即整体偏高）
+            float baseline = text.PaddingTop + layout.GetLineBaseline(0); // 首行真实基线（视图顶为原点，含内边距与字面顶留白）
             var glyph = new Android.Graphics.Rect();
             var probe = text.Text;
             if (string.IsNullOrEmpty(probe)) probe = "节";
