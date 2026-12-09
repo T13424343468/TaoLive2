@@ -1623,7 +1623,7 @@ public partial class MainActivity : Activity
         _list.SetClipToPadding(false);
         // 全局透明化（v1.0.8 第15项）：焦点效果=低透明度细边框+极淡底色，不复用实色高亮
         _list.Selector = InkTranslucency.FocusDrawable();
-        _list.Adapter = new ChannelListAdapter(this, _channels, _favorites, ch => _healthBoard.MarkOf(ch.Name), () => _channels[_currentIndex].Id, favoriteOrder: _favStore.Numbers, currentUrlOf: () => _manager.Current?.CurrentEndpoint?.Url, playSource: PlayPinned);
+        _list.Adapter = new ChannelListAdapter(this, _channels, _favorites, ch => _healthBoard.MarkOf(ch.Name), () => _channels[_currentIndex].Id, favoriteOrder: _favStore.Numbers, currentUrlOf: () => _manager.Current?.OnScreenEndpoint?.Url, playSource: PlayPinned);   // 整改红3：正播/高亮改挂真实上屏账（原装载账虚标）
         _list.ItemClick += (_, e) =>
         {
             var row = ((ChannelListAdapter)_list.Adapter!).RowAt(e.Position);

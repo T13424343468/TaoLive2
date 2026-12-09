@@ -281,6 +281,9 @@ public sealed class SessionView
     /// <summary>当前线源端点（端壳读数/归因口径）：L3 源快照 → 界面端点模型映射。</summary>
     public SourceEndpoint? CurrentEndpoint => _session.CurrentSource is { } s ? ToEndpoint(s) : null;
     public SourceInfo? CurrentSource => _session.CurrentSource;
+
+    /// <summary>真实上屏端点（整改红3，2026-12-09 老板令）：首帧沿记、停装沿清——正播金字/列表高亮读此账，装载不虚标。</summary>
+    public SourceEndpoint? OnScreenEndpoint => _session.OnScreenSource is { } s ? ToEndpoint(s) : null;
     public int LineCount => _session is L3Session p ? p.LineCount : 0;
     public int CurrentLineIndex => _session is L3Session p ? p.CurrentLineIndex : 0;
     /// <summary>最近一次内核缓冲水位读数（毫秒；读数泵直读，边沿更新与 Shim 同口径）。</summary>

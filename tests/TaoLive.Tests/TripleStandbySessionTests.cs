@@ -592,4 +592,97 @@ public class TripleStandbySessionTests
 
         Assert.Equal(7_500, session.BufferedStockMs);                   // 换屏窗口对齐吃最新读数
     }
+
+    // ============ 21. 整改红3回归（2026-12-09 老板令「自己去核实」）：出画判据挂真实首帧账 ============
+
+    [Fact]
+    public async Task 假活源装载成功不出画_竞速超时照报并静默重建()
+    {
+        var kernel = new Playback.FakeKernel { AutoFirstFrame = false };   // 假活源：装载成功不出画
+        var sources = new FakeSourceService { Rows = [Src(1, "a.example"), Src(2, "b.example")] };
+        var fetcher = new ScriptedFetcher();
+        var session = new L3PlaybackSession(1, kernel, sources, new FakeWatchStats(), TimeProvider.System,
+            fetcherFactory: _ => fetcher.Delegate,
+            standbyOptions: new L3StandbyWaterOptions { PollIntervalMs = 50, ReadyWaterMs = 1_200, RaceTimeout = TimeSpan.FromMilliseconds(500) });
+        var reasons = new List<string>();
+        session.StateChanged += (_, e) => reasons.Add(e.Reason);
+        var trace = new List<string>();
+        l3session::TaoLive.Session.SessionTrace.Sink = msg => trace.Add(msg);
+
+        await session.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => kernel.LoadCount >= 1, 3000);        // 冠军装载成功（旧缺陷：装载账置真骗过看护）
+        await WaitUntilAsync(() => session.State == PlaybackState.Error, 3000);
+
+        // 旧缺陷：出画判据挂装载账，假活源装载即置真→超时看护被假账骗过放弃看护→黑屏挂死不报错
+        Assert.Contains("race_timeout", ReasonOf(session, reasons), StringComparison.Ordinal);
+
+        await WaitUntilAsync(() => kernel.LoadCount >= 2, 10000);       // 3 秒后静默重建：弃旧池重竞速再装载
+        Assert.True(kernel.LoadCount >= 2 && reasons.Any(r => r.Contains("race_silent_rebuild", StringComparison.Ordinal)),
+            $"diag: state={session.State} loads={kernel.LoadCount} reasons=[{string.Join(",", reasons)}] trace=[{string.Join(" | ", trace)}]");
+    }
+
+    [Fact]
+    public async Task 首帧沿确认装载账_出画后竞速不误报超时()
+    {
+        var kernel = new Playback.FakeKernel();
+        var sources = new FakeSourceService { Rows = [Src(1, "a.example"), Src(2, "b.example")] };
+        var fetcher = new ScriptedFetcher();
+        var session = new L3PlaybackSession(1, kernel, sources, new FakeWatchStats(), TimeProvider.System,
+            fetcherFactory: _ => fetcher.Delegate,
+            standbyOptions: new L3StandbyWaterOptions { PollIntervalMs = 50, ReadyWaterMs = 1_200, RaceTimeout = TimeSpan.FromMilliseconds(500) });
+        var reasons = new List<string>();
+        session.StateChanged += (_, e) => reasons.Add(e.Reason);
+
+        await session.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => kernel.LoadCount >= 1 && session.State == PlaybackState.Playing, 3000);
+        await Task.Delay(1000);                                         // 越过竞速超时窗：确认账已在首帧沿落定
+
+        Assert.Equal(PlaybackState.Playing, session.State);             // 真出画后不误报超时（确认账挂首帧沿的正面口径）
+        Assert.DoesNotContain(reasons, r => r.Contains("race_timeout", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task 帧停升级沿_就绪热备在岗先换屏不全停重装()
+    {
+        var (session, kernel, _, _) = MakeSession(1, new FakeWatchStats(), Src(1, "a.example"), Src(2, "b.example"));
+        await session.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => kernel.LoadCount >= 1 && session.State == PlaybackState.Playing);
+        await WaitUntilAsync(() => session.Pool!.Routes.Any(r => r.IsReady && r.Source.SourceId != session.CurrentSource!.SourceId));
+
+        kernel.AutoFirstFrame = false;                                  // 重连期不出画：断流重连账累加到封顶
+        var trace = new List<string>();
+        l3session::TaoLive.Session.SessionTrace.Sink = msg => trace.Add(msg);
+        await session.StallSilentRebuildAsync("stall_test", CancellationToken.None);   // 第 1 次：同源重连
+        await session.StallSilentRebuildAsync("stall_test", CancellationToken.None);   // 第 2 次：同源重连
+        var before = session.CurrentSource!.SourceId;
+        await session.StallSilentRebuildAsync("stall_test", CancellationToken.None);   // 第 3 次：封顶升级
+        await WaitUntilAsync(() => session.CurrentSource!.SourceId != before, 5000);
+
+        // 旧缺陷：升级沿直走全停重装（推进下一源直连装载），就绪热备在岗也黑屏重装
+        Assert.True(session.CurrentSource!.SourceId != before,
+            $"diag: pool={session.Pool != null} routes=[{string.Join(",", (session.Pool?.Routes ?? []).Select(r => $"{r.Source.SourceId}:{(r.IsReady ? "ready" : "not")}:{r.WaterMs}"))}] state={session.State} loads={kernel.LoadCount} last={kernel.LastLoadedUrl} failovers={session.FailoverCount} trace=[{string.Join(" | ", trace)}]");
+        Assert.StartsWith("http://127.0.0.1:", kernel.LastLoadedUrl);   // 换屏装载热备本地水（非全停重装直连原址）
+        Assert.NotNull(session.Pool);                                   // 池未散：热备体系保留
+        Assert.Equal(1, session.FailoverCount);                         // 换屏计真实换线账（重连不计）
+    }
+
+    // ============ 22. 水位读数账（2026-12-09 老板令核水位账）：换源沿清账，旧源读数不挂账到新源 ============
+
+    [Fact]
+    public async Task 换屏沿_水位读数账随清不吃旧源假读数()
+    {
+        var (session, kernel, _, _) = MakeSession(1, new FakeWatchStats(), Src(1, "a.example"), Src(2, "b.example"));
+        await session.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => kernel.LoadCount >= 1 && session.State == PlaybackState.Playing);
+        await WaitUntilAsync(() => session.Pool!.Routes.Any(r => r.IsReady && r.Source.SourceId != session.CurrentSource!.SourceId));
+
+        kernel.Stats = new BufferStats { BufferedDurationMs = 9_000, HasReading = true };
+        await session.CheckProactiveFailoverAsync();                    // 旧源读数挂账（9 秒）
+        Assert.Equal(9_000, session.BufferedStockMs);
+
+        await session.SwitchToStandbyAsync("weak_fill", CancellationToken.None);   // 换屏（读数泵不再刷新）
+        await WaitUntilAsync(() => kernel.LoadCount >= 2);
+
+        Assert.Equal(0, session.BufferedStockMs);                       // 换屏沿清账（旧缺陷：旧源 9 秒假读数一直挂到新源首个读数沿）
+    }
 }

@@ -63,6 +63,7 @@ public sealed class PlaybackSession : IPlaybackSession
     private int _retryCountOnCurrentSource;
     private PlaybackState _state = PlaybackState.Idle;
     private SourceInfo? _currentSource;
+    private SourceInfo? _onScreenSource;   // 整改红3：真实上屏账（首帧沿记、停装沿清）——正播金字/列表高亮读此账，不虚标
     private long _watchStartMs;
     private bool _stopped;
     private bool _everDrawn;                       // 出画账：本会话出过首帧即 true（封顶换线判据）
@@ -102,6 +103,9 @@ public sealed class PlaybackSession : IPlaybackSession
     /// <summary>底层播放内核（端壳诊断口：IVideoSinkDiagnostics 等扩展能力经此取用）。</summary>
     public IPlayerKernel Kernel => _kernel;
     public SourceInfo? CurrentSource => _currentSource;
+
+    /// <summary>真实上屏源（整改红3）：首帧沿记、停装沿清——正播金字/列表高亮读此账，装载不虚标。</summary>
+    public SourceInfo? OnScreenSource => _onScreenSource;
     /// <summary>最近一次内核缓冲水位读数（毫秒；界面读数泵直读，边沿更新与 Shim 同口径）。</summary>
     public long BufferedStockMs => Interlocked.Read(ref _bufferedStockMs);
     /// <summary>备源队列长度（界面换线 UI 读数）。</summary>
@@ -250,7 +254,8 @@ public sealed class PlaybackSession : IPlaybackSession
             _chasing = false;
             await _kernel.LoadAsync(feedUrl, _lastHeaders, CancellationToken.None).ConfigureAwait(false);
             await _kernel.PlayAsync(CancellationToken.None).ConfigureAwait(false);
-            _pool?.ConfirmWinnerLoaded();   // 装载确认账：竞速超时看护据此判已出画（起播竞争上岗修复）
+            // 整改红3（2026-12-09 老板令）：确认账改挂首帧上屏沿（OnFirstFrame→ConfirmWinnerLoaded）——
+            // 原挂在 Load+Play 返回沿，装载成功≠首帧上屏，假活源（能装不出画）骗过看护黑屏挂死
         }
         catch
         {
@@ -270,7 +275,9 @@ public sealed class PlaybackSession : IPlaybackSession
     /// 不等被动攒水。会话未停、未换台（池未被替换）才触发，走既有重建路径，封顶 3 次。</summary>
     private void OnRaceTimedOut(object? sender, EventArgs e)
     {
-        if (_stopped || Volatile.Read(ref _raceLoaded)) return;
+        // 整改红3（2026-12-09 老板令）：出画判据改挂 _everDrawn（真实首帧账）——原挂 _raceLoaded
+        //（装载账），假活源装载即置真，超时看护被假账骗过放弃看护→黑屏挂死
+        if (_stopped || _everDrawn) return;
         SetState(PlaybackState.Error, "race_timeout_频道暂不可用");
         var rebuild = Interlocked.Increment(ref _raceRebuildCount);
         if (rebuild > MaxRaceSilentRebuilds) return;
@@ -279,12 +286,14 @@ public sealed class PlaybackSession : IPlaybackSession
             try
             {
                 await Task.Delay(TimeSpan.FromSeconds(3), _clock).ConfigureAwait(false);   // 报错先上屏，3 秒后静默重建
-                if (_stopped || Volatile.Read(ref _raceLoaded)) return;
+                if (_stopped || _everDrawn) return;   // 整改红3：出画判据改挂真实首帧账
                 var pool = _pool;
                 if (pool is null || _state != PlaybackState.Error) return;   // 已换台/已恢复：静默重连作废
                 await DisposePoolAsync(pool).ConfigureAwait(false);          // 弃旧池（退订+幂等弃装）
                 if (_stopped || !ReferenceEquals(_pool, pool)) return;       // 换台沿：作废不重建
                 _pool = null;
+                Volatile.Write(ref _raceLoaded, false);   // 重竞速=重新竞选：清旧装载账，防新冠军被旧账挡死不上屏（2026-12-10 班次核实：重建沿 loads 永远不涨，假活源黑屏挂死根因之二）
+                _currentSource = null;   // 重竞速=重新上岗：清旧冠军账，防耗尽回退沿防重入闸挡死重装载
                 SetState(PlaybackState.Loading, "race_silent_rebuild");
                 await LoadSourceListAsync(CancellationToken.None).ConfigureAwait(false);
                 await StartTripleStandbyRaceAsync(CancellationToken.None).ConfigureAwait(false);
@@ -304,19 +313,38 @@ public sealed class PlaybackSession : IPlaybackSession
     {
         if (_stopped) return;
         if (Interlocked.CompareExchange(ref _failoverInFlight, 1, 0) != 0) return;   // 单飞守卫：与换线/自救互斥
+        var escalate = false;
         try
         {
             var rebuild = Interlocked.Increment(ref _stallRebuildCount);
             if (rebuild > MaxStallSilentRebuilds)
             {
+                // 整改红3（2026-12-09 老板令）：帧停升级沿先查热备——就绪热备无感换屏不黑屏，
+                // 没有就绪热备再退顺序换线（全停重装兜底）。升级动作在守卫释放后起跑（下方），
+                // Task 内重走单飞守卫——原写法 Task 与 finally 释放竞速，抢跑即被自家守卫挡掉，升级静默落空。
+                // 真根因（2026-12-10 班次核实）：升级沿在 try 内 return——C# 语义 finally 执行完方法即退出，
+                // 守卫释放后才派发的 Task.Run 是死代码，升级换线从未执行过（假活源黑屏挂死根因之一）。
+                // 修法：升级沿不 return，落 finally 后由 escalate 标志派发换线任务。
                 SessionTrace.Emit($"[会话] 断流静默重连封顶（{MaxStallSilentRebuilds} 次），升级换线：{reason}");
-                await ForceFailoverAsync(reason, ct).ConfigureAwait(false);
-                return;
+                escalate = true;
             }
-            SessionTrace.Emit($"[会话] 断流提前静默重连（第 {rebuild} 次，帧停沿换票重连）：{reason}");
-            await RebuildSameSourceAsync(ct).ConfigureAwait(false);
+            else
+            {
+                SessionTrace.Emit($"[会话] 断流提前静默重连（第 {rebuild} 次，帧停沿换票重连）：{reason}");
+                await RebuildSameSourceAsync(ct).ConfigureAwait(false);
+            }
         }
         finally { Interlocked.Exchange(ref _failoverInFlight, 0); }
+        if (!escalate) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                if (!await SwitchToStandbyAsync(reason, ct).ConfigureAwait(false))
+                    await ForceFailoverAsync(reason, ct).ConfigureAwait(false);
+            }
+            catch (Exception _ex) { SessionTrace.Emit($"[会话] 帧停升级换线失败交错误沿兜底：{_ex.Message}"); }
+        });
     }
 
     /// <summary>补位池耗尽沿（方案档五.3）：竞速未出画回退顺序装载；已出画在错误态重装载死源带退避。</summary>
@@ -325,8 +353,9 @@ public sealed class PlaybackSession : IPlaybackSession
 
     private async Task HandlePoolExhaustedAsync()
     {
+        SessionTrace.Emit($"[会话] 耗尽回退沿：everDrawn={_everDrawn} cur={_currentSource?.SourceId} state={_state}");
         if (_stopped) return;
-        if (!Volatile.Read(ref _raceLoaded))
+        if (!_everDrawn)   // 整改红3：出画判据改挂真实首帧账（原 _raceLoaded 装载账被假活源骗过）
         {
             // 竞速未出画且候选耗尽：回退顺序装载路径（评分序第一线直连起播），不空转等死
             if (_currentSource is not null) return;   // 防重入：回退沿重复触发不重复装载
@@ -568,6 +597,8 @@ public sealed class PlaybackSession : IPlaybackSession
                 _retryCountOnCurrentSource = 0;
             }
             await _kernel.StopAsync(CancellationToken.None).ConfigureAwait(false);
+            _onScreenSource = null;   // 整改红3：全停重装沿清真实上屏账（等新首帧再标）
+            Interlocked.Exchange(ref _bufferedStockMs, 0);   // 水位读数账随清（2026-12-09 老板令核水位账）：旧源读数不挂账到新源——界面读数/对准回退量不吃旧源假读数，等新源首个真实读数再记
             await PlayCurrentSourceAsync(ct).ConfigureAwait(false);
         }
         finally { Interlocked.Exchange(ref _failoverInFlight, 0); }
@@ -598,17 +629,18 @@ public sealed class PlaybackSession : IPlaybackSession
     /// </summary>
     internal async Task<bool> SwitchToStandbyAsync(string reason, CancellationToken ct)
     {
+        SessionTrace.Emit($"[会话] 换屏动作进入：stopped={_stopped} pool={_pool is not null}");
         if (_stopped || _pool is null) return false;
-        if (Interlocked.CompareExchange(ref _failoverInFlight, 1, 0) != 0) return false;
+        if (Interlocked.CompareExchange(ref _failoverInFlight, 1, 0) != 0) { SessionTrace.Emit("[会话] 换屏放弃：单飞守卫占用"); return false; }
         try
         {
             var nowMs = _clock.GetTimestampMs();
             var target = _pool.BestReadyStandby(_currentSource?.SourceId);
-            if (target is null) return false;   // 热备没出画不换（铁律 8）：弱灌继续观察，断流交错误沿兜底
+            if (target is null) { SessionTrace.Emit("[会话] 换屏放弃：无就绪热备在岗"); return false; }   // 热备没出画不换（铁律 8）：弱灌继续观察，断流交错误沿兜底
             // 换屏终检（老板 2026-12-06 令）：不同内容不换屏不占闸额度——单帧比对未过直接放弃
             // 本次换屏（热备抓到的可能是广告位/彩条等异内容），防快切闸额度留给真换屏
-            if (!ContentCertify.VerifyFrame(target.Source.Url)) return false;
-            if (!TryTakeFailoverSlot(nowMs)) return false;   // 防快切闸：滑窗内换屏达上限按住不切
+            if (!ContentCertify.VerifyFrame(target.Source.Url)) { SessionTrace.Emit("[会话] 换屏放弃：内容终检未过（异内容不换屏）"); return false; }
+            if (!TryTakeFailoverSlot(nowMs)) { SessionTrace.Emit("[会话] 换屏按住：防快切闸滑窗已满"); return false; }   // 防快切闸：滑窗内换屏达上限按住不切
             var from = _currentSource;
             var newSource = target.Source;
             var idx = _sources.FindIndex(s => s.SourceId == newSource.SourceId);
@@ -633,6 +665,7 @@ public sealed class PlaybackSession : IPlaybackSession
             {
                 _lastLoadedUrl = feedUrl;
                 _lastHeaders = headers;
+                _onScreenSource = newSource;   // 整改红3：原子切换激活沿=新画面已上屏，真实上屏账随记
                 _preloadedRoute = null;   // 预热实例已转正
                 _preDecodeActive = false;   // 按需解码账随清（预热路已弃）
                 _chasing = false;
@@ -643,6 +676,8 @@ public sealed class PlaybackSession : IPlaybackSession
             }
             // 降级：先停后建（内核不支持预装载或预装载/激活失败；Win 内核走此路）
             await _kernel.StopAsync(CancellationToken.None).ConfigureAwait(false);
+            _onScreenSource = null;   // 整改红3：全停重装沿清真实上屏账（等新首帧再标）
+            Interlocked.Exchange(ref _bufferedStockMs, 0);   // 水位读数账随清（2026-12-09 老板令核水位账）：旧源读数不挂账到新源——界面读数/对准回退量不吃旧源假读数，等新源首个真实读数再记
             _lastLoadedUrl = feedUrl;
             _lastHeaders = headers;
             _preloadedRoute = null;
@@ -862,6 +897,8 @@ public sealed class PlaybackSession : IPlaybackSession
             lock (_failoverTickMs) { _failoverTickMs.Enqueue(nowMs); }   // 只记真实换线，被闸按住的尝试不占额度
             RaiseLineAdvanced(from, _sources[_sourceIndex], _failoverCount, reason);
             await _kernel.StopAsync(CancellationToken.None).ConfigureAwait(false);
+        _onScreenSource = null;   // 整改红3：全停重装沿清真实上屏账（等新首帧再标）
+        Interlocked.Exchange(ref _bufferedStockMs, 0);   // 水位读数账随清（2026-12-09 老板令核水位账）：旧源读数不挂账到新源——界面读数/对准回退量不吃旧源假读数，等新源首个真实读数再记
             // 先对后播（先对后播批 2026-12-09）：对准账随装载入口前置挂账，出画即对准位置
             await PlayCurrentSourceAsync(ct, alignBackMs).ConfigureAwait(false);
         }
@@ -896,6 +933,8 @@ public sealed class PlaybackSession : IPlaybackSession
         }
         var alignBackMs = CaptureAlignBackMs();
         await _kernel.StopAsync(CancellationToken.None).ConfigureAwait(false);
+        _onScreenSource = null;   // 整改红3：全停重装沿清真实上屏账（等新首帧再标）
+        Interlocked.Exchange(ref _bufferedStockMs, 0);   // 水位读数账随清（2026-12-09 老板令核水位账）：旧源读数不挂账到新源——界面读数/对准回退量不吃旧源假读数，等新源首个真实读数再记
         SetState(PlaybackState.Loading, "manual_retry");
         _lastLoadedUrl = url;
         _lastHeaders = BuildLoadHeaders(_currentSource, url);
@@ -924,6 +963,8 @@ public sealed class PlaybackSession : IPlaybackSession
         _failoverCount++;
         RaiseLineAdvanced(from, _sources[lineIndex], _failoverCount, reason);
         await _kernel.StopAsync(CancellationToken.None).ConfigureAwait(false);
+        _onScreenSource = null;   // 整改红3：全停重装沿清真实上屏账（等新首帧再标）
+        Interlocked.Exchange(ref _bufferedStockMs, 0);   // 水位读数账随清（2026-12-09 老板令核水位账）：旧源读数不挂账到新源——界面读数/对准回退量不吃旧源假读数，等新源首个真实读数再记
         // 先对后播（先对后播批 2026-12-09）：对准账随装载入口前置挂账，出画即对准位置
         await PlayCurrentSourceAsync(ct, alignBackMs).ConfigureAwait(false);
     }
@@ -1075,6 +1116,8 @@ public sealed class PlaybackSession : IPlaybackSession
     {
         if (_stopped) return;
         _everDrawn = true;   // 出画账先记再走状态机（重复首帧事件也保账）
+        _onScreenSource = _currentSource;   // 整改红3：真实上屏账随首帧走（正播金字/列表高亮读此账）
+        _pool?.ConfirmWinnerLoaded();   // 整改红3：确认账挂首帧上屏沿——装载成功不算出画，画面真上屏才算
         Interlocked.Exchange(ref _fatalErrorStreak, 0);   // 出画即清连击账：恢复播放重新计（拍板③口径）
         Interlocked.Exchange(ref _stallRebuildCount, 0);   // 出画即清断流重连账：恢复播放重新计（同口径）
         if (_state == PlaybackState.Playing) return;
@@ -1202,6 +1245,8 @@ public sealed class PlaybackSession : IPlaybackSession
             _preDecodeActive = false;   // 按需解码账随清（预热路已弃）
             _chasing = false;
             await _kernel.StopAsync(CancellationToken.None).ConfigureAwait(false);
+            _onScreenSource = null;   // 整改红3：全停重装沿清真实上屏账（等新首帧再标）
+            Interlocked.Exchange(ref _bufferedStockMs, 0);   // 水位读数账随清（2026-12-09 老板令核水位账）：旧源读数不挂账到新源——界面读数/对准回退量不吃旧源假读数，等新源首个真实读数再记
             await _kernel.LoadAsync(newUrl, _lastHeaders, CancellationToken.None).ConfigureAwait(false);
             await _kernel.PlayAsync(CancellationToken.None).ConfigureAwait(false);
         }
@@ -1236,6 +1281,8 @@ public sealed class PlaybackSession : IPlaybackSession
             catch (Exception _ex) { SessionTrace.Emit($"[会话] 习惯统计失败不拖垮播放：{_ex.Message}"); }
         }
         _gate?.SetPlaybackActive(false);   // 停播清水位：资源闸回无播放口径
+        _onScreenSource = null;            // 整改红3：停机清真实上屏账（等新首帧再标，不虚标）
+        Interlocked.Exchange(ref _bufferedStockMs, 0);   // 水位读数账随清：停机不挂最后一条假读数
         _preloadedRoute = null;            // 停机清预热账（内核 Stop 已释放预装载实例）
         _preDecodeActive = false;   // 按需解码账随清（预热路已弃）
         _chasing = false;
