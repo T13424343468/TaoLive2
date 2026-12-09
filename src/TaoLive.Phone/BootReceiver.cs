@@ -10,7 +10,7 @@ namespace TaoLive.Phone;
 /// Android 3.1+ 停止状态拦截——首次开机自启生效前需手动启动过一次；
 /// 部分国产 ROM 默认拦第三方自启，TCL 雷鸟 ROM 以真机实测为准（设置页自启行长按可跳系统自启管理放行）。
 /// </summary>
-[BroadcastReceiver(Name = "com.taolive.phone.BootReceiver", Enabled = true, Exported = true, DirectBootAware = false,
+[BroadcastReceiver(Name = "com.taotv.shell.BootReceiver", Enabled = true, Exported = true, DirectBootAware = false,
     Permission = "android.permission.RECEIVE_BOOT_COMPLETED")]
 [IntentFilter(new[] { Intent.ActionBootCompleted })]
 public class BootReceiver : BroadcastReceiver

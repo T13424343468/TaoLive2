@@ -13,7 +13,7 @@ namespace TaoLive.Phone;
 /// 服务本身不碰播放器——进程活着、Activity 未销毁，播放与缓冲就不会停；
 /// 切回时画面原样接续（不重新起播、不重新缓冲），即「从水位接续点续播」。
 /// </summary>
-[Service(Name = "com.taolive.phone.KeepAliveService",
+[Service(Name = "com.taotv.shell.KeepAliveService",
          Enabled = true,
          Exported = false,
          ForegroundServiceType = ForegroundService.TypeMediaPlayback)]
@@ -58,7 +58,7 @@ public class KeepAliveService : Service
             ? new Notification.Builder(this, ChannelId)
             : new Notification.Builder(this);
         builder.SetSmallIcon(Resource.Drawable.ic_fg)
-               .SetContentTitle("TaoLive 播放中")
+               .SetContentTitle("TaoTV 播放中")
                .SetContentText($"正在播放：{title}（切后台不断流，回来接着看）")
                .SetOngoing(true)
                .SetContentIntent(pi);

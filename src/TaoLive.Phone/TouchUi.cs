@@ -561,7 +561,7 @@ public partial class MainActivity
         string clock = PictureClock(buffered);
         bool hasNow = _epgNowTitle is { } t && t.Length > 0;
         bool hasNext = _epgNextText is { } n && n.Length > 0;
-        _cbTitle.Text = ch is null ? "TaoLive" : ch.Name;
+        _cbTitle.Text = ch is null ? "TaoTV" : ch.Name;
         // vc131 老板令：节目单整块——当前+接下来合并单块文本，左对齐换行（原两段分挂退场）
         string epg = hasNow ? _epgNowTitle! : "";
         if (hasNext) epg = (epg.Length > 0 ? epg + " " : "") + $"· 接下来：{_epgNextText}";

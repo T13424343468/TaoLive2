@@ -21,8 +21,8 @@ namespace TaoLive.Phone;
 /// </summary>
 public partial class MainActivity
 {
-    private const string PipActionPrev = "com.taolive.phone.PIP_PREV";
-    private const string PipActionNext = "com.taolive.phone.PIP_NEXT";
+    private const string PipActionPrev = "com.taotv.shell.PIP_PREV";
+    private const string PipActionNext = "com.taotv.shell.PIP_NEXT";
     private const int PipRequestPrev = 20471;
     private const int PipRequestNext = 20472;
 
@@ -228,7 +228,7 @@ public partial class MainActivity
     }
 
     /// <summary>小窗 RemoteAction 接收器（定稿条目 4）：收到上一台/下一台广播走既有 SwitchChannel 链路。</summary>
-    [BroadcastReceiver(Name = "com.taolive.phone.PipActionReceiver", Enabled = true, Exported = false)]
+    [BroadcastReceiver(Name = "com.taotv.shell.PipActionReceiver", Enabled = true, Exported = false)]
     private sealed class PipActionReceiver : BroadcastReceiver
     {
         public override void OnReceive(Context? context, Intent? intent)

@@ -19,9 +19,9 @@
        OnBackInvokedCallback、不跑返回动画，手势回落 OnBackPressed/KEYCODE_BACK 原路），
        滑一次=关层/回上级，画两次只留给系统退出。 -->
   <!-- 备份还原闸（老板 2026-12-03 00:4x 真机截图令）：allowBackup 默认开，卸载重装时系统把
-       旧库 taolive.db 原样还原，清退批移出的央1错挂源随之复活、预置库永远落不了位——
+       旧库原样还原（现 taotv.db），清退批移出的央1错挂源随之复活、预置库永远落不了位——
        直播台单无云备份价值，整机关备份（含 D2D 与 OEM 侧通道），库随卸载真清零。 -->
-  <application android:label="TaoLive" android:icon="@mipmap/ic_launcher"
+  <application android:label="TaoTV" android:icon="@mipmap/ic_launcher"
                android:theme="@style/TaoLiveTheme"
                android:allowBackup="false"
                android:enableOnBackInvokedCallback="false"

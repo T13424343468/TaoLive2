@@ -13,7 +13,7 @@
     <EmbeddedResource Include="BuiltinBackupSeed.json" />
     <EmbeddedResource Include="BuiltinAuditSeed1203.json" />
     <EmbeddedResource Include="BuiltinAuditSeed1203b.json" />
-    <EmbeddedResource Include="Resources/prebuilt_taolive.db" Condition="Exists('Resources/prebuilt_taolive.db')" />
+    <EmbeddedResource Include="Resources/prebuilt_taotv.db" Condition="Exists('Resources/prebuilt_taotv.db')" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../TaoLive.Shim/TaoLive.Shim.csproj" />

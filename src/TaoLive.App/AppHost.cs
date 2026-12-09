@@ -29,7 +29,7 @@ public static class AppHost
         if (Initialized) return;
 
         Directory.CreateDirectory(dbDir);
-        var dbPath = Path.Combine(dbDir, "taolive.db");
+        var dbPath = Path.Combine(dbDir, "taotv.db");
         // 预置库随包落位（秒开即用 2026-12-02 老板令「建库建表提前建好，装好就有」）：
         // 首装从包内拷出预生成库（建表+种子+指纹已落好，毫秒级文件拷贝），零建库零灌种；
         // 升级装机保留用户库（收藏/观看账不丢），种子差异走下方指纹比对补灌；
@@ -221,7 +221,7 @@ public static class AppHost
         if (File.Exists(dbPath)) return; // 升级装机：保留用户库
         var asm = typeof(AppHost).Assembly;
         var name = asm.GetManifestResourceNames()
-            .FirstOrDefault(n => n.EndsWith("prebuilt_taolive.db", StringComparison.Ordinal));
+            .FirstOrDefault(n => n.EndsWith("prebuilt_taotv.db", StringComparison.Ordinal));
         if (name is null) return; // 无预置资源（开发期）：走现场建库兜底
         using var stream = asm.GetManifestResourceStream(name)!;
         using var output = new FileStream(dbPath, FileMode.CreateNew, FileAccess.Write);

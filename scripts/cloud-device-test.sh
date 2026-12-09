@@ -7,7 +7,7 @@
 # 弹窗输入用 ASCII（adb input text 不支持中文）；合集页列表按名称序，重命名/删除用 nth 定位。
 set -u
 mkdir -p shots
-APK=src/TaoLive2.Shell/bin/Debug/net10.0-android36.0/android-x64/com.taolive2.shell-Signed.apk
+APK=src/TaoLive2.Shell/bin/Debug/net10.0-android36.0/android-x64/com.taotv.shell-Signed.apk
 FAIL=0
 declare -A SEGRED
 
@@ -103,7 +103,7 @@ tap_switch(){
 # ---------- S0 准备：安装·启动·SAF 目录授权 ----------
 seg S0 "准备：安装·启动·SAF目录授权"
 adb install -r "$APK" || { echo "RED: install failed"; exit 1; }
-adb shell monkey -p com.taolive2.shell -c android.intent.category.LAUNCHER 1 >/dev/null
+adb shell monkey -p com.taotv.shell -c android.intent.category.LAUNCHER 1 >/dev/null
 sleep 8
 adb logcat -d > shots/logcat-launch.txt 2>&1 || true
 shot 00-launch
@@ -122,14 +122,14 @@ if python3 scripts/tapfind.py "Can't use this folder" >/dev/null 2>&1 || python3
   dump; NB=$(python3 scripts/tapfind.py "CREATE NEW FOLDER" 2>/dev/null || true)
   if [ -n "$NB" ]; then
     adb shell input tap $NB; sleep 2
-    type_dialog S0 "TaoLiveRoot" "OK"
+    type_dialog S0 "TaoTVRoot" "OK"
     dump; OKB=$(python3 scripts/tapfind.py "CREATE" 2>/dev/null || python3 scripts/tapfind.py "OK" 2>/dev/null || true)
     if [ -n "$OKB" ]; then adb shell input tap $OKB; sleep 2; fi
   fi
 fi
 dump; FB=$(python3 scripts/tapfind.py "USE THIS FOLDER" 2>/dev/null || python3 scripts/tapfind.py "使用此文件夹" 2>/dev/null || true)
 if [ -n "$FB" ]; then adb shell input tap $FB; sleep 2; else red S0 "选择器无 USE THIS FOLDER"; fi
-# Run#43 实锤：选完文件夹弹系统授权框（Allow TaoLive 2.0 to access files in TaoLiveRoot?），点 ALLOW
+# Run#43 实锤：选完文件夹弹系统授权框（Allow TaoLive 2.0 to access files in TaoTVRoot?），点 ALLOW
 dump; AB=$(python3 scripts/tapfind.py "ALLOW" 2>/dev/null || true)
 if [ -n "$AB" ]; then adb shell input tap $AB; sleep 2; echo "TAP[S0]: ALLOW"; fi
 dump; if python3 scripts/tapfind.py "content://" >/dev/null 2>&1; then grn S0 "录制总目录已授权"; else red S0 "目录授权未生效"; fi
@@ -158,7 +158,7 @@ seg S2 "合集管理：新建·重命名·删除"
 tap S2 "合集"
 tap S2 "＋ 新建合集" 2
 type_dialog S2 "CloudTmp"
-wait_txt "CloudTmp" 5 && grn S2 "新建合集" || { red S2 "新建合集未出现"; shot diag-S2-after-fail; echo "== SAF 总目录地面真相（Run#48 实锤：确定回调已触发、无 FAIL 日志，验目录是否真建成）"; adb shell ls -la /sdcard/Download/TaoLiveRoot/ 2>&1; adb logcat -d | grep -E "TaoLive2Shell" > shots/logcat-S2.txt 2>&1 || true; adb logcat -d > shots/logcat-S2-full.txt 2>&1 || true; }
+wait_txt "CloudTmp" 5 && grn S2 "新建合集" || { red S2 "新建合集未出现"; shot diag-S2-after-fail; echo "== SAF 总目录地面真相（Run#48 实锤：确定回调已触发、无 FAIL 日志，验目录是否真建成）"; adb shell ls -la /sdcard/Download/TaoTVRoot/ 2>&1; adb logcat -d | grep -E "TaoTVShell" > shots/logcat-S2.txt 2>&1 || true; adb logcat -d > shots/logcat-S2-full.txt 2>&1 || true; }
 shot 02-album-created
 tap S2 "重命名" 2
 type_dialog S2 "CloudTmp2"
@@ -185,7 +185,7 @@ if [ "$DELD" != "1" ]; then
     if python3 scripts/tapfind.py "CloudTmp2" >/dev/null 2>&1; then sleep 2; else DELD=1; break; fi
   done
 fi
-if [ "$DELD" = "1" ]; then grn S2 "删除合集"; else red S2 "删除合集未生效"; shot diag-S2-del-fail; echo "== SAF 总目录地面真相："; adb shell ls -la /sdcard/Download/TaoLiveRoot/ 2>&1; adb logcat -d | grep -E "TaoLive2Shell" > shots/logcat-S2.txt 2>&1 || true; fi
+if [ "$DELD" = "1" ]; then grn S2 "删除合集"; else red S2 "删除合集未生效"; shot diag-S2-del-fail; echo "== SAF 总目录地面真相："; adb shell ls -la /sdcard/Download/TaoTVRoot/ 2>&1; adb logcat -d | grep -E "TaoTVShell" > shots/logcat-S2.txt 2>&1 || true; fi
 shot 02c-album-deleted
 
 # ---------- S3 录制文件：回放·重命名·删除全链路 ----------
@@ -194,9 +194,9 @@ tap S3 "＋ 新建合集" 2
 type_dialog S3 "CloudAlbum"
 wait_txt "CloudAlbum" 5 || red S3 "建合集失败"
 # 种子文件灌进合集目录（清单+分片；回放链路验页面与句柄，解码不判红）
-adb shell mkdir -p /sdcard/Download/TaoLiveRoot/CloudAlbum
-adb shell "printf '#EXTM3U\n#EXTINF:10,\nseg-001.ts\n' > /sdcard/Download/TaoLiveRoot/CloudAlbum/playlist.m3u8"
-adb shell dd if=/dev/urandom of=/sdcard/Download/TaoLiveRoot/CloudAlbum/seg-001.ts bs=1024 count=512 2>/dev/null
+adb shell mkdir -p /sdcard/Download/TaoTVRoot/CloudAlbum
+adb shell "printf '#EXTM3U\n#EXTINF:10,\nseg-001.ts\n' > /sdcard/Download/TaoTVRoot/CloudAlbum/playlist.m3u8"
+adb shell dd if=/dev/urandom of=/sdcard/Download/TaoTVRoot/CloudAlbum/seg-001.ts bs=1024 count=512 2>/dev/null
 # 重进合集页刷新实扫
 tap S3 "返回"; tap S3 "合集"
 tapo S3 "CloudAlbum" 1
@@ -241,7 +241,7 @@ if [ -n "$PB" ]; then
       if ! dump; then sleep 2; continue; fi  # dump 全败不算「已删除」，宁红勿假绿
       if python3 scripts/tapfind.py "renamed.m3u8" >/dev/null 2>&1; then sleep 2; else DELF=1; break; fi
     done
-    if [ "$DELF" = "1" ]; then grn S3 "删除文件落账"; else red S3 "删除文件未生效"; adb logcat -d | grep -E "TaoLive2Shell" > shots/logcat-S3.txt 2>&1 || true; fi
+    if [ "$DELF" = "1" ]; then grn S3 "删除文件落账"; else red S3 "删除文件未生效"; adb logcat -d | grep -E "TaoTVShell" > shots/logcat-S3.txt 2>&1 || true; fi
     shot 04i-file-deleted
   else red S3 "重命名后无 ▶ 可点"; fi
   adb shell input keyevent 4; sleep 1
@@ -309,7 +309,7 @@ tapo S6 "已预约" 2; shot 07b-guide-booked
 # Run#48 实锤：「录制任务」入口在主页顶栏，当前停在节目单页 → MISS。先返回主页再进录制任务
 tap S6 "返回" 2
 tap S6 "录制任务" 2
-find_txt "预约中" && grn S6 "预约落账" || { red S6 "预约未落账"; shot diag-S6-after-fail; adb logcat -d | grep -E "TaoLive2Shell" > shots/logcat-S6.txt 2>&1 || true; adb logcat -d > shots/logcat-S6-full.txt 2>&1 || true; }
+find_txt "预约中" && grn S6 "预约落账" || { red S6 "预约未落账"; shot diag-S6-after-fail; adb logcat -d | grep -E "TaoTVShell" > shots/logcat-S6.txt 2>&1 || true; adb logcat -d > shots/logcat-S6-full.txt 2>&1 || true; }
 shot 07c-task-booked
 tap S6 "返回"
 

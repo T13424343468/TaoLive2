@@ -27,7 +27,7 @@ namespace TaoLive2.Shell;
 /// 材质：水玻璃·瓷釉（InkGlass，原型 v3.3 口径）。
 /// 2026-12-08「全部真实接入」令：录制引擎/账本/存储/EPG/收藏/诊断操作全部真实接线，演示档退役。
 /// </summary>
-[Activity(Label = "TaoLive 2.0", MainLauncher = true, Exported = true,
+[Activity(Label = "TaoTV", MainLauncher = true, Exported = true,
     LaunchMode = LaunchMode.SingleTask,
     Theme = "@android:style/Theme.Material.Light.NoActionBar",
     ScreenOrientation = ScreenOrientation.Portrait,
@@ -247,7 +247,7 @@ public class MainActivity : Activity
         top.SetGravity(GravityFlags.CenterVertical);
         top.SetPadding((int)InkGlass.Dp(this, 14), (int)InkGlass.Dp(this, 10), (int)InkGlass.Dp(this, 14), (int)InkGlass.Dp(this, 8));
         top.Background = InkGlass.GlassBar(this);
-        top.AddView(Text("TaoLive", 19, InkGlass.Ink, bold: true));
+        top.AddView(Text("TaoTV", 19, InkGlass.Ink, bold: true));
         top.AddView(Text(" 2.0", 19, InkGlass.Azure, bold: true));
         var space = new View(this);
         top.AddView(space, new LinearLayout.LayoutParams(0, 1, 1f));
@@ -622,7 +622,7 @@ public class MainActivity : Activity
         btns.AddView(Pill("确定", () =>
         {
             var v = input.Text?.Trim();
-            Android.Util.Log.Info("TaoLive2Shell", $"PromptText 确定 v='{v}'"); // 云测链路实锤用
+            Android.Util.Log.Info("TaoTVShell", $"PromptText 确定 v='{v}'"); // 云测链路实锤用
             if (!string.IsNullOrEmpty(v)) onOk(v);
             CloseSheet();
         }));
@@ -831,7 +831,7 @@ public class MainActivity : Activity
         {
             // 版本卡
             var ver = GlassCard();
-            ver.AddView(Text("TaoLive 2.0 新壳", 18, InkGlass.Ink, bold: true));
+            ver.AddView(Text("TaoTV 新壳", 18, InkGlass.Ink, bold: true));
             ver.AddView(Text("原型 v0.1 · 材质 水玻璃·瓷釉 v3.3", 12, InkGlass.Ink3));
             ver.AddView(Gap(6));
             ver.AddView(Text("壳层：新主界面 + 节目单 + 定时录制 + 合集管理；直播播放内核随常规版整体搬入（IPlaybackHost 缝）。", 12, InkGlass.Ink2));
@@ -864,7 +864,7 @@ public class MainActivity : Activity
 
 
     // ---------- 诊断日志（源码三页签 + 三常驻钮；操作钮全部真实接线） ----------
-    private static string LogPath => Path.Combine(Application.Context!.FilesDir!.AbsolutePath!, "taolive_crash.log");
+    private static string LogPath => Path.Combine(Application.Context!.FilesDir!.AbsolutePath!, "taotv_crash.log");
 
     private static string LogTail(int maxBytes = 8192)
     {
@@ -925,7 +925,7 @@ public class MainActivity : Activity
                 return box;
             }
             panes["run"] = LogBox("23:41:02  起播 CCTV-1 综合 · 线路 1/2 · 预检握手通过\n23:41:05  首帧出画 · 开画闸放行 · 用时 2.8s\n23:41:36  水位稳定（14s）· 码率 12.4Mbps\n23:52:10  换台 CCTV-5 体育 · 邻台预取命中\n23:52:13  首帧出画 · 用时 2.2s\n00:03:47  取流重试 1 次 · 自动恢复");
-            // 崩溃日志真读（taolive_crash.log 内异常行；无记录出「近 7 天无崩溃记录」）
+            // 崩溃日志真读（taotv_crash.log 内异常行；无记录出「近 7 天无崩溃记录」）
             panes["crash"] = LogBox(CrashLines());
             var self = new LinearLayout(this) { Orientation = Orientation.Vertical };
             AddCheck(self, "✓", "网络连通", "WiFi · 网关可达 · DNS 正常", unchecked((int)0xFF2E7D32));
@@ -947,7 +947,7 @@ public class MainActivity : Activity
         });
     }
 
-    /// <summary>崩溃行提取（taolive_crash.log 内 Exception/崩溃/未捕获行；无则出无记录口径）。</summary>
+    /// <summary>崩溃行提取（taotv_crash.log 内 Exception/崩溃/未捕获行；无则出无记录口径）。</summary>
     private static string CrashLines()
     {
         try
@@ -966,7 +966,7 @@ public class MainActivity : Activity
     {
         var cm = GetSystemService(ClipboardService) as ClipboardManager;
         if (cm is null) { ShowToast(this, "剪贴板不可用"); return; }
-        cm.PrimaryClip = ClipData.NewPlainText("TaoLive日志", LogTail());
+        cm.PrimaryClip = ClipData.NewPlainText("TaoTV日志", LogTail());
         ShowToast(this, "日志已复制到剪贴板");
     }
 
@@ -1128,12 +1128,12 @@ public class MainActivity : Activity
             try
             {
                 var st = RecStorage.Open(this);
-                if (st is null) Android.Util.Log.Info("TaoLive2Shell", "CreateAlbum SKIP: storage null"); // 云测链路实锤用
-                else { var h = st.CreateAlbum(name); Android.Util.Log.Info("TaoLive2Shell", "CreateAlbum OK: " + h); } // 云测链路实锤用
+                if (st is null) Android.Util.Log.Info("TaoTVShell", "CreateAlbum SKIP: storage null"); // 云测链路实锤用
+                else { var h = st.CreateAlbum(name); Android.Util.Log.Info("TaoTVShell", "CreateAlbum OK: " + h); } // 云测链路实锤用
             }
             catch (Exception ex)
             {
-                Android.Util.Log.Info("TaoLive2Shell", "CreateAlbum FAIL: " + ex.Message); // 云测链路实锤用
+                Android.Util.Log.Info("TaoTVShell", "CreateAlbum FAIL: " + ex.Message); // 云测链路实锤用
                 ShowToast(this, "建合集失败：" + ex.Message);
             }
             RenderAlbums();
@@ -1191,11 +1191,11 @@ public class MainActivity : Activity
             new[] { $"确认删除 · {playables.Count} 个录制文件 · {FmtBytes(bytes)}" },
             _ =>
             {
-                Android.Util.Log.Info("TaoLive2Shell", "DeleteAlbum onPick"); // 云测链路实锤用（Run#50：ok 日志缺失，先实锤 onPick 是否触发）
+                Android.Util.Log.Info("TaoTVShell", "DeleteAlbum onPick"); // 云测链路实锤用（Run#50：ok 日志缺失，先实锤 onPick 是否触发）
                 try { storage.DeleteAlbum(a.Handle); }
                 catch (Exception ex)
                 {
-                    Android.Util.Log.Info("TaoLive2Shell", "DeleteAlbum EX: " + ex.Message); // 云测链路实锤用
+                    Android.Util.Log.Info("TaoTVShell", "DeleteAlbum EX: " + ex.Message); // 云测链路实锤用
                     ShowToast(this, "删除失败：" + ex.Message);
                 }
                 RenderAlbums();

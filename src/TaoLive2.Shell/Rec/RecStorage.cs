@@ -49,7 +49,7 @@ public sealed class RecStorage
         try
         {
             Directory.CreateDirectory(path);
-            var probe = Path.Combine(path, ".taolive_probe");
+            var probe = Path.Combine(path, ".taotv_probe");
             File.WriteAllText(probe, "1");
             File.Delete(probe);
             return true;
@@ -122,7 +122,7 @@ public sealed class RecStorage
         {
             if (Android.Net.Uri.Parse(albumHandle) is not { } dirU) throw new IOException("合集句柄失效");
             var renamed = DocumentsContract.RenameDocument(_ctx.ContentResolver!, dirU, newName);
-            Android.Util.Log.Info("TaoLive2Shell", $"RenameAlbum ok={renamed is not null}"); // 云测链路实锤用
+            Android.Util.Log.Info("TaoTVShell", $"RenameAlbum ok={renamed is not null}"); // 云测链路实锤用
         }
         else
         {
@@ -140,11 +140,11 @@ public sealed class RecStorage
         {
             if (Android.Net.Uri.Parse(albumHandle) is { } uri)
             {
-                Android.Util.Log.Info("TaoLive2Shell", "DeleteAlbum begin: " + albumHandle); // 云测链路实锤用（Run#50：ok 日志缺失，需分辨 onPick 未触发 / Parse 失败 / DeleteDocument 抛异常）
+                Android.Util.Log.Info("TaoTVShell", "DeleteAlbum begin: " + albumHandle); // 云测链路实锤用（Run#50：ok 日志缺失，需分辨 onPick 未触发 / Parse 失败 / DeleteDocument 抛异常）
                 var ok = DocumentsContract.DeleteDocument(_ctx.ContentResolver!, uri);
-                Android.Util.Log.Info("TaoLive2Shell", $"DeleteAlbum ok={ok}"); // 云测链路实锤用（Run#49：确认删除后合集仍在、无异常 toast）
+                Android.Util.Log.Info("TaoTVShell", $"DeleteAlbum ok={ok}"); // 云测链路实锤用（Run#49：确认删除后合集仍在、无异常 toast）
             }
-            else Android.Util.Log.Info("TaoLive2Shell", "DeleteAlbum SKIP: uri parse null"); // 云测链路实锤用
+            else Android.Util.Log.Info("TaoTVShell", "DeleteAlbum SKIP: uri parse null"); // 云测链路实锤用
         }
         else if (Directory.Exists(albumHandle)) Directory.Delete(albumHandle, true);
     }
@@ -157,7 +157,7 @@ public sealed class RecStorage
             if (Android.Net.Uri.Parse(fileHandle) is { } uri)
             {
                 var ok = DocumentsContract.DeleteDocument(_ctx.ContentResolver!, uri);
-                Android.Util.Log.Info("TaoLive2Shell", $"DeleteFile ok={ok}"); // 云测链路实锤用
+                Android.Util.Log.Info("TaoTVShell", $"DeleteFile ok={ok}"); // 云测链路实锤用
             }
         }
         else if (File.Exists(fileHandle)) File.Delete(fileHandle);

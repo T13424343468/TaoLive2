@@ -10,15 +10,15 @@ namespace TaoLive2.Shell.Rec;
 /// （可折叠不发声，PRD「后台静默」修正为「低打扰」口径）；通知随录制进度刷新，回应用=回壳。
 /// 无录制任务时自撤（Sync 统一出入口）。服务本身不碰录制引擎——引擎在进程内泵上，服务只持进程与通知。
 /// </summary>
-[Service(Name = "com.taolive2.shell.RecForegroundService",
+[Service(Name = "com.taotv.shell.RecForegroundService",
          Enabled = true,
          Exported = false,
          ForegroundServiceType = ForegroundService.TypeMediaPlayback)]
 public class RecForegroundService : Service
 {
     private const int NotifyId = 3041;
-    private const string ChannelId = "taolive2_recording";
-    private const string DoneChannelId = "taolive2_rec_done";
+    private const string ChannelId = "taotv_recording";
+    private const string DoneChannelId = "taotv_rec_done";
 
     public override IBinder? OnBind(Intent? intent) => null;
 
@@ -129,7 +129,7 @@ public class RecForegroundService : Service
 /// 开机恢复接收器（PRD 4.1 重启恢复口径）：开机扫描「预约中/录制中」任务——未过期重新调度，
 /// 已错过标记失败原因。扫描逻辑在调度器 RecoverAsync（EnsureStarted 触发），本接收器只点火。
 /// </summary>
-[BroadcastReceiver(Name = "com.taolive2.shell.RecBootReceiver", Enabled = true, Exported = true)]
+[BroadcastReceiver(Name = "com.taotv.shell.RecBootReceiver", Enabled = true, Exported = true)]
 [IntentFilter(new[] { Intent.ActionBootCompleted, Intent.ActionMyPackageReplaced })]
 public class RecBootReceiver : BroadcastReceiver
 {

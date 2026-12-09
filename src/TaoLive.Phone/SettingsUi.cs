@@ -331,7 +331,7 @@ public partial class MainActivity
     {
         try
         {
-            var path = new Java.IO.File(FilesDir!, "taolive_crash.log");
+            var path = new Java.IO.File(FilesDir!, "taotv_crash.log");
             if (!path.Exists()) { ShowToast("暂无日志文件"); return; }
             _ = Task.Run(() =>
             {
@@ -342,7 +342,7 @@ public partial class MainActivity
                     try
                     {
                         var cm = GetSystemService(ClipboardService) as Android.Content.ClipboardManager;
-                        cm!.PrimaryClip = Android.Content.ClipData.NewPlainText("TaoLive 日志", text); // Xamarin 绑定：PrimaryClip 属性 setter
+                        cm!.PrimaryClip = Android.Content.ClipData.NewPlainText("TaoTV 日志", text); // Xamarin 绑定：PrimaryClip 属性 setter
                         ShowToast("已复制");
                     }
                     catch (Exception ex)
@@ -369,7 +369,7 @@ public partial class MainActivity
         try
         {
             var uri = Android.Net.Uri.Parse(
-                "content://com.android.externalstorage.documents/document/primary:Android/data/com.taolive.phone/files");
+                "content://com.android.externalstorage.documents/document/primary:Android/data/" + Application.Context!.PackageName + "/files");
             try
             {
                 StartActivity(new Intent(Intent.ActionView).SetData(uri).AddFlags(ActivityFlags.NewTask));
@@ -423,14 +423,14 @@ public partial class MainActivity
     /// <summary>台账尾扫安全读：文件没了（被清）按空账，不挡页签。</summary>
     private string ReadLogTailSafe(int maxBytes)
     {
-        var path = new Java.IO.File(FilesDir!, "taolive_crash.log");
+        var path = new Java.IO.File(FilesDir!, "taotv_crash.log");
         return path.Exists() ? ReadLogTail(path.AbsolutePath!, maxBytes) : "（暂无运行台账）";
     }
 
     /// <summary>崩溃日志尾扫：64KB 截尾视图。</summary>
     private string ReadCrashTail()
     {
-        var path = new Java.IO.File(FilesDir!, "taolive_crash.log");
+        var path = new Java.IO.File(FilesDir!, "taotv_crash.log");
         if (!path.Exists()) return "（暂无崩溃日志）";
         var text = ReadLogTail(path.AbsolutePath!, 64 * 1024);
         return text.Length > 16000 ? "…\n" + text[^16000..] : text;
@@ -580,7 +580,7 @@ public partial class MainActivity
             : "! 开画闸：读数不可靠（重接/换票/准备期）");
         // 运行日志
         string tail = "";
-        try { tail = DiagLog.ReadTail(System.IO.Path.Combine(FilesDir!.AbsolutePath!, "taolive_crash.log"), 256 * 1024); }
+        try { tail = DiagLog.ReadTail(System.IO.Path.Combine(FilesDir!.AbsolutePath!, "taotv_crash.log"), 256 * 1024); }
         catch { }
         int failCount = 0, crashCount = 0;
         foreach (var line in tail.Split('\n'))
@@ -1226,9 +1226,9 @@ public partial class MainActivity
             }
             catch
             {
-                body = "TaoLive · Apache License 2.0\n\n许可文本缺失（NOTICE.txt 未随包），完整条款见项目仓库 LICENSE 文件。";
+                body = "TaoTV · Apache License 2.0\n\n许可文本缺失（NOTICE.txt 未随包），完整条款见项目仓库 LICENSE 文件。";
             }
-            var (box, pad, bodyWrap) = BuildOverlayPanel("关于：TaoLive", body, out var scroll);
+            var (box, pad, bodyWrap) = BuildOverlayPanel("关于：TaoTV", body, out var scroll);
             var btns = new LinearLayout(this) { Orientation = Orientation.Horizontal };
             var close = new TextView(this) { Text = "关闭", Gravity = GravityFlags.Center };
             close.SetPadding(pad, Dp(14), pad, Dp(14));
@@ -1408,7 +1408,7 @@ public partial class MainActivity
             {
                 try
                 {
-                    var path = new Java.IO.File(FilesDir!, "taolive_crash.log");
+                    var path = new Java.IO.File(FilesDir!, "taotv_crash.log");
                     if (path.Exists()) System.IO.File.Delete(path.AbsolutePath!);
                     ShowToast("崩溃日志已清空");
                 }
@@ -1532,7 +1532,7 @@ public partial class MainActivity
             CloseSettingsPanel();
 
             // 后台读台账尾扫并聚合（原型 05 节性能口径），读前判文件还在
-            string logPath = System.IO.Path.Combine(FilesDir!.AbsolutePath!, "taolive_crash.log");
+            string logPath = System.IO.Path.Combine(FilesDir!.AbsolutePath!, "taotv_crash.log");
             _ = Task.Run(() =>
             {
                 string stats;
@@ -1622,7 +1622,7 @@ public partial class MainActivity
 
         // 运行日志：从日志尾部统计现成打点（无日志文件按空账计，不挡诊断页）
         string tail = "";
-        try { tail = DiagLog.ReadTail(System.IO.Path.Combine(FilesDir!.AbsolutePath!, "taolive_crash.log"), 256 * 1024); }
+        try { tail = DiagLog.ReadTail(System.IO.Path.Combine(FilesDir!.AbsolutePath!, "taotv_crash.log"), 256 * 1024); }
         catch { }
         int failCount = 0, crashCount = 0;
         foreach (var line in tail.Split('\n'))

@@ -5,7 +5,7 @@ namespace TaoLive.Phone;
 
 /// <summary>
 /// 崩溃拦截网（2.0 自建，口径照 vc53）：任何未捕获异常先落日志再放行，崩溃原因可查可报。
-/// 日志写在应用私有目录 taolive_crash.log；写入前 1MB 两代轮转封顶，绝不限时占满存储。
+/// 日志写在应用私有目录 taotv_crash.log；写入前 1MB 两代轮转封顶，绝不限时占满存储。
 /// 主线程只入队（有界，满了丢新条），后台定时器每秒攒批一次写入——磁盘 IO 不占主线程；
 /// 进程即死路径（未捕获异常处理器）走 RecordNow 同步落盘——进程来不及等批量。
 /// </summary>
@@ -33,7 +33,7 @@ public static class CrashNet
     /// 空引用快路径，劫持=每个空引用异常都变进程死亡，绝不能碰）。</summary>
     public static void Install()
     {
-        Record($"[启动] TaoLive {VersionTag()} 进程启动——此行起日志归属该包（vc99 令：日志自证版本，杜绝新旧包混淆）");
+        Record($"[启动] TaoTV {VersionTag()} 进程启动——此行起日志归属该包（vc99 令：日志自证版本，杜绝新旧包混淆）");
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
             var text = $"未捕获异常 {e.ExceptionObject}";
@@ -96,7 +96,7 @@ public static class CrashNet
                 }
             }
             catch { } // 台账读不到只影响报告完整度
-            var report = $"TaoLive {VersionTag()} 上次崩溃现场\n" +
+            var report = $"TaoTV {VersionTag()} 上次崩溃现场\n" +
                          $"{Android.OS.Build.Manufacturer} {Android.OS.Build.Model} Android {Android.OS.Build.VERSION.Release}\n" +
                          $"{markerText}\n---- 崩溃前台账（最后一步=死因线索）----\n{tail}";
             // v25 老板令 2026-12-08「自动复制剪切板去掉」：剪贴板通道撤除，报告只走提示+文件两通道
@@ -106,7 +106,7 @@ public static class CrashNet
                 var h = new Android.OS.Handler(Android.OS.Looper.MainLooper!);
                 h.Post(() =>
                 {
-                    try { Android.Widget.Toast.MakeText(global::Android.App.Application.Context!, "检测到上次异常退场，报告已存到 taolive_crash_report.txt", Android.Widget.ToastLength.Long)!.Show(); } catch { }
+                    try { Android.Widget.Toast.MakeText(global::Android.App.Application.Context!, "检测到上次异常退场，报告已存到 taotv_crash_report.txt", Android.Widget.ToastLength.Long)!.Show(); } catch { }
                 });
             }
             catch { }
@@ -114,7 +114,7 @@ public static class CrashNet
             try
             {
                 var ext = global::Android.App.Application.Context!.GetExternalFilesDir(null);
-                if (ext is not null) File.WriteAllText(Path.Combine(ext.AbsolutePath!, "taolive_crash_report.txt"), report);
+                if (ext is not null) File.WriteAllText(Path.Combine(ext.AbsolutePath!, "taotv_crash_report.txt"), report);
             }
             catch { }
             Record("[取证] 上次崩溃报告已投递：提示+外部文件（剪贴板通道已撤）");
@@ -287,7 +287,7 @@ public static class CrashNet
     }
 
     static string LogPath() =>
-        Path.Combine(global::Android.App.Application.Context!.FilesDir!.AbsolutePath!, "taolive_crash.log");
+        Path.Combine(global::Android.App.Application.Context!.FilesDir!.AbsolutePath!, "taotv_crash.log");
 }
 
 /// <summary>
