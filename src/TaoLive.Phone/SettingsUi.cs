@@ -441,11 +441,12 @@ public partial class MainActivity
     // 台账行本身无级别字段，按内容关键词判级（启发式，判级偏保守只影响颜色不影响内容）。
 
     /// <summary>v26 原型级别色：I 信息=原型 azure、W 警告=原型 gold、E 错误=原型 cin。</summary>
-    private const string LevelColorInfo = "#5E9EDE";
-    private const string LevelColorWarn = "#C9A86A";
-    private const string LevelColorError = "#E07856";
+    // 2026-12-09 看得清令：级别色改主题随动令牌（浅色白底原浅蓝/浅金/浅橙看不清），深色原值不动
+    private static string LevelColorInfo => InkTranslucency.LogLevelInfo;
+    private static string LevelColorWarn => InkTranslucency.LogLevelWarn;
+    private static string LevelColorError => InkTranslucency.LogLevelError;
     /// <summary>时间戳灰（比正文 TextSecondary 淡一档，原型 ink3 口径）。</summary>
-    private const string TimestampColor = "#8A97A5";
+    private static string TimestampColor => InkTranslucency.LogTimestampColor;
 
     private static readonly string[] LevelErrorKeywords =
     {

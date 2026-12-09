@@ -4119,7 +4119,9 @@ public partial class MainActivity : Activity
             _tabViews[i].SetBackgroundColor(active
                 ? Color.ParseColor("#8A3B34") // vc53 StyleTabs：朱砂底
                 : Color.Transparent);
-            _tabViews[i].SetTextColor(Color.ParseColor(active ? InkTranslucency.PaperToken : InkTranslucency.TextSecondary));
+            // 2026-12-09 看得清令：激活页签朱砂底（深强调色）上白字两主题同口径——原 PaperToken
+            // 浅色取墨黑，黑字落朱砂底对比不足
+            _tabViews[i].SetTextColor(Color.ParseColor(active ? "#F7F5EE" : InkTranslucency.TextSecondary));
         }
     }
 
@@ -5440,7 +5442,7 @@ public partial class MainActivity : Activity
             h.Line.AddView(h.Num, new LinearLayout.LayoutParams(-2, -2) { Gravity = GravityFlags.CenterVertical });
 
             h.Star = new TextView(ctx) { Gravity = GravityFlags.CenterVertical }; // vc117 令6：收藏点垂直居中
-            Style(h.Star, "#F0C563", UiScale.Item);
+            Style(h.Star, InkTranslucency.StarColor, UiScale.Item);
             InkTranslucency.ApplyReadabilityShadow(h.Star);
             h.Star.SetPadding(0, 0, UiScale.Px(24), 0);
             h.Line.AddView(h.Star, new LinearLayout.LayoutParams(-2, -2) { Gravity = GravityFlags.CenterVertical }); // vc120：布局重力修正（原误挂视图重力仍顶对齐）
@@ -5525,7 +5527,7 @@ public partial class MainActivity : Activity
             Style(cell.Name, InkTranslucency.TextSecondary, UiScale.Caption);
             cell.Name.Typeface = Typeface.Default!; // 复用件显式回置，防上一行粗体残留
             cell.Ord.Text = epCur ? $"正播 · 第 {ordinal} 路" : $"第 {ordinal} 路";
-            Style(cell.Ord, epCur ? "#F0C563" : InkTranslucency.TextSecondary, UiScale.Caption);
+            Style(cell.Ord, epCur ? InkTranslucency.StarColor : InkTranslucency.TextSecondary, UiScale.Caption);
             cell.Ord.Typeface = epCur ? Typeface.DefaultBold! : Typeface.Default!; // 复用件显式回置
             cell.Root.Background = null; // 在播不画格级描边（与选中效果分层，双端统一）
         }
@@ -5641,7 +5643,7 @@ public partial class MainActivity : Activity
             h.Meta.Visibility = ViewStates.Visible;
             // 行副标题（vc113 对照原型 02 节 chan-sub）：当前台「正在看」、其余「直播频道」
             h.Sub.Text = isCur ? "正在看" : "直播频道";
-            Style(h.Sub, isCur ? "#F0C563" : InkTranslucency.TextSecondary, UiScale.Caption);
+            Style(h.Sub, isCur ? InkTranslucency.StarColor : InkTranslucency.TextSecondary, UiScale.Caption);
 
             // 路源标（老板 2026-11-27 20:2x 拍板「元素肯定都要」；vc121 实数令 2026-11-28 05:4x 拍板）：
             // 显示该台实际可用源路数=主源+备援注册表候选+订阅同台源（与播放备援队列 FallbackQueueSource 同口径，
@@ -5656,9 +5658,9 @@ public partial class MainActivity : Activity
             {
                 ChannelHealth.Alive => ("●", "#7ED182"),
                 ChannelHealth.Dead => ("✕", "#E97F7F"),
-                ChannelHealth.Checking => ("●", "#B5C4D0"),
-                _ => ("●", "#A9B7C5"),
-            };
+                ChannelHealth.Checking => ("●", InkTranslucency.DotIdleColor),
+                _ => ("●", InkTranslucency.DotIdleColor),
+            }; // 2026-12-09 看得清令：检测中/未探灰改主题随动（浅色白底浅灰点看不清）
             h.Dot.Text = mark;
             Style(h.Dot, color, UiScale.Caption);
             h.Dot.Visibility = ViewStates.Visible;

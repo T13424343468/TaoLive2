@@ -41,12 +41,13 @@ public static class InkTranslucency
     public static byte StrokeG => _dark ? PaperG : (byte)0x1A;
     public static byte StrokeB => _dark ? PaperB : (byte)0x1A;
 
-    /// <summary>面板/列表底色透明度：2026-12-09 老板令播放页高透（「越透明越好」）208→120，
-    /// 两主题同口径；低亮度 Boost 再加深兜可读。</summary>
-    public const int PanelAlpha = 120;
+    /// <summary>面板/列表底色透明度：vc119 老板令（真机「透出太强」）76→208——压深保文字干净。
+    /// 2026-12-09 高透实验（120）老板纠偏令收回：「不是让你改底板颜色，白色为主，按看得清去改」
+    /// ——底板回 208 实验前口径，可读性走字色与强调色，不再动底板。</summary>
+    public const int PanelAlpha = 208;
 
-    /// <summary>进阶调优页底色：加深一档，不跟画面亮度走（vc41 口径；2026-12-09 高透令 232→170）。</summary>
-    public const int PanelDeepAlpha = 170;
+    /// <summary>进阶调优页底色：加深一档，不跟画面亮度走（vc41 口径；vc119 老板令 232 压深保可读）。</summary>
+    public const int PanelDeepAlpha = 232;
 
     /// <summary>焦点/确认效果层底色透明度：v1.0.9 第③项加深（40→64），高亮更醒目。</summary>
     public const int FocusFillAlpha = 64;
@@ -60,14 +61,31 @@ public static class InkTranslucency
     public const int InfoAlphaBright = 152;
     public const int InfoAlphaDark = 88;
 
-    /// <summary>起播亮牌底色透明度：2026-12-09 高透令 216→140。</summary>
-    public const int LoadingAlpha = 140;
+    /// <summary>起播亮牌底色透明度（vc119 口径 216，2026-12-09 高透实验收回）。</summary>
+    public const int LoadingAlpha = 216;
 
     /// <summary>当前台高亮底色透明度：v1.0.9 第③项新增，强调色半透明底，一眼认出正在看的台。</summary>
     public const int CurrentFillAlpha = 76;
 
     /// <summary>次要文字色：v1.0.9 第③项提亮（原 #7C8894 偏灰看不清）。双主题随动：深色浅灰蓝、浅色墨灰。</summary>
     public static string TextSecondary => _dark ? "#D8E2EC" : "#5C5C5C";
+
+    // —— 辅色/强调色看得清账（2026-12-09 老板令「白色为主，强调色辅色可以改，按照看得清去改」）：
+    // 底板不动（白为主），辅色按白底对比度加深、深底提亮，双主题各取可读档。
+
+    /// <summary>收藏星/当前源强调金：深色亮金（深底醒目），浅色加深（白底 #F0C563 对比不足看不清）。</summary>
+    public static string StarColor => _dark ? "#F0C563" : "#A87B1F";
+
+    /// <summary>健康点检测中/未探灰：深色浅灰、浅色加深（白底浅灰点看不清）。</summary>
+    public static string DotIdleColor => _dark ? "#B5C4D0" : "#7A8794";
+
+    /// <summary>日志时间戳灰：浅色加深保白底可读。</summary>
+    public static string LogTimestampColor => _dark ? "#8A97A5" : "#6B7683";
+
+    /// <summary>日志级别色（信息/警告/错误）：浅色换深档（白底原浅蓝/浅金/浅橙看不清）。</summary>
+    public static string LogLevelInfo => _dark ? "#5E9EDE" : "#3D6E9E";
+    public static string LogLevelWarn => _dark ? "#C9A86A" : "#8A6D3B";
+    public static string LogLevelError => _dark ? "#E07856" : "#B04A2E";
 
     /// <summary>分隔线/线框底色（原 #3A444D 直配收口）：深色墨灰、浅色浅灰（与壳层 Line 同源）。</summary>
     public static string LineColor => _dark ? "#3A444D" : "#E8E8E8";
@@ -185,9 +203,9 @@ public static class InkTranslucency
         return Porcelainify(d, new float[] { 0f, 0f, 0f, 0f, bottomRadiusPx, bottomRadiusPx, bottomRadiusPx, bottomRadiusPx });
     }
 
-    /// <summary>抽屉/设置面板底（2026-12-09 高透令）：原 232 近实色改 160 高透，两主题同口径，
-    /// 文字可读性由令牌字色与描边兜底。</summary>
-    public static Color PanelSolidColor(Context ctx) => Color.Argb(160, PanelR, PanelG, PanelB);
+    /// <summary>近实色水墨面板底（手机版整改令 2026-11-27；2026-12-09 高透实验收回回 232）：
+    /// 抽屉/设置面板近实色，浅色主题=白为主，文字可读性由令牌字色兜底。</summary>
+    public static Color PanelSolidColor(Context ctx) => Color.Argb(232, PanelR, PanelG, PanelB);
 
     /// <summary>#66 提示底自适应透明度：按系统亮度 0–255 连续插值——亮屏取 InfoAlphaBright（亮画面上
     /// 白字需深底托住），暗房取 InfoAlphaDark（高透），中间线性过渡；钳制 64–200。</summary>
