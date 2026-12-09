@@ -25,4 +25,11 @@ public interface IEngineVideoSink : IDisposable
 
     /// <summary>AI 推理在班旗（2138 班甲）：真=渲染线程正跑 AI 推理（忙非死），探针放宽心跳判据防慢帧误摘。</summary>
     bool StageBusy { get; }
+
+    /// <summary>帧到达沿（2026-12-09 病根修复）：解码器每出一帧即触发——引擎在班时 Media3 帧元数据
+    /// 回调失明（真机实锤），内核帧记账改吃本沿，防每秒误判停帧重连。</summary>
+    event Action? FrameArrived;
+
+    /// <summary>首帧出画沿（同批修复）：引擎真出画第一帧即触发——内核进出画账、壳层撤遮罩改吃本沿。</summary>
+    event Action? FirstFrameOut;
 }

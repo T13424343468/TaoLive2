@@ -83,6 +83,11 @@ public partial class MainActivity : Activity
     private bool _watchdogRunning;
     private bool _watchdogStopped;
     private long _lastVideoFrameAtMs;   // #75 音画同出兜底：最近一次视频帧单调时刻（0=尚未出过帧）
+    private bool _surfaceAttachConfirmed; // 挂面守卫：本台输出面已确认出画（帧节拍/首帧沿置真，换台/换面清零）
+    private long _surfaceGuardSinceMs = System.Environment.TickCount64; // 挂面守卫：起算时刻（换台/换面重置，满窗未见出画即补挂）
+    // 挂面守卫取证（2026-12-09 老板令「常规版是好的，原因找到了吗」）：换台以来三个挂面点各触发几次——
+    // 守卫开火时随台账落账，一次真机复现即可指认漏挂的沿（状态沿/显面沿/纹理沿），源头收口不再靠猜
+    private int _attachTriesStateEdge, _attachTriesShowPlayer, _attachTriesTexture;
     private int _stallRebuildCount;     // #75：同源快速重建连续计数（有帧即清账，2 次封顶切线路）
     private int _silentReviveCount;     // 断流终态静默续命计数（老板令 2026-12-03：出画后有水断流内部代点「立即重试」；Playing/换台清账，封顶对齐「断流重试次数」旋钮）
     private static int SilentReviveCap => MainPlaybackManager.SelfHealMaxAttempts; // 与判据/提示同账：断流重试次数旋钮（默认不限制，哨兵 0=不封顶）
@@ -187,6 +192,10 @@ public partial class MainActivity : Activity
         // 取证批 v17（老板 2026-12-08 令「一次性搞好，不要有盲区」）：崩溃网安装挪到 OnCreate 最顶，
         // base.OnCreate 之后第一件事——启动早期（装配/采集/接线之前）的崩溃也要有网兜，不留无网窗口
         CrashNet.Install(); // 未捕获异常先落日志再放行（崩溃日志页可查可清）
+
+        // 双主题（2026-12-09 老板令「播放页也要都跟着统一，不要外面是白的里面是黑的」）：
+        // 与壳层同读一份主题账，先于 BuildRoot 装载——播放页建树取色即随主题（深=水墨白字/浅=瓷釉黑字）
+        InkTranslucency.LoadTheme(this);
 
         // 持久化设置（vc53 口径）：UI 缩放档 + 后台预热开关 + 进阶调优旋钮，启动装载
         //（缩放档须在 BuildRoot 前就位，全套令牌按档位重算）
@@ -311,44 +320,55 @@ public partial class MainActivity : Activity
         // 端壳埋点（帧节拍/故障/尺寸/取片/圆点/平稳）随工厂一次性挂上，会话层经 L3 驱动同一内核。
         // vc3 真机修 2026-12-02（与 TV 同口径）：原 fire-and-forget 裸调，建库/灌种子/清退任何异常被
         // 静默吞——Initialized 永假、L3 永不接线、换台静默丢失。包可诊断兜底落崩溃日志（不吞异常事实）
+        // 内核埋点接线收口（2026-12-09 卡死批根因修复）：接线从工厂挪到就绪任务（WireKernel，
+        // L3 就绪接线处统一调用）。根因：壳层录制调度器（RecScheduler.RecoverAsync）自带一份
+        // AppHost.InitAsync（裸内核工厂），壳 OnCreate 即点火、先于播放页——谁先过 Initialized
+        // 闸谁赢，播放页这份带接线的工厂从此永不被调（InitAsync 幂等直返），会话拿到的是
+        // 裸内核：帧节拍/首帧/故障/尺寸/取片/圆点全部无人订阅，壳层帧账失明→只出声兜底每
+        // 20 秒重建、挂面守卫每 12 秒补挂=老板「出画有水仍卡死」。改内核诞生处（就绪任务解析
+        // SessionManager 时）统一接线，与初始化竞速谁赢无关；工厂只管造内核。
         _ = InitAppHostSafe(
-            () =>
-            {
-                var kernel = new TaoLive.Kernel.Android.ExoPlayerKernel(ApplicationContext!);
-                // 缓冲三档下发（老板令 2026-12-01 拍板接线）：契约线接通——出厂 1.2s/30s/120s，进阶调优可调；
-                // 内核装载（LoadCore）建播放器时读配置，首播前落值即全程生效
-                kernel.SetBufferConfigAsync(new TaoLive.Contracts.BufferConfig
-                {
-                    StartPlaybackWatermarkMs = AdvancedTuning.StartWatermarkMs,
-                    OngoingWatermarkMs = AdvancedTuning.OngoingWatermarkMs,
-                    MaxBufferMs = AdvancedTuning.MaxBufferMs,
-                }, System.Threading.CancellationToken.None);
-                _processKernel = kernel; // 进程级内核引用：端壳守卫凭 ReferenceEquals 判当前会话内核
-                WireFramePulse(kernel); // 画面平稳埋点（方案书 v76/v20：帧回调 10Hz → 滑窗 P95 断言）
-                WireVeilReveal(kernel); // 换台遮罩真实出画撤除（真机反馈批#11 续修 2026-11-15）
-                WireVideoFault(kernel); // vc66 审查修正：内核错误信号→零帧账判过期（根因上屏）
-                WireVideoSize(kernel); // 视频真实宽高接线（老板 2026-12-02 令）：内核探得即重算画面比例
-                WireGateDot(kernel); // 开画闸三色圆点接线（老板 2026-12-02 定稿）：首帧绿/报错红
-                WireSegmentPulse(kernel); // 逐片爬升接线（老板 2026-12-02 令）：取片脉冲过智能闸升档
-                // 音轨诊断打点（老板 2026-12-03 23:3x 令「部分源出画不出音找软件自身问题」）：
-                // 内核音轨盘点落日志，真机复现时按「声明/选中」归因（源无音轨/解码器不支持/软件正常）
-                kernel.AudioTrackDiag += msg => Android.Util.Log.Info("TaoLiveAudio", msg);
-                // 内核错误码镜像进诊断日志流（老板 2026-12-06 令「先全落常规版」）：
-                // 内核 OnPlayerError 错误码经静态出口镜像进 CrashNet 诊断流，真机日志可查内核侧归因
-                TaoLive.Kernel.Android.ExoPlayerKernel.DiagSink = msg => CrashNet.Record(msg);
-                // 正播让路接线（老板 2026-12-06 令「正播不判死」）：探活前查源 URL 是否属正播台，
-                // 命中让路重排队缓判——正播实测即真相，探活不抢判死
-                TaoLive.Services.ProbeScheduler.PlayingChannelUrlGuard = url =>
-                {
-                    var ch = _manager?.Current?.CurrentChannel;
-                    if (ch is null) return false;
-                    foreach (var s in ch.Sources)
-                        if (string.Equals(s.Url, url, StringComparison.Ordinal)) return true;
-                    return false;
-                };
-                return kernel;
-            },
+            () => new TaoLive.Kernel.Android.ExoPlayerKernel(ApplicationContext!),
             FilesDir!.AbsolutePath);
+
+        // 内核埋点统一接线（进程级一次）：缓冲三档+帧节拍/遮罩/故障/尺寸/取片/圆点+诊断镜像。
+        // 调用点在就绪任务：解析出会话管理器（内核随之诞生）后、AttachL3/Ready 放行播放前——
+        // 首帧/帧节拍等沿只可能发生在播放开始后，晚订阅不丢沿。
+        void WireKernel(TaoLive.Kernel.Android.ExoPlayerKernel kernel)
+        {
+            // 缓冲三档下发（老板令 2026-12-01 拍板接线）：契约线接通——出厂 1.2s/30s/120s，进阶调优可调；
+            // 内核装载（LoadCore）建播放器时读配置，首播前落值即全程生效
+            kernel.SetBufferConfigAsync(new TaoLive.Contracts.BufferConfig
+            {
+                StartPlaybackWatermarkMs = AdvancedTuning.StartWatermarkMs,
+                OngoingWatermarkMs = AdvancedTuning.OngoingWatermarkMs,
+                MaxBufferMs = AdvancedTuning.MaxBufferMs,
+            }, System.Threading.CancellationToken.None);
+            _processKernel = kernel; // 进程级内核引用：端壳守卫凭 ReferenceEquals 判当前会话内核
+            WireFramePulse(kernel); // 画面平稳埋点（方案书 v76/v20：帧回调 10Hz → 滑窗 P95 断言）
+            WireVeilReveal(kernel); // 换台遮罩真实出画撤除（真机反馈批#11 续修 2026-11-15）
+            WireVideoFault(kernel); // vc66 审查修正：内核错误信号→零帧账判过期（根因上屏）
+            WireVideoSize(kernel); // 视频真实宽高接线（老板 2026-12-02 令）：内核探得即重算画面比例
+            WireGateDot(kernel); // 开画闸三色圆点接线（老板 2026-12-02 定稿）：首帧绿/报错红
+            WireSegmentPulse(kernel); // 逐片爬升接线（老板 2026-12-02 令）：取片脉冲过智能闸升档
+            // 音轨诊断打点（老板 2026-12-03 23:3x 令「部分源出画不出音找软件自身问题」）：
+            // 内核音轨盘点落日志，真机复现时按「声明/选中」归因（源无音轨/解码器不支持/软件正常）
+            kernel.AudioTrackDiag += msg => Android.Util.Log.Info("TaoLiveAudio", msg);
+            // 内核错误码镜像进诊断日志流（老板 2026-12-06 令「先全落常规版」）：
+            // 内核 OnPlayerError 错误码经静态出口镜像进 CrashNet 诊断流，真机日志可查内核侧归因
+            TaoLive.Kernel.Android.ExoPlayerKernel.DiagSink = msg => CrashNet.Record(msg);
+            // 正播让路接线（老板 2026-12-06 令「正播不判死」）：探活前查源 URL 是否属正播台，
+            // 命中让路重排队缓判——正播实测即真相，探活不抢判死
+            TaoLive.Services.ProbeScheduler.PlayingChannelUrlGuard = url =>
+            {
+                var ch = _manager?.Current?.CurrentChannel;
+                if (ch is null) return false;
+                foreach (var s in ch.Sources)
+                    if (string.Equals(s.Url, url, StringComparison.Ordinal)) return true;
+                return false;
+            };
+            CrashNet.Record("[接线] 内核埋点接线完成（帧节拍/首帧/故障/尺寸/取片/圆点/缓冲三档）");
+        }
 
         // 换台遮罩真实出画撤除（真机反馈批#11 续修 2026-11-15）：内核 Ready 即撤遮罩会露旧台冻结帧
         // （TextureView 停帧保留最后渲染内容，新流首帧渲染前那几秒「一直挂着上个台画面」实锤）。
@@ -427,6 +447,7 @@ public partial class MainActivity : Activity
             {
                 if (_manager.Current is not { } c || !ReferenceEquals(c.Kernel, kernel)) return;
                 _gateDot = GateDotState.Opened;
+                _surfaceAttachConfirmed = true; // 挂面守卫：首帧真渲染=输出面在班实锤
             });
             kernel.ErrorOccurred += (_, _) => _main.Post(() =>
             {
@@ -471,6 +492,7 @@ public partial class MainActivity : Activity
                     return;
                 }
                 _lastVideoFrameAtMs = System.Environment.TickCount64; // #75 音画同出兜底：视频帧活着，账随帧走
+                _surfaceAttachConfirmed = true; // 挂面守卫：帧节拍在跳=输出面在班实锤（帧回调只认当前会话内核）
                 _zeroFrameSinceMs = null; // vc160 刀②⑤：帧活着，首帧宽限账清
                 _stallRebuildCount = 0; // vc178：真帧到达才清重建递进账（原在守卫窗口分支清，被「介入即重置」自清死锁，递进永远「第 1 次」）
                 // vc160 刀④：帧判器事件驱动记账（换台/换线清零在 SwitchToCurrent/换线钩子）
@@ -607,6 +629,12 @@ public partial class MainActivity : Activity
             {
                 while (!TaoLive.App.AppHost.Initialized) await Task.Delay(100);
                 var l3 = TaoLive.App.AppHost.Services.GetRequiredService<SessionManager>();
+                // 内核埋点统一接线（2026-12-09 卡死批根因修复）：内核随本解析诞生（进程级单实例），
+                // 在此接线与「谁赢了 AppHost 初始化竞速」无关——壳层录制调度器自带裸工厂初始化
+                // （RecScheduler.RecoverAsync），原工厂接线在那种时序下永不执行=壳层帧账失明。
+                // 接线在 AttachL3/Ready 放行播放之前，首帧/帧节拍沿不会先到。
+                if (l3.Kernel is TaoLive.Kernel.Android.ExoPlayerKernel wiredKernel)
+                    WireKernel(wiredKernel);
                 _manager.AttachL3(l3);
                 await MainPlaybackManager.ChannelIdMap.LoadAsync(
                     TaoLive.App.AppHost.Hub.Channels, CancellationToken.None);
@@ -683,6 +711,15 @@ public partial class MainActivity : Activity
         // 服务图已就位（once-block 首建、跨壳复用）：本壳字段接回进程级实例
         _services = _processServices!; // once-block 已跑过：进程级必非空
         _manager = _processManager!;   // vc8 主链切换：会话管理器进程级单实例，跨壳复用
+
+        // 绿点重建恢复（2026-12-09 老板令「播放页得出画闸绿点依然有问题」）：圆点账是每壳字段，
+        // 壳重建（切主题/切字号档等 Recreate）后内核在播、首帧沿不会重发——圆点永滞攒流灰实锤。
+        // 重建即对账：当前会话已出过画且在播，圆点直接翻绿（与首帧沿同一事实源，不凭空报绿）。
+        if (_manager.Current is { } curRestore && curRestore.EverDrawn
+            && curRestore.State == PlaybackState.Playing)
+        {
+            _gateDot = GateDotState.Opened; // 只翻点不动挂面账：新壳输出面另行挂接，守卫照常盯到帧节拍确认
+        }
 
         // —— per-OnCreate 段：引用本壳回调/账本/偏好的接线，每次壳重建都要重挂（闭包持 this 的全在这） ——
 
@@ -820,22 +857,45 @@ public partial class MainActivity : Activity
         // enableOnBackInvokedCallback，手势回落 OnBackPressed/KEYCODE_BACK 原路，滑一次=关层/回上级。
         // vc124 老板令（2026-11-28「进软件第一屏要么默认不开列表页」）：首屏直接进播放画面，
         // 开机链路照常自动进默认台；列表页只在用户主动呼出时出现
+        // 2.0 接线令（2026-12-08 老板令「原项目有打算软件马上打开默认台的逻辑，现在可以去掉了，
+        // 现在开软件只打开壳首页」）：开机自动进默认台链路停用——本界面层由壳跳转挂入，
+        // 带台名（extra "channel"）按名进台（用户主动点入），无参不自动播，停在播放页空画面。
         ShowPlayer();
         MergeSubscriptionChannels(silent: true); // 启动并入落盘档案里的订阅新收录频道（_channels/_list 此刻均已就绪）
 
         // #15 原地换皮：会话跨壳存活（换显示尺寸 Recreate 到此）——回播放页对准当前台即可，
-        // 不重进不重取流（重进=「切尺寸重连」实锤复发）；进程首启无会话才走开机链路（#17：收藏第一个）
-        if (_manager.Current is { } live)
+        // 不重进不重取流（重进=「切尺寸重连」实锤复发）
+        var reqChannel = Intent?.GetStringExtra("channel");
+        if (!string.IsNullOrEmpty(reqChannel))
+        {
+            int reqIdx = -1;
+            for (int i = 0; i < _channels.Count; i++)
+                if (string.Equals(_channels[i].Name, reqChannel, StringComparison.Ordinal)) { reqIdx = i; break; }
+            if (reqIdx >= 0) PlayAt(reqIdx); // 壳主动点入：进指定台
+        }
+        else if (_manager.Current is { } live)
         {
             var liveCh = live.CurrentChannel;
             int idx = liveCh is null ? -1 : IndexOfChannel(liveCh, _channels);
             _currentIndex = idx >= 0 ? idx : 0;
             ShowPlayer(); // 只重挂界面与新 Surface，播放不断流
         }
-        else
-        {
-            _ = EnterByBootAsync();
-        }
+        // 无 extra 且无会话：不自动进台（原 EnterByBootAsync 开机链路停用，2.0 接线令 2026-12-08）
+    }
+
+    /// <summary>壳重复进台（2026-12-09 老板真机「进播放页无法正常播放，内部逻辑完全错乱」实锤收口）：
+    /// 本页 SingleTask——壳再点频道时实例常驻，系统走 OnNewIntent 不走 OnCreate，旧代码把进台指令
+    /// 整单丢掉（停在旧台/空画面=「点台没反应」）。与 OnCreate 同一口径：带台名按名进台，无参不动。</summary>
+    protected override void OnNewIntent(Intent? intent)
+    {
+        base.OnNewIntent(intent);
+        Intent = intent; // SingleTask 复用实例：换 Intent 即换当前进台凭据
+        var reqChannel = intent?.GetStringExtra("channel");
+        if (string.IsNullOrEmpty(reqChannel)) return;
+        int reqIdx = -1;
+        for (int i = 0; i < _channels.Count; i++)
+            if (string.Equals(_channels[i].Name, reqChannel, StringComparison.Ordinal)) { reqIdx = i; break; }
+        if (reqIdx >= 0) PlayAt(reqIdx); // 壳主动点入：进指定台（_channels 字段级快照，OnNewIntent 时已就绪）
     }
 
     /// <summary>观看时长记账（刀三，账本口径=画面真实可见期间）：出画起算，同台续账不重开；
@@ -911,6 +971,7 @@ public partial class MainActivity : Activity
         // 都补挂一次（幂等，AttachSurfaceAsync 重复 SetVideoSurface 无害），会话一存在面就到位，
         // 先于装载则装载直接带上，后于装载则对在播播放器补挂即出画。
         AttachSurfaceIfShown();
+        _attachTriesStateEdge++; // 挂面守卫取证：状态沿挂面尝试计数
         if (e.State == PlaybackState.Failed)
         {
             // 全量审核 2026-12-08（老板令「假性全线路不可达」）：打点从失败沿挪到终态沿——
@@ -1049,6 +1110,7 @@ public partial class MainActivity : Activity
     /// 开机链路（秒开即用 2026-12-02 令·五项之5）：等网与默认台预热并行——谁先好谁先走，
     /// 不再「等网 15 秒 → 预热 15 秒」串行最坏 30 秒黑屏；网就绪即进默认台（预热后台继续焐热，
     /// 不挡进台），断网时预热先败、等网照旧 ≤15 秒超时放行，起播走既有重试。
+    /// 2.0 接线令（2026-12-08 老板令「开软件只打开壳首页」）：本链路停用不再被调用，方法体保留可回溯。
     /// </summary>
     private async Task EnterByBootAsync()
     {
@@ -1300,7 +1362,7 @@ public partial class MainActivity : Activity
         // 开机到首帧之间露底不再白屏，跟切台一样黑底+延迟亮牌 Loading，首帧出画自动撤；
         // 原「暖宣浅底不露黑」口径废止：真机白屏几秒实锤比黑更难看）
         _root = new FrameLayout(this);
-        _root.SetBackgroundColor(Color.ParseColor("#2B333B"));
+        _root.SetBackgroundColor(Color.ParseColor(InkTranslucency.RootBackdrop)); // 双主题随动（2026-12-09 老板令「播放页也要跟着统一」）
 
         _toastHide = new Java.Lang.Runnable(() =>
         {
@@ -1336,9 +1398,10 @@ public partial class MainActivity : Activity
         // 不渲染（列表开着换台画面黑的根因，vc53 LiveTextureView 优先同口径）；Surface 经
         // SurfaceTexture 自建，挂面仍走会话契约 AttachSurface(IntPtr of Surface)。
         _playerPage = new FrameLayout(this);
-        // 老板令 2026-11-27（截图令）：画面四边留边全黑——原透出水墨深底 #2B333B 发灰，
-        // 观感像「没铺满」；播放页垫纯黑，与视频黑边融为一体（根布局水墨底只管开机露底，不动）
-        _playerPage.SetBackgroundColor(Color.Black);
+        // 留边底随主题（2026-12-09 老板令「白色主题下播放页出画播放状态，废画面区还是黑色底」）：
+        // 深色保持纯黑与视频黑边融合（2026-11-27 截图令口径不变），浅色改瓷釉浅底不再垫黑；
+        // 常驻读数文字色随主题（TextPrimary），浅底深字可读；亮度条黑区（PositionHud）是另一码事不动
+        _playerPage.SetBackgroundColor(Color.ParseColor(InkTranslucency.PlayerBackdrop));
         _videoView = new TextureView(this);
         _playerPage.AddView(_videoView, new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
@@ -1466,7 +1529,7 @@ public partial class MainActivity : Activity
         // vc119 老板令（2026-11-28「改小不是改这么小」）：字形钮（⟳✕ 字符跟字体度量，真机缩成一点沉底）
         // 整体退场，改 BarIconView 几何自绘（Refresh/Close），与控制条图标同风格同盒径 44dp，字形病根根除。
         Android.Graphics.Drawables.Drawable HeaderBtnBg() =>
-            InkTranslucency.OutlineBox(this, 10, InkTranslucency.FocusStrokeAlpha);
+            InkTranslucency.OutlineBox(this, 10, InkTranslucency.HairlineAlpha);
         var listRefresh = new BarIconView(this) { Kind = BarIconView.IconKind.Refresh, Clickable = true, ContentDescription = "刷新频道列表", BoxTextSize = UiScale.Title }; // vc120 肉眼对齐令：跟「频道列表」标题渲染高；vc151：补语义描述
         listRefresh.Background = new Android.Graphics.Drawables.InsetDrawable(HeaderBtnBg(), UiScale.Px(UiScale.BtnTouchPadDp)); // vc120：背景内缩对齐可见盒
         listRefresh.Click += (_, _) => RefreshChannelList();
@@ -1524,9 +1587,9 @@ public partial class MainActivity : Activity
         };
         filterBox.SetSingleLine(true);
         filterBox.SetTextColor(InkTranslucency.TextPrimary(this));
-        filterBox.SetHintTextColor(Color.ParseColor("#8894A0"));
+        filterBox.SetHintTextColor(Color.ParseColor(InkTranslucency.HintColor));
         filterBox.SetBackgroundResource(0); // 去系统下划线底
-        filterBox.Background = InkTranslucency.OutlineBox(this, 10, InkTranslucency.FocusStrokeAlpha); // vc116⑨：全透明+圆角线框（界面元素统一皮）
+        filterBox.Background = InkTranslucency.OutlineBox(this, 10, InkTranslucency.HairlineAlpha); // vc116⑨：全透明+圆角线框（界面元素统一皮）
         filterBox.SetPadding(UiScale.Px(8), UiScale.Px(12), UiScale.Px(8), UiScale.Px(12)); // vc117 令6：内距 8dp 呼吸边（框边 24dp 与全页边线对齐，vc119）
         filterBox.Gravity = GravityFlags.CenterVertical; // 加高后文字垂直居中
         // vc120 老板令（2026-11-28 真机截图拍板「高度对齐+间距放宽」）：筛选框最低高度=列表行高——
@@ -1696,7 +1759,10 @@ public partial class MainActivity : Activity
         EnsureWaterPump(); // vc85 水位跟手令：1 秒独立秒泵（抽屉开着才刷数字）
         // 播放页已就绪而 Surface 就绪（返回再进场景）：补挂输出面
         if (_textureSurface is { } surface)
+        {
+            _attachTriesShowPlayer++; // 挂面守卫取证：显面沿挂面尝试计数
             _manager.Current?.AttachSurface(surface.Handle);
+        }
     }
 
     /// <summary>vc112 口径：列表开着=先收抽屉回画面（不强制起播，当前台死流才补播，绝不让用户
@@ -1712,6 +1778,9 @@ public partial class MainActivity : Activity
         }
         // vc112 老板拍板：返回=停播攒流退后台（询问框去除）——OnPause 统一冻结音画、内核照常灌水位，回前台即播
         // 方案⑨胶囊静默化：退后台不再弹「回来自动续播」提示
+        // 2.0 壳挂入（2026-12-09 老板真机「返回直接整个软件退出去」实锤收口）：本页由壳跳转挂入时
+        // 不是任务根——返回=停播收页回壳首页（Finish 弹回壳）；仅独立根场景（兜底）保留退后台口径。
+        if (!IsTaskRoot) { Finish(); return; }
         MoveTaskToBack(true);
     }
 
@@ -1827,6 +1896,9 @@ public partial class MainActivity : Activity
         var ch = _channels[_currentIndex];
         WatchSeal(); // 观看时长记账（刀三）：换台即封上一段账（账本口径=真实观看时长）
         _lastVideoFrameAtMs = System.Environment.TickCount64; // #75：换台即续账，防旧台陈帧误触只出声兜底
+        _surfaceAttachConfirmed = false; // 挂面守卫：换台清出画确认账，新台未见出画前守卫在班
+        _surfaceGuardSinceMs = System.Environment.TickCount64;
+        _attachTriesStateEdge = 0; _attachTriesShowPlayer = 0; _attachTriesTexture = 0; // 挂面守卫取证：换台重新计数
         _zeroFrameSinceMs = null; // vc160 刀②⑤：换台清首帧宽限账，新台重新起算
         _stallRebuildCount = 0;
         _silentReviveCount = 0; // 换台清静默续命账（新台重新起算，旧台续命账不带入）
@@ -1900,6 +1972,7 @@ public partial class MainActivity : Activity
             _loadingText.Visibility = ViewStates.Gone;
         }
         _loadingPanel.Visibility = ViewStates.Visible;
+        UpdateVeilSuppression(); // 浮层透字治理（2026-12-09 反馈批）：抽屉开着切台时遮罩立即让位
     }
 
     private void HideSwitchVeil()
@@ -1915,7 +1988,7 @@ public partial class MainActivity : Activity
         StopVeilCountdown();
         var runnable = new Java.Lang.Runnable(() =>
         {
-            if (_loadingPanel.Visibility != ViewStates.Visible) return; // 遮罩已撤：倒计时随亡
+            if (_loadingPanel.Visibility == ViewStates.Gone) return; // 遮罩已撤：倒计时随亡（让位隐形不撤账，倒计时照走）
             if (_veilAwaitingReveal)
             {
                 // #73 修：等待出画才刷倒计时；未到 Playing 前只续拍（字样保持「正在连接 X」不闪断）
@@ -2010,6 +2083,30 @@ public partial class MainActivity : Activity
         _scrim.Visibility = need ? ViewStates.Visible : ViewStates.Gone;
         UpdateEmptyPillSuppression(); // vc122 审查修（轻微）：有浮层在位时空态胶囊让位，不再透底压面板标题
         UpdatePersistentReadoutVisibility(); // vc153：列表/设置面板开关即重判常驻读数显隐
+        UpdateVeilSuppression(); // 浮层透字治理（2026-12-09 反馈批）：抽屉/面板开合即重判换台遮罩让位
+    }
+
+    /// <summary>浮层透字治理（2026-12-09 反馈批「遮罩文字透过抽屉成重影」）：换台遮罩底是不透明水墨，
+    /// 抽屉/设置面板是透光水墨（vc111 令）——遮罩亮着时开浮层，遮罩文字透过面板成重影。
+    /// 浮层在位即让遮罩让位（隐形不撤账、倒计时照走），全收后仍在待出画则回场；保 vc111 半透明观感不动底色。</summary>
+    private bool _veilSuppressed;
+    private void UpdateVeilSuppression()
+    {
+        if (_loadingPanel is null) return;
+        bool windowOpen = _listOpen || _settingsPanelOpen;
+        if (windowOpen)
+        {
+            if (_loadingPanel.Visibility == ViewStates.Visible)
+            {
+                _loadingPanel.Visibility = ViewStates.Invisible; // 让位不撤账：_veilAwaitingReveal 原样保留
+                _veilSuppressed = true;
+            }
+        }
+        else if (_veilSuppressed)
+        {
+            _veilSuppressed = false;
+            if (_veilAwaitingReveal) _loadingPanel.Visibility = ViewStates.Visible; // 仍在待出画：回场继续亮
+        }
     }
 
     /// <summary>空态胶囊让位（vc122 审查修）：面板/抽屉/子页是透底水墨，空态胶囊垫在下面会透出来
@@ -2106,6 +2203,9 @@ public partial class MainActivity : Activity
         _textureSurface?.Release();
         _textureSurface = new Surface(texture);
         _zeroFrameSinceMs = null; // vc160 刀②⑤：挂面清首帧宽限账（surface 重建宽限，出画重新起算）
+        _surfaceAttachConfirmed = false; // 挂面守卫：新面未见出画，重新起算
+        _surfaceGuardSinceMs = System.Environment.TickCount64;
+        _attachTriesTexture++; // 挂面守卫取证：纹理沿挂面尝试计数
         AttachSurfaceIfShown();
     }
 
@@ -2115,6 +2215,7 @@ public partial class MainActivity : Activity
         _manager.Current?.DetachSurface();
         _textureSurface?.Release();
         _textureSurface = null;
+        _surfaceAttachConfirmed = false; // 挂面守卫：面已不在，出画确认账清零
         return true;
     }
 
@@ -2311,7 +2412,7 @@ public partial class MainActivity : Activity
                 sheet.AddView(lane, new LinearLayout.LayoutParams(-1, -2) { BottomMargin = Dp(2) });
             }
 
-            View OptLine() => new View(this) { Background = new Android.Graphics.Drawables.ColorDrawable(Color.ParseColor("#3A444D")) };
+            View OptLine() => new View(this) { Background = new Android.Graphics.Drawables.ColorDrawable(Color.ParseColor(InkTranslucency.LineColor)) };
             sheet.AddView(OptLine(), new LinearLayout.LayoutParams(-1, Dp(1)) { TopMargin = Dp(6) });
             // 2026-12-02 老板令「全部落实：高度不够滚动条自动出现」：选项区包进封顶滚动容器——
             // 横屏矮高度时选项可滚可达、滚动条溢出期间常驻；封顶 55% 屏高（进阶调优档位弹层同口径），
@@ -2337,8 +2438,8 @@ public partial class MainActivity : Activity
                 var pill = new GradientDrawable();
                 pill.SetCornerRadius(Dp(10));
                 pill.SetColor(Color.Transparent);
-                pill.SetStroke(Math.Max(1, UiScale.Px(1)), Color.Argb(selected ? 255 : InkTranslucency.FocusStrokeAlpha,
-                    InkTranslucency.PaperR, InkTranslucency.PaperG, InkTranslucency.PaperB));
+                pill.SetStroke(Math.Max(1, UiScale.Px(1)), Color.Argb(selected ? 255 : InkTranslucency.HairlineAlpha,
+                    InkTranslucency.StrokeR, InkTranslucency.StrokeG, InkTranslucency.StrokeB));
                 opt.Background = pill;
                 long? capVal = cap;
                 opt.Click += (_, _) =>
@@ -3317,6 +3418,7 @@ public partial class MainActivity : Activity
                 if (_watchdogStopped) return; // OnDestroy 后停泵（闪退镜黄⑦）：不泄漏 Activity
                 // 抽屉开着画面也在播：自救泵跟会话走，不跟面板键位走（vc53 画面常驻口径）
                 PumpAudioOnlyGuard(); // #75 音画同出兜底：播放中 5 秒零视频帧即介入（内核 READY 态看门狗覆盖不到）
+                PumpSurfaceGuard(); // 挂面守卫（2026-12-09 反馈批「出音不出画」自愈）：起播满窗未见出画即补挂输出面
                 PumpBitrateCap(); // 画质档位（接线4）：换源对账+智能档信号喂账（3 秒拍同口径）
                 Pump();
             }, 3000);
@@ -3330,6 +3432,25 @@ public partial class MainActivity : Activity
                 PumpWeakGuard();
             }, 1000);
         }
+    }
+
+    /// <summary>挂面守卫（2026-12-09 反馈批「出音不出画」自愈兜底，3 秒泵节拍内调）：
+    /// 会话在播、输出面在手、人在播放页，起播满 10 秒仍未见出画（帧节拍/首帧沿均未确认）→ 补挂输出面。
+    /// 两树渲染路径逐字节一致、静态对比无法定位根因——真机最可疑=挂面沿丢失（ShowPlayer/OnTextureAvailable
+    /// 两个挂面点抢在会话存在之前挂空后无人补）。补挂幂等（AttachSurface 重复调无害），自愈+台账落账双收；
+    /// 补挂后重新起算，仍未出画 10 秒后再补，不连发；真零帧断供仍交只出声兜底递进，本守卫不掺和。</summary>
+    private void PumpSurfaceGuard()
+    {
+        if (_surfaceAttachConfirmed) return;
+        if (_isBackgrounded) return;
+        if (!_onPlayerPage || _textureSurface is null) return;
+        if (_manager.Current is not { } cur
+            || cur.State is not (PlaybackState.Playing or PlaybackState.Buffering)
+            || cur.CurrentChannel is null) return;
+        if (System.Environment.TickCount64 - _surfaceGuardSinceMs < 10_000) return;
+        _surfaceGuardSinceMs = System.Environment.TickCount64;
+        CrashNet.Record($"[挂面守卫] 起播未见出画，补挂输出面（出音不出画自愈）台={cur.CurrentChannel?.Name} 会话={cur.State} 挂面沿计数 状态沿={_attachTriesStateEdge} 显面={_attachTriesShowPlayer} 纹理={_attachTriesTexture}");
+        AttachSurfaceIfShown();
     }
 
     // —— 系统返回手势兜底（vc142 老板令「任何页面 系统的返回手势都应该可以回到上一级或者关闭」：
@@ -4023,6 +4144,8 @@ public partial class MainActivity : Activity
             _tabViews[i].SetBackgroundColor(active
                 ? Color.ParseColor("#8A3B34") // vc53 StyleTabs：朱砂底
                 : Color.Transparent);
+            // 2026-12-09 看得清令：激活页签朱砂底（深强调色）上白字两主题同口径——原 PaperToken
+            // 浅色取墨黑，黑字落朱砂底对比不足
             _tabViews[i].SetTextColor(Color.ParseColor(active ? "#F7F5EE" : InkTranslucency.TextSecondary));
         }
     }
@@ -5317,6 +5440,14 @@ public partial class MainActivity : Activity
             h.Line.AddView(h.Header);
 
             h.Logo = new ImageView(ctx);
+            // 白底可读衬底（2026-12-09 老板令「白色主题下看不清频道图标」）：播放页频道列表此前没垫衬底
+            //（壳层列表 7481be4 已垫），白底台标贴白瓷面板即糊——与壳层同口径垫水墨墨色小圆角衬底，
+            // 不换主题大方向，浅深两主题下都看得清（台标多为白底设计，深衬底双向可读）
+            var logoChip = new Android.Graphics.Drawables.GradientDrawable();
+            logoChip.SetShape(Android.Graphics.Drawables.ShapeType.Rectangle);
+            logoChip.SetColor(Color.Argb(235, 30, 34, 42)); // 与壳层 InkChip 同源：墨色 92%
+            logoChip.SetCornerRadius(UiScale.Dp(6));
+            h.Logo.Background = logoChip;
             // vc146 尺寸令（老板 2026-11-28 真机「台标尺寸小了点，肉眼应该跟字体一样大」）：
             // 台标高度=台名（UiScale.Item）实测线高（vc120 肉眼对齐口径），宽按 40:28 原比例放大——
             // 原 40×28 基准是裸像素口径（PxScale≈1 时仅 ≈14dp 物理高），比台名字号矮一截，肉眼偏小；
@@ -5329,7 +5460,7 @@ public partial class MainActivity : Activity
             h.Placeholder = new TextView(ctx);
             Style(h.Placeholder, InkTranslucency.TextSecondary, UiScale.Item);
             h.Placeholder.Gravity = GravityFlags.Center;
-            h.Placeholder.SetBackgroundColor(Color.ParseColor("#3A4750"));
+            h.Placeholder.SetBackgroundColor(Color.ParseColor(InkTranslucency.PlaceholderColor));
             h.Line.AddView(h.Placeholder, new LinearLayout.LayoutParams(logoW, logoH) // vc146：与台标同框（#61 尺寸令补漏口径不变）
             { RightMargin = UiScale.Px(16), Gravity = GravityFlags.CenterVertical });
 
@@ -5344,7 +5475,7 @@ public partial class MainActivity : Activity
             h.Line.AddView(h.Num, new LinearLayout.LayoutParams(-2, -2) { Gravity = GravityFlags.CenterVertical });
 
             h.Star = new TextView(ctx) { Gravity = GravityFlags.CenterVertical }; // vc117 令6：收藏点垂直居中
-            Style(h.Star, "#F0C563", UiScale.Item);
+            Style(h.Star, InkTranslucency.StarColor, UiScale.Item);
             InkTranslucency.ApplyReadabilityShadow(h.Star);
             h.Star.SetPadding(0, 0, UiScale.Px(24), 0);
             h.Line.AddView(h.Star, new LinearLayout.LayoutParams(-2, -2) { Gravity = GravityFlags.CenterVertical }); // vc120：布局重力修正（原误挂视图重力仍顶对齐）
@@ -5368,7 +5499,7 @@ public partial class MainActivity : Activity
             var pillBg = new Android.Graphics.Drawables.GradientDrawable();
             pillBg.SetShape(Android.Graphics.Drawables.ShapeType.Rectangle);
             pillBg.SetCornerRadius(UiScale.Px(10));
-            pillBg.SetColor(Color.ParseColor("#33D8E2EC")); // 纸色 20% 透明底
+            pillBg.SetColor(Color.ParseColor(InkTranslucency.PaperPillBg)); // 纸色 20% 透明底
             h.Pill.Background = pillBg;
             h.Pill.SetPadding(UiScale.Px(12), UiScale.Px(2), UiScale.Px(12), UiScale.Px(2));
             var pillLp = new LinearLayout.LayoutParams(-2, -2) { LeftMargin = UiScale.Px(12), Gravity = GravityFlags.CenterVertical };
@@ -5429,7 +5560,7 @@ public partial class MainActivity : Activity
             Style(cell.Name, InkTranslucency.TextSecondary, UiScale.Caption);
             cell.Name.Typeface = Typeface.Default!; // 复用件显式回置，防上一行粗体残留
             cell.Ord.Text = epCur ? $"正播 · 第 {ordinal} 路" : $"第 {ordinal} 路";
-            Style(cell.Ord, epCur ? "#F0C563" : InkTranslucency.TextSecondary, UiScale.Caption);
+            Style(cell.Ord, epCur ? InkTranslucency.StarColor : InkTranslucency.TextSecondary, UiScale.Caption);
             cell.Ord.Typeface = epCur ? Typeface.DefaultBold! : Typeface.Default!; // 复用件显式回置
             cell.Root.Background = null; // 在播不画格级描边（与选中效果分层，双端统一）
         }
@@ -5451,7 +5582,7 @@ public partial class MainActivity : Activity
             {
                 // 分组/空态行：只有标题（vc53 v22 第 15 项：空态行次色平铺，不作分组标题渲染）
                 bool isNote = row.IsNote;
-                Style(h.Header, isNote ? InkTranslucency.TextSecondary : "#A9CFEC", UiScale.Caption);
+                Style(h.Header, isNote ? InkTranslucency.TextSecondary : InkTranslucency.IsDark ? "#A9CFEC" : "#3D6E9E", UiScale.Caption);
                 h.Header.Text = row.Header;
                 h.Header.Visibility = ViewStates.Visible;
                 h.Logo.Visibility = ViewStates.Gone;
@@ -5522,7 +5653,7 @@ public partial class MainActivity : Activity
 
             var isCur = _currentId() == ch.Id;
             h.Name.Text = ch.Name;
-            Style(h.Name, isCur ? "#FFFFFF" : InkTranslucency.TextSecondary, UiScale.Item);
+            Style(h.Name, isCur ? InkTranslucency.PaperToken : InkTranslucency.TextSecondary, UiScale.Item);
             h.Name.Typeface = isCur ? Typeface.DefaultBold! : Typeface.Default!; // 复用件必须显式回置，防上一行粗体残留
             // vc115 D2：当前台改 deep #3D6E9E 描边（原型 .chan-row.current），去棕色 Accent 填充。
             // vc117 令6：描边内收与行内容同边线；vc121 老板拍板方案A（2026-11-28 真机「框线盖到台标」）：
@@ -5545,7 +5676,7 @@ public partial class MainActivity : Activity
             h.Meta.Visibility = ViewStates.Visible;
             // 行副标题（vc113 对照原型 02 节 chan-sub）：当前台「正在看」、其余「直播频道」
             h.Sub.Text = isCur ? "正在看" : "直播频道";
-            Style(h.Sub, isCur ? "#F0C563" : InkTranslucency.TextSecondary, UiScale.Caption);
+            Style(h.Sub, isCur ? InkTranslucency.StarColor : InkTranslucency.TextSecondary, UiScale.Caption);
 
             // 路源标（老板 2026-11-27 20:2x 拍板「元素肯定都要」；vc121 实数令 2026-11-28 05:4x 拍板）：
             // 显示该台实际可用源路数=主源+备援注册表候选+订阅同台源（与播放备援队列 FallbackQueueSource 同口径，
@@ -5560,9 +5691,9 @@ public partial class MainActivity : Activity
             {
                 ChannelHealth.Alive => ("●", "#7ED182"),
                 ChannelHealth.Dead => ("✕", "#E97F7F"),
-                ChannelHealth.Checking => ("●", "#B5C4D0"),
-                _ => ("●", "#A9B7C5"),
-            };
+                ChannelHealth.Checking => ("●", InkTranslucency.DotIdleColor),
+                _ => ("●", InkTranslucency.DotIdleColor),
+            }; // 2026-12-09 看得清令：检测中/未探灰改主题随动（浅色白底浅灰点看不清）
             h.Dot.Text = mark;
             Style(h.Dot, color, UiScale.Caption);
             h.Dot.Visibility = ViewStates.Visible;

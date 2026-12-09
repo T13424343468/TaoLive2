@@ -378,7 +378,7 @@ public partial class MainActivity
         }
         _controlBar.SetOnApplyWindowInsetsListener(new SafeInsetListener(ApplyControlBarInsets));
         if (Window!.DecorView!.RootWindowInsets is { } rootIns) ApplyControlBarInsets(rootIns); // 附着即算，首帧就位
-        _controlBar.Background = InkTranslucency.PanelBgWithBottomCorner(this, BottomCornerRadiusPx());
+        _controlBar.Background = InkTranslucency.PlayerBarBg(this, BottomCornerRadiusPx()); // 播放页高透档（2026-12-09 老板令「播放页透明度还是不够高」）
         _controlBar.Elevation = UiScale.Px(3); // 瓷釉令：沉投影托体积（静态 elevation，非实时模糊）
 
         // vc116③ 统一信息分块令：横竖屏统一三行结构（行1 台名+清晰度 mini / 行2 节目名+画面时刻 /
@@ -676,7 +676,7 @@ public partial class MainActivity
         int clear = Math.Min(BottomCornerClearPx(), UiScale.Dp(30)); // vc142 老板令（18:26「左右间距从35换到30」）：让位封顶 30dp，可视盒=让位线
         if (_cbBtnLeft is { } l && l.LayoutParameters is LinearLayout.LayoutParams ll) ll.LeftMargin = clear;
         if (_cbBtnRight is { } r && r.LayoutParameters is LinearLayout.LayoutParams rl) rl.RightMargin = clear;
-        _controlBar.Background = InkTranslucency.PanelBgWithBottomCorner(this, BottomCornerRadiusPx());
+        _controlBar.Background = InkTranslucency.PlayerBarBg(this, BottomCornerRadiusPx()); // 播放页高透档（2026-12-09 老板令「播放页透明度还是不够高」）
         _controlBar.Elevation = UiScale.Px(3); // 瓷釉令：沉投影托体积（静态 elevation，非实时模糊）
         _main.Post(() =>
         {
@@ -684,7 +684,7 @@ public partial class MainActivity
             int clear2 = Math.Min(BottomCornerClearPx(), UiScale.Dp(30)); // vc142 老板令：让位封顶 30dp，与首建同口径
             if (_cbBtnLeft is { } l2 && l2.LayoutParameters is LinearLayout.LayoutParams ll2) ll2.LeftMargin = clear2;
             if (_cbBtnRight is { } r2 && r2.LayoutParameters is LinearLayout.LayoutParams rl2) rl2.RightMargin = clear2;
-            _controlBar.Background = InkTranslucency.PanelBgWithBottomCorner(this, BottomCornerRadiusPx());
+            _controlBar.Background = InkTranslucency.PlayerBarBg(this, BottomCornerRadiusPx()); // 播放页高透档（2026-12-09 老板令「播放页透明度还是不够高」）
         _controlBar.Elevation = UiScale.Px(3); // 瓷釉令：沉投影托体积（静态 elevation，非实时模糊）
         });
     }
@@ -945,7 +945,7 @@ public partial class MainActivity
             d.SetShape(Android.Graphics.Drawables.ShapeType.Rectangle);
             d.SetCornerRadius(UiScale.Px(10)); // 圆角方形线框
             d.SetColor(Color.Transparent); // 中间全透明
-            d.SetStroke(Math.Max(1, UiScale.Px(1)), Color.Argb(strokeAlpha, 255, 255, 255)); // vc134 统一换算令：细线也跟档
+            d.SetStroke(Math.Max(1, UiScale.Px(1)), Color.Argb(strokeAlpha, InkTranslucency.StrokeR, InkTranslucency.StrokeG, InkTranslucency.StrokeB)); // vc134 统一换算令：细线也跟档；双主题随动
             return d;
         }
         var ss = new Android.Graphics.Drawables.StateListDrawable();

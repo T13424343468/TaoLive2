@@ -60,6 +60,8 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
     private global::Android.Views.Surface? _preSurface;
     private TaskCompletionSource<bool>? _preReadyTcs;   // 预装载就绪账：首帧=true / 失败=false
     private bool _preDecodeActive;   // 备路按需解码账（卡屏审查高危批）：预装实例是否在解（true=持续解码攒指纹）
+    private bool _preFirstFrameSeen; // 预装首帧实锤账（绿点接线修复 2026-12-09）：预装期首帧被 IsPreload 改道吃掉，
+                                     // ExoPlayer 对同一实例不再补发 onRenderedFirstFrame——激活转正后凭此账补发首帧沿
 
     // 源码率台阶探账（画质九级台阶批）：主实例轨道变化时收集视频轨实有码率（去重升序），
     // 端壳按此自适应锚点；空=未探得（单码率源/未就绪）。跨线程读走 Volatile 快照。
@@ -511,6 +513,7 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
             try
             {
                 ReleasePreload();   // 幂等：在途预装载先弃
+                _preFirstFrameSeen = false;   // 新装一单：首帧实锤账先清（激活补发只认本单实锤）
                 _preReadyTcs = tcs;
                 var forwarder = new Forwarder(this) { IsPreload = true };
                 _preForwarder = forwarder;
@@ -573,6 +576,10 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
                 // 备路按需解码（卡屏审查高危批）：停解态激活先对准直播边再播——预热首帧后已停解，
                 // 直播窗口已前移，直接续播=从旧窗口头放旧画面；SeekToDefaultPosition 跳回直播头
                 if (!_preDecodeActive) { try { pre.SeekToDefaultPosition(); } catch { } }
+                // 先对后播（先对后播批 2026-12-09，老板令「播几秒又突然退回去播」）：激活沿先落挂账
+                // 寻位再出画——旧口径激活即出画、会话层寻位后到，画面先露直播头内容再倒回重播；
+                // 现口径预装实例已就绪（预热期在播），挂账在此同步落位，画面在对准位置才出画
+                ApplyPendingSeek(pre);
                 // 旧实例先退场（摘面→释放，防旧实例错误沿进会话）；随后新实例接真面
                 ReleasePlayer();
                 if (_surfaceHandle != IntPtr.Zero)
@@ -593,6 +600,12 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
                 _preFrameFp = null;
                 _forwarder = _preForwarder;
                 if (_preForwarder is { } f) f.IsPreload = false;   // 转正：事件恢复进会话
+                // 首帧补发（绿点接线修复 2026-12-09，老板令「出画闸的点出画就绿」）：预装期首帧被
+                // IsPreload 改道吃掉（OnPreloadFirstFrame 只记就绪账不进会话），且换屏 SetVideoSurface
+                // 在转正前——ExoPlayer 若沿换面重发首帧也仍被改道二次吃掉。激活前提=帧已到手
+                // （PreloadAsync 就绪账只认首帧），转正即出画实锤：显式补发首帧沿，
+                // 端壳开画闸圆点/挂面守卫凭此翻绿，不再滞留攒流灰
+                if (_preFirstFrameSeen) RaiseFirstFrame();
                 _prePlayer = null;
                 _preForwarder = null;
                 _preReadyTcs = null;
@@ -669,6 +682,7 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
     /// 进预警带前不空耗解码器（会话层进预警带再 Resume 攒指纹）。</summary>
     internal void OnPreloadFirstFrame()
     {
+        _preFirstFrameSeen = true;   // 首帧实锤（绿点接线修复 2026-12-09）：激活转正后凭此补发首帧沿
         _preReadyTcs?.TrySetResult(true);
         PausePreloadDecodeCore();
     }
@@ -750,10 +764,13 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
     }
 
     /// <summary>落位挂账寻位（主线程）：窗口偏移按清单窗口头直接落；位置回退按当时播放位置落。
-    /// 位置未就绪（TIME_UNSET）保留挂账等下次就绪沿；落位即清账，失败也清账不重试（现状位置兜底）。</summary>
-    private void ApplyPendingSeek()
+    /// 位置未就绪（TIME_UNSET）保留挂账等下次就绪沿；落位即清账，失败也清账不重试（现状位置兜底）。
+    /// 目标实例（先对后播批 2026-12-09，老板令「播几秒又突然退回去播」）：显式指定打指定实例；
+    /// 缺省时预装实例在班打预装实例——对帧寻位语义=对准即将上屏的新源，激活前挂账不许落到旧实例上
+    /// （旧口径落旧实例=旧画面倒回重播）；无预装打主实例。</summary>
+    private void ApplyPendingSeek(IExoPlayer? target = null)
     {
-        var p = _player;
+        var p = target ?? _prePlayer ?? _player;
         var mode = _pendingSeekMode;
         var val = _pendingSeekMs;
         if (p is null || mode == 0) return;
@@ -795,6 +812,7 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
         _preForwarder = null;
         _preReadyTcs = null;
         _preDecodeActive = false;   // 弃装：按需解码账随清
+        _preFirstFrameSeen = false; // 弃装：首帧实锤账随清（补发只认在途预装实锤）
         _preFp = null;
         try { _preFrameFp?.Release(); } catch { }
         _preFrameFp = null;
@@ -1087,6 +1105,10 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
             _engineSink = created;
             EngineSinkAttached = true; // 在班镜像置真（音频闸门直出放行判据）
             _engineSinkTarget = target;
+            // 帧记账接线（2026-12-09 病根修复）：引擎在班时 Media3 帧元数据回调失明（真机实锤：帧判每秒
+            // 误判停帧→静默重连→渲染引擎每秒重建=卡顿+遮罩不退），帧活账与首帧出画账改吃引擎沿
+            created.FrameArrived += OnEngineFrameArrived;
+            created.FirstFrameOut += OnEngineFirstFrameOut;
             player.SetVideoSurface(created.InputSurface);
             Trace("[引擎挂点] 在班（解码经引擎）"); // 挂点在班账（v24 探针批）：挂没挂上，日志流直接读
             EnsureEngineProbe(); // 挂点在班即起探针（B15/R1：失活或心跳超时摘引擎回直出）
@@ -1100,10 +1122,26 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
         }
     }
 
+    /// <summary>引擎帧沿入账（2026-12-09 病根修复）：引擎在班时 Media3 帧元数据回调失明，
+    /// 帧活账改吃引擎沿——复用 HandleFrameAboutToBeRendered 的全量帧计数与 10Hz 节流口径（线程安全）。</summary>
+    private void OnEngineFrameArrived()
+    {
+        HandleFrameAboutToBeRendered(null); // 引擎沿不带格式帧率，源帧率账仍由 Media3 回调补
+    }
+
+    /// <summary>引擎首帧出画沿（2026-12-09 病根修复）：首帧账改吃引擎沿，遮罩退场不再等失明的 Media3 回调。</summary>
+    private void OnEngineFirstFrameOut()
+    {
+        Trace("[首帧] 引擎出画沿");
+        RaiseFirstFrame();
+    }
+
     /// <summary>摘引擎挂点回直出：挂点自释放（GL 线程退场，后台线程做防主线程卡顿），解码器输出面由调用方重配。重复调无害。</summary>
     private void RetireEngineSink(string reason)
     {
         if (_engineSink is not { } sink) return;
+        sink.FrameArrived -= OnEngineFrameArrived; // 退订先于置空（2026-12-09 病根修复）：防退场挂点残沿误入账
+        sink.FirstFrameOut -= OnEngineFirstFrameOut;
         _lastDetachReason = reason; // 摘因落账（诊断读数，老板 2026-12-04 拍板口径）
         _engineSink = null;
         EngineSinkAttached = false; // 在班镜像置假（音频闸门直出放行判据）

@@ -438,17 +438,23 @@ public class FrameStopJudge
 
     public bool Suspended { get; set; }
     private DateTimeOffset _lastFrame = DateTimeOffset.UtcNow;
+    private bool _stopLatched; // 闩锁（2026-12-09 真机实锤补齐）：一次停帧只坐实一次——原实现注释承诺
+                               // 「闩锁不刷屏」但无锁，停帧期间每 250ms 拍重复坐实，每坐实即触发
+                               // NotifyVideoStall→静默重连=重连风暴「一秒一顿」放大器
 
     public FrameStopJudge(Func<DateTimeOffset>? clock = null) { }
-    public void Reset(string channelKey, int lineIndex) => _lastFrame = DateTimeOffset.UtcNow;
-    public void RecordFrame(DateTimeOffset atUtc) => _lastFrame = atUtc;
+    public void Reset(string channelKey, int lineIndex) { _lastFrame = DateTimeOffset.UtcNow; _stopLatched = false; }
+    public void RecordFrame(DateTimeOffset atUtc) { _lastFrame = atUtc; _stopLatched = false; } // 帧到即解锁：下次真停帧再坐实
 
     /// <summary>评估一拍（水位泵 250ms 拍驱动）：返回本次新坐实的结论；状态未变返回 None（闩锁不刷屏）。</summary>
     public Verdict Evaluate()
     {
         if (Suspended) return Verdict.None;
+        if (_stopLatched) return Verdict.None; // 已坐实未解锁：不重复介入（重连风暴根治）
         bool frameStop = (DateTimeOffset.UtcNow - _lastFrame).TotalMilliseconds >= FrameStopThresholdMs(null);
-        return frameStop ? Verdict.FrameStop : Verdict.None;
+        if (!frameStop) return Verdict.None;
+        _stopLatched = true;
+        return Verdict.FrameStop;
     }
 
     /// <summary>帧停阈值：max(1 秒, 3×该台基线帧间隔) 按台自适应。</summary>

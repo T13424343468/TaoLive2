@@ -119,8 +119,16 @@ public sealed class StandbyWater : IAsyncDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (!IsWaterCarrier)
         {
-            if (await ProbeAliveAsync(ct).ConfigureAwait(false)) MarkReady();
-            else MarkDead("probe_failed");
+            // 票种源探活不采信（云测 48278880284 实锤）：非 HLS 票种源的「探活」只证明取票 API
+            // 活着（JSON 200 也算探活成功），拿它当就绪=原始 API 地址直喂内核抢走竞速冠军。
+            // 票种源不靠探活上屏：不 MarkReady 不 MarkDead，留池不参竞（直连活源先上，
+            // 票种源走顺序装载取票闸）；直连源探活口径不变。
+            if (string.IsNullOrWhiteSpace(_source.TicketKind)
+                || _source.TicketKind.Equals("direct", StringComparison.OrdinalIgnoreCase))
+            {
+                if (await ProbeAliveAsync(ct).ConfigureAwait(false)) MarkReady();
+                else MarkDead("probe_failed");
+            }
             return;
         }
         StartProxy();
@@ -170,6 +178,10 @@ public sealed class StandbyWater : IAsyncDisposable
         var body = await FetchTextAsync(new Uri(_source.Url), ct).ConfigureAwait(false);
         if (body.Contains("#EXT-X-ENDLIST", StringComparison.Ordinal))
             throw new InvalidOperationException("standby manifest ended (not live)");
+        // 非清单体判死（云测 48278880284 实锤补刀）：票种 API 地址当清单轮询只会拉回 JSON——
+        // 永不就绪也永不死，白占池槽。清单必带 #EXTM3U（规范强约），缺即按抓取失败走三败判死补位。
+        if (!body.Contains("#EXTM3U", StringComparison.Ordinal))
+            throw new InvalidOperationException("standby manifest not m3u8 (ticket api url)");
         _lastManifestBody = body;
         var baseUri = new Uri(_source.Url);
         var segments = HlsParser.ParseSegments(body, baseUri);

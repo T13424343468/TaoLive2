@@ -216,5 +216,15 @@ internal sealed class AuraSinkAdapter(IAuraVideoSink sink) : IEngineVideoSink
     public bool IsFailed => sink.IsFailed;
     public long HeartbeatAgeMs => sink.HeartbeatAgeMs;
     public bool StageBusy => sink.StageBusy; // 2138 班甲：忙≠死，内核探针据此放宽心跳判据
+    public event Action? FrameArrived
+    {
+        add => sink.FrameArrived += value;
+        remove => sink.FrameArrived -= value;
+    }
+    public event Action? FirstFrameOut
+    {
+        add => sink.FirstFrameOut += value;
+        remove => sink.FirstFrameOut -= value;
+    }
     public void Dispose() => sink.Dispose();
 }
