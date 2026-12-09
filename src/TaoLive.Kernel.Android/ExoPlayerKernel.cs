@@ -238,6 +238,18 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
         if (isPreload) _preFp = fp; else _mainFp = fp;
         builder.SetRenderersFactory(renderers);
         builder.SetLoadControl(loadBuilder.Build()!);
+        // 音频属性声明（音质打磨线第 1 轮，老板 2026-12-09 22:1x 令「另一路去打磨音质 也是杜比」）：
+        // 主内核此前未声明 AudioAttributes，系统侧按默认策略处理（音效引擎不激活/路由次优风险）。
+        // 口径与备用内核 MediaPlayerKernel 统一：Usage=Media + ContentType=Movie；
+        // handleAudioFocus=false：直播场景不抢焦不打断，属性仅声明路由与音效意图。
+        try
+        {
+            builder.SetAudioAttributes(new AndroidX.Media3.Common.Audio.AudioAttributes.Builder()!
+                .SetUsage(AndroidX.Media3.Common.Audio.AudioUsageKind.Media)!
+                .SetContentType(AndroidX.Media3.Common.Audio.AudioContentType.Movie)!
+                .Build()!, /* handleAudioFocus */ false);
+        }
+        catch { /* 属性声明失败不致命：走系统默认策略 */ }
         // CDN 域名池轮取+UA 随机（老板 2026-12-08 令「所有对外请求 包括取片和取票」「UA标也要随机」）：
         // 取片每个请求（清单+分片）经改写口轮取池内域名、现挑随机 UA；池外主机原样放行
         // 取片字节计数（vc36 马赛克刀换读数）：仅主实例包计数源——预装载实例不灌，防串台
