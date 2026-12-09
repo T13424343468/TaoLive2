@@ -1383,9 +1383,10 @@ public partial class MainActivity : Activity
         // 不渲染（列表开着换台画面黑的根因，vc53 LiveTextureView 优先同口径）；Surface 经
         // SurfaceTexture 自建，挂面仍走会话契约 AttachSurface(IntPtr of Surface)。
         _playerPage = new FrameLayout(this);
-        // 老板令 2026-11-27（截图令）：画面四边留边全黑——原透出水墨深底 #2B333B 发灰，
-        // 观感像「没铺满」；播放页垫纯黑，与视频黑边融为一体（根布局水墨底只管开机露底，不动）
-        _playerPage.SetBackgroundColor(Color.Black);
+        // 留边底随主题（2026-12-09 老板令「白色主题下播放页出画播放状态，废画面区还是黑色底」）：
+        // 深色保持纯黑与视频黑边融合（2026-11-27 截图令口径不变），浅色改瓷釉浅底不再垫黑；
+        // 常驻读数文字色随主题（TextPrimary），浅底深字可读；亮度条黑区（PositionHud）是另一码事不动
+        _playerPage.SetBackgroundColor(Color.ParseColor(InkTranslucency.PlayerBackdrop));
         _videoView = new TextureView(this);
         _playerPage.AddView(_videoView, new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
