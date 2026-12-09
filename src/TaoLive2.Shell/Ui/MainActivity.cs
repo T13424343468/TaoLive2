@@ -10,6 +10,7 @@ using Android.Widget;
 using AndroidX.Media3.Common;
 using AndroidX.Media3.ExoPlayer;
 using Java.IO;
+using TaoLive.Foundation;
 using TaoLive.Phone;
 using TaoLive.Session;
 using TaoLive2.Shell.Data;
@@ -80,6 +81,14 @@ public class MainActivity : Activity
                 (int)Android.Views.WindowInsetsControllerAppearance.LightStatusBars,
                 (int)Android.Views.WindowInsetsControllerAppearance.LightStatusBars);
 
+        // 顶部操作栏/孔区避让（2026-12-09 老板真机令，算法移植常规版 vc113/vc156 口径）：
+        // 边到边绘制 + 挖孔 ShortEdges——玻璃栏延伸进状态栏/孔区，内容按 insets 实时避让
+        if (OperatingSystem.IsAndroidVersionAtLeast(28))
+            Window!.Attributes!.LayoutInDisplayCutoutMode = LayoutInDisplayCutoutMode.ShortEdges;
+        if (OperatingSystem.IsAndroidVersionAtLeast(30) && !OperatingSystem.IsAndroidVersionAtLeast(35))
+            Window!.SetDecorFitsSystemWindows(false); // 35+ 系统强制边到边，无需也不允许再声明
+        _root.SetOnApplyWindowInsetsListener(new SafeInsetListener(ApplySafeInsets));
+
         _pages["home"] = BuildHome();
         _pages["guide"] = BuildGuide();
         _pages["settings"] = BuildSettings();
@@ -99,6 +108,10 @@ public class MainActivity : Activity
         }
         Show("home");
         UpdateBadge();
+        // 避让首算（常规版 vc156「附着即算，首帧就位不错位」口径）：页面建好即按当前 insets 落位，
+        // 晚到变化由 _root 监听器实时重算
+        if (OperatingSystem.IsAndroidVersionAtLeast(30) && Window!.DecorView!.RootWindowInsets is { } ri)
+            ApplySafeInsets(ri);
     }
 
     protected override void OnDestroy()
@@ -106,6 +119,49 @@ public class MainActivity : Activity
         base.OnDestroy();
         _ticking = false;
         ReleasePlayer();
+        // 2.0 壳挂入（2026-12-09 全量审查收口）：壳是常驻根——用户没进播放页就退场时，
+        // 播放页 OnDestroy 的清账不会跑，会话标记残留=下次启动误报「上次异常退场」。壳退场同口径清账。
+        CrashNet.MarkCleanExit();
+    }
+
+    // —— 顶部操作栏/孔区避让（2026-12-09 老板真机令，算法移植常规版 vc113/vc156/vc157 口径） ——
+    // 病根：壳页面全部从 y=0 起排，真机状态栏/挖孔直接压住顶栏与页头。修法：边到边 + 实时 insets
+    // 避让——顶栏/页头注册进 _safeBars（顶距=挖孔/状态栏最大值+8dp 呼吸边，左右=挖孔+2dp），
+    // 页根注册进 _safeBottoms（底距=导航栏/挖孔底部+8dp，贴底内容不落手势条）；
+    // 值未变不调 SetPadding（requestLayout 断根，零闪烁，vc156 纪律）。
+    private readonly List<(View Bar, int BaseTop, int BaseLeft, int BaseRight)> _safeBars = new();
+    private readonly List<(View Page, int BaseBottom)> _safeBottoms = new();
+    private int _appliedTop = -1, _appliedBottom = -1, _appliedLeft = -1, _appliedRight = -1;
+
+    /// <summary>注册顶栏/页头：baseTop/Left/Right 为建页时的原始内距（px），避让量叠加其上。</summary>
+    private void RegisterSafeBar(View bar, float baseTopDp, float baseLeftDp = 0, float baseRightDp = 0)
+        => _safeBars.Add((bar, SafeArea.Px(this, baseTopDp), SafeArea.Px(this, baseLeftDp), SafeArea.Px(this, baseRightDp)));
+
+    /// <summary>注册页根底部避让：贴底内容让开导航条/系统圆角区。</summary>
+    private void RegisterSafeBottom(View page, float baseBottomDp = 0)
+        => _safeBottoms.Add((page, SafeArea.Px(this, baseBottomDp)));
+
+    private void ApplySafeInsets(WindowInsets ins)
+    {
+        int top = SafeArea.TopInsetPx(this, ins);
+        int bottom = SafeArea.BottomInsetPx(this, ins);
+        var (cutL, cutR) = SafeArea.EdgeInsetPx(ins);
+        int left = cutL + SafeArea.Px(this, 2);
+        int right = cutR + SafeArea.Px(this, 2);
+        if (top == _appliedTop && bottom == _appliedBottom && left == _appliedLeft && right == _appliedRight) return;
+        _appliedTop = top; _appliedBottom = bottom; _appliedLeft = left; _appliedRight = right;
+        foreach (var (bar, baseTop, baseLeft, baseRight) in _safeBars)
+            bar.SetPadding(Math.Max(baseLeft, left), baseTop + top, Math.Max(baseRight, right), bar.PaddingBottom);
+        foreach (var (page, baseBottom) in _safeBottoms)
+            page.SetPadding(page.PaddingLeft, page.PaddingTop, page.PaddingRight, baseBottom + bottom);
+    }
+
+    /// <summary>insets 实时监听（常规版 vc156 口径）：每次布局重算，值未变不动，零闪烁。</summary>
+    private sealed class SafeInsetListener : Java.Lang.Object, View.IOnApplyWindowInsetsListener
+    {
+        private readonly Action<WindowInsets> _apply;
+        public SafeInsetListener(Action<WindowInsets> apply) { _apply = apply; }
+        public WindowInsets OnApplyWindowInsets(View v, WindowInsets insets) { _apply(insets); return insets; }
     }
 
     /// <summary>页面切换（入栈）；系统返回键逐级回退（三键导航），栈空在主页退出。
@@ -171,6 +227,8 @@ public class MainActivity : Activity
         tt.AddView(Text(subtitle, 13, InkGlass.Ink3));
         head.AddView(tt);
         page.AddView(head, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
+        RegisterSafeBar(head, 14, 16, 16); // 孔区避让：页头让开状态栏/挖孔（2026-12-09 老板令）
+        RegisterSafeBottom(page);
 
         var body = new LinearLayout(this) { Orientation = Orientation.Vertical };
         body.SetPadding((int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 12), (int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 16));
@@ -255,6 +313,8 @@ public class MainActivity : Activity
         top.AddView(FuncEntry("▤", "合集", () => Show("albums")));
         top.AddView(FuncEntry("⚙", "设置", () => Show("settings")));
         page.AddView(top, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
+        RegisterSafeBar(top, 10, 14, 14); // 孔区避让：顶栏让开状态栏/挖孔（2026-12-09 老板令）
+        RegisterSafeBottom(page);
 
         // 页签行（源码 ListTabs 口径：全部/收藏/央视/卫视/地方台/海外；带图标）
         var tabsRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
@@ -452,6 +512,8 @@ public class MainActivity : Activity
         head.AddView(_epgSpin, spinLp);
         _epgSpin.Visibility = ViewStates.Gone;
         page.AddView(head, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
+        RegisterSafeBar(head, 14, 16, 16); // 孔区避让：节目单页头让开状态栏/挖孔（2026-12-09 老板令）
+        RegisterSafeBottom(page);
 
         _guideList = new ListView(this) { Divider = null };
         _guideList.Adapter = new GuideAdapter(this,
@@ -630,7 +692,8 @@ public class MainActivity : Activity
         // 卡片置顶（云测实锤：320x640 小屏 IME 占下半屏，居中卡片的按钮会被键盘盖住点不到）
         var wrap = new FrameLayout(this);
         var lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top);
-        lp.SetMargins((int)InkGlass.Dp(this, 24), (int)InkGlass.Dp(this, 48), (int)InkGlass.Dp(this, 24), 0);
+        // 孔区避让（2026-12-09 老板令）：顶部卡片让开状态栏/挖孔（顶距与页头同口径叠加）
+        lp.SetMargins((int)InkGlass.Dp(this, 24), (int)InkGlass.Dp(this, 48) + Math.Max(0, _appliedTop), (int)InkGlass.Dp(this, 24), 0);
         wrap.AddView(card, lp);
         dim.AddView(wrap);
         dim.Click += (_, _) => CloseSheet();
@@ -644,12 +707,15 @@ public class MainActivity : Activity
     {
         return PageShell("设置", "手势/三键通用：系统返回键逐级回退", body =>
         {
-            // 卡1 通用（源码 SettingsUi 全量原有项）
+            // 卡1 通用（2026-12-09 全量审查收口：四开关接真实偏好 taolive_prefs——与播放页设置同一本账，
+            // 进播放页 OnCreate 读档生效；此前无 onChange=假开关，拨了不存、重启回原样=「逻辑错乱」实锤之一）
             var c1 = GlassCard();
-            AddSwitchRow(c1, "开机自启", "默认开启 · 长按跳系统自启管理");
-            AddSwitchRow(c1, "预检握手", "起播前先验线路可用，减少黑屏等待");
-            AddSwitchRow(c1, "源订阅", "自动收录公开源 · 长按立即刷新");
-            AddSwitchRow(c1, "多源叠加加速", "多路叠加喂画面（本机无蜂窝，仅 WiFi）");
+            var prefs = GetSharedPreferences("taolive_prefs", FileCreationMode.Private)!;
+            void Persist(string key, bool v) => prefs.Edit()?.PutBoolean(key, v)?.Apply();
+            AddSwitchRow(c1, "开机自启", "开机自动恢复未完成的录制任务", prefs.GetBoolean("autostart_enabled", true), v => Persist("autostart_enabled", v));
+            AddSwitchRow(c1, "预检握手", "起播前先验线路可用，减少黑屏等待", prefs.GetBoolean("precheck_enabled", true), v => Persist("precheck_enabled", v));
+            AddSwitchRow(c1, "源订阅", "自动收录公开免费源补充线路", prefs.GetBoolean("sub_enabled", true), v => Persist("sub_enabled", v));
+            AddSwitchRow(c1, "多源叠加加速", "多路同时取流喂画面，弱网更稳", prefs.GetBoolean("multisource_boost", true), v => Persist("multisource_boost", v));
             body.AddView(c1);
             body.AddView(Gap());
 
@@ -742,103 +808,175 @@ public class MainActivity : Activity
         card.AddView(row);
     }
 
-    // ---------- 运行统计（老板令：设置子页面真实化——起播窗卡顿/视频停滞/换源恢复出画聚合台账） ----------
+    // ---------- 运行统计（2026-12-09 全量审查收口：假数据退役，接真实台账聚合——
+    // 与常规版 BuildRunStats 同口径：解析 taotv_crash.log 标记行计数，只出异常读数） ----------
     private View BuildStats()
     {
         return PageShell("运行统计", "起播窗卡顿 · 视频停滞 · 换源恢复出画 · 聚合台账", body =>
         {
-            // 汇总卡：三项计数横排（玻璃小卡）
-            var sum = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-            void Stat(string label, string val, string foot)
-            {
-                var card = GlassCard();
-                card.SetPadding((int)InkGlass.Dp(this, 12), (int)InkGlass.Dp(this, 10), (int)InkGlass.Dp(this, 12), (int)InkGlass.Dp(this, 10));
-                card.AddView(Text(val, 22, InkGlass.Azure, bold: true));
-                card.AddView(Text(label, 13, InkGlass.Ink, bold: true));
-                card.AddView(Text(foot, 11, InkGlass.Ink3));
-                sum.AddView(card, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
-                sum.AddView(new View(this), new LinearLayout.LayoutParams((int)InkGlass.Dp(this, 8), 0));
-            }
-            Stat("起播窗卡顿", "3 次", "平均首帧 2.4s");
-            Stat("视频停滞", "5 次", "平均 0.9s 自愈");
-            Stat("换源恢复出画", "2 次", "平均恢复 3.1s");
-            sum.RemoveViewAt(sum.ChildCount - 1); // 去尾随间隔
-            body.AddView(sum);
-            body.AddView(Gap());
-
-            // 明细台账（近 7 天，逐条时间+频道+处置）
             var detail = GlassCard();
-            detail.AddView(Text("明细台账 · 近 7 天", 14, InkGlass.Ink, bold: true));
-            void Row(string time, string line, string handle, int handleColor)
-            {
-                var r = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-                r.SetGravity(GravityFlags.CenterVertical);
-                r.SetPadding(0, (int)InkGlass.Dp(this, 9), 0, 0);
-                r.AddView(Text(time, 12, InkGlass.Ink3), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent) { RightMargin = (int)InkGlass.Dp(this, 10) });
-                var lb = new LinearLayout(this) { Orientation = Orientation.Vertical };
-                lb.AddView(Text(line, 13, InkGlass.Ink));
-                lb.AddView(Text(handle, 11, handleColor));
-                r.AddView(lb, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
-                detail.AddView(r);
-            }
-            detail.AddView(Gap(4));
-            Row("12-07 23:41", "起播 CCTV-1 综合 · 首帧 2.8s", "预检握手通过 · 开画闸放行", unchecked((int)0xFF2E7D32));
-            Row("12-07 23:52", "起播 CCTV-5 体育 · 首帧 2.2s", "邻台预取命中", unchecked((int)0xFF2E7D32));
-            Row("12-07 23:58", "视频停滞 1.2s · CCTV-5", "水位回升自愈 · 未换源", unchecked((int)0xFF2E7D32));
-            Row("12-08 00:03", "取流失败 · 换源 1 次", "恢复出画 3.1s · 线路 2/2", unchecked((int)0xFFB7791F));
-            Row("12-08 00:31", "视频停滞 0.8s · 东方卫视", "水位回升自愈", unchecked((int)0xFF2E7D32));
-            Row("12-08 08:15", "起播 CCTV-13 新闻 · 首帧 2.1s", "预检握手通过", unchecked((int)0xFF2E7D32));
-            Row("12-08 12:40", "视频停滞 0.6s · 湖南卫视", "水位回升自愈", unchecked((int)0xFF2E7D32));
-            Row("12-08 19:02", "换源 1 次 · 恢复出画 2.9s", "自动跳过不可用线路", unchecked((int)0xFFB7791F));
+            detail.AddView(Text(BuildRunStats(), 13, InkGlass.Ink2));
             body.AddView(detail);
             body.AddView(Gap(8));
             body.AddView(Text("口径：起播窗=开画闸放行前；停滞=画面冻结但音频/缓冲未断；换源恢复出画=换源起至首帧恢复。全部自动处置，无需人工干预。", 12, InkGlass.Ink3));
         }, scrollBody: true);
     }
 
-    // ---------- 进阶调优（老板令：设置子页面真实化——内核开关与阈值） ----------
+    /// <summary>运行统计聚合（常规版真机反馈批#12 统计令口径整体移植）：只扫近期台账尾 1MB，
+    /// 各标记行按前缀计数，末次值带出。纯解析无副作用，行格式与播放页打点逐一对齐，不猜行文。</summary>
+    private static string BuildRunStats()
+    {
+        string log;
+        try { log = LogTail(1024 * 1024); } catch { return "（台账读取失败）"; }
+        if (log.StartsWith("（暂无日志）")) return "近期无播放记录。\n\n进播放页看过台后，起播/停滞/换源等异常读数会在这里聚合。";
+
+        int startupStall = 0, smoothStall = 0, videoIdle = 0, failover = 0;
+        string lastFailover = "";
+        int connFail = 0, playerErr = 0, ticketFail = 0, uncaught = 0;
+        foreach (var raw in log.Split('\n'))
+        {
+            var line = raw.TrimEnd();
+            if (line.Contains("[起播流畅]")) startupStall++; // 日志瘦身令：正常起播行不落账，此行只剩含卡顿疑点的
+            else if (line.Contains("[画面平稳]")) smoothStall++; // 同令：正常帧间隔行不落账，此行只剩疑似卡顿的
+            else if (line.Contains("[视频停滞]")) videoIdle++;
+            else if (line.Contains("[换源黑屏]")) { failover++; lastFailover = line[(line.IndexOf("[换源黑屏]", StringComparison.Ordinal) + 6)..].Trim(); }
+            else if (line.Contains("(player error", StringComparison.Ordinal)) playerErr++;
+            else if (line.Contains("[ConnectFailure]")) connFail++;
+            else if (line.Contains("[取票]")) ticketFail++; // 同令：取票成功行不落账，此行只剩失败/退避/坏票
+            else if (line.Contains("未捕获异常")) uncaught++;
+        }
+        return
+            "—— 播放流畅（近期台账）——\n" +
+            $"起播窗卡顿：{startupStall} 次 · 平稳轮询疑点：{smoothStall} 轮\n" +
+            $"视频停滞（白屏只出声排查锚点）：{videoIdle} 次\n" +
+            $"换源恢复出画：{failover} 次{(lastFailover.Length > 0 ? $"（{lastFailover}）" : "")}\n\n" +
+            "—— 稳定性 ——\n" +
+            $"全线路不可达：{connFail} 次 · 换源播放器报错：{playerErr} 次\n" +
+            $"取票失败：{ticketFail} 次\n" +
+            $"未捕获异常：{uncaught} 次\n\n" +
+            "统计范围：近期 1MB 台账（轮转两代封顶）";
+    }
+
+    // ---------- 进阶调优（2026-12-09 全量审查收口：假旋钮退役，接真实内核旋钮——
+    // 与播放页进阶调优同一本偏好账 taolive_prefs，档位表逐一对齐 SettingsUi；进播放页读档生效） ----------
     private View BuildTune()
     {
-        return PageShell("进阶调优", "内核开关与阈值 · 改动即时生效", body =>
+        return PageShell("进阶调优", "内核旋钮 · 与播放页调优同账 · 进播放页生效", body =>
         {
-            // 卡1 内核开关
+            var prefs = GetSharedPreferences("taolive_prefs", FileCreationMode.Private)!;
             var c1 = GlassCard();
-            c1.AddView(Text("内核开关", 14, InkGlass.Ink, bold: true));
-            AddSwitchRow(c1, "硬件解码优先", "硬解失败自动回落软解（默认开）");
-            AddSwitchRow(c1, "邻台预取", "换台前预取相邻频道线路，首帧更快");
-            AddSwitchRow(c1, "水位自适应", "按网络波动动态调缓冲水位（默认开）");
-            AddSwitchRow(c1, "低延迟模式", "优先实时性，弱网下更易停滞");
+            c1.AddView(Text("断流与换源", 14, InkGlass.Ink, bold: true));
+            AddStepRow(c1, "断流重试次数", "出画后连续致命错误判死档，0=不限制",
+                prefs.GetInt("adv_fail_gate", AdvancedTuning.DefaultFailGate),
+                new[] { 3, 4, 5, 6, 8, 10, 30, 0 },
+                v => v == 0 ? "不限制" : $"{v} 次",
+                v => prefs.Edit()?.PutInt("adv_fail_gate", v)?.Apply());
+            AddStepRow(c1, "防快切闸", "每分钟换源上限，防线路连环跳",
+                prefs.GetInt("adv_failover_cap", AdvancedTuning.DefaultFailoverCapPerMin),
+                new[] { 1, 2, 3, 4, 5, 6, 8, 10 },
+                v => $"{v} 次/分钟",
+                v => prefs.Edit()?.PutInt("adv_failover_cap", v)?.Apply());
+            AddStepRow(c1, "落后目标", "追直播边缘的灵敏度，0=最贴边",
+                prefs.GetInt("adv_live_lag_sec", AdvancedTuning.DefaultLiveLagSec),
+                new[] { 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60 },
+                v => $"{v} 秒",
+                v => prefs.Edit()?.PutInt("adv_live_lag_sec", v)?.Apply());
             body.AddView(c1);
             body.AddView(Gap());
 
-            // 卡2 阈值（步进实调）
             var c2 = GlassCard();
-            c2.AddView(Text("阈值", 14, InkGlass.Ink, bold: true));
-            AddStepperRow(c2, "缓冲水位上限", "超过即降码率/丢旧帧，8–30 秒", 14, v => $"{v} 秒", 8, 30, 2);
-            AddStepperRow(c2, "首帧超时", "超时触发换线，3–10 秒", 5, v => $"{v} 秒", 3, 10, 1);
-            AddStepperRow(c2, "取流重试次数", "同线路重试上限，1–5 次", 2, v => $"{v} 次", 1, 5, 1);
-            AddStepperRow(c2, "换源等待", "重试耗尽后等换源，2–10 秒", 4, v => $"{v} 秒", 2, 10, 1);
+            c2.AddView(Text("缓冲水位", 14, InkGlass.Ink, bold: true));
+            AddStepRow(c2, "起播水位", "起播攒到该水位才开画",
+                prefs.GetInt("adv_buf_start_ms", (int)AdvancedTuning.DefaultStartWatermarkMs),
+                new[] { 600, 800, 1000, 1200, 1500, 2000, 3000, 7000 },
+                MsSecText,
+                v => prefs.Edit()?.PutInt("adv_buf_start_ms", v)?.Apply());
+            AddStepRow(c2, "播放中水位", "播放中维持的水位线",
+                prefs.GetInt("adv_buf_ongoing_ms", (int)AdvancedTuning.DefaultOngoingWatermarkMs),
+                new[] { 8000, 15000, 30000, 45000, 60000 },
+                MsSecText,
+                v => prefs.Edit()?.PutInt("adv_buf_ongoing_ms", v)?.Apply());
+            AddStepRow(c2, "缓冲上限", "超过即降码率/丢旧帧，0=不限制",
+                prefs.GetInt("adv_buf_max_ms", (int)AdvancedTuning.DefaultMaxBufferMs),
+                new[] { 60000, 120000, 240000, 0 },
+                v => v == 0 ? "不限制" : MsSecText(v),
+                v => prefs.Edit()?.PutInt("adv_buf_max_ms", v)?.Apply());
             body.AddView(c2);
+            body.AddView(Gap());
+
+            var c3 = GlassCard();
+            c3.AddView(Text("后台供流", 14, InkGlass.Ink, bold: true));
+            AddStepRow(c3, "探活道饥饿阈值", "探活取流被饿超此时长即提级",
+                prefs.GetInt("adv_starve_probe_s", AdvancedTuning.DefaultStarveProbeSec),
+                new[] { 30, 60, 120, 300 },
+                v => $"{v} 秒",
+                v => prefs.Edit()?.PutInt("adv_starve_probe_s", v)?.Apply());
+            AddStepRow(c3, "预热道饥饿阈值", "预热/订阅取流被饿超此时长即提级",
+                prefs.GetInt("adv_starve_preheat_s", AdvancedTuning.DefaultStarvePreheatSec),
+                new[] { 60, 120, 300, 600 },
+                v => $"{v} 秒",
+                v => prefs.Edit()?.PutInt("adv_starve_preheat_s", v)?.Apply());
+            body.AddView(c3);
             body.AddView(Gap(8));
-            body.AddView(Text("调优项改动即时生效并落盘；不确定时保持默认。恢复默认：长按本页标题。", 12, InkGlass.Ink3));
+            body.AddView(Text("旋钮与播放页进阶调优同一本账，改动落盘；下次进播放页读档生效。不确定时保持默认。", 12, InkGlass.Ink3));
         }, scrollBody: true);
     }
 
-    // ---------- 关于·开源许可（老板令：设置子页面真实化） ----------
+    /// <summary>毫秒→秒文案（与播放页 MsSecText 同口径）：整秒不带小数，非整秒保留一位。</summary>
+    private static string MsSecText(int ms) => ms % 1000 == 0 ? $"{ms / 1000} 秒" : $"{ms / 1000.0:0.#} 秒";
+
+    /// <summary>档位步进行（2026-12-09 全量审查收口）：内核旋钮是档位表不是等差区间——
+    /// ±在档位表上左右挪，改档即落盘。此前假旋钮只改本地变量不落盘=「改动即时生效并落盘」是假话。</summary>
+    private void AddStepRow(LinearLayout card, string a, string b, int init, int[] steps, Func<int, string> fmt, Action<int> persist)
+    {
+        var row = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        row.SetGravity(GravityFlags.CenterVertical);
+        row.SetPadding(0, (int)InkGlass.Dp(this, 10), 0, 0);
+        var lb = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        lb.AddView(Text(a, 15, InkGlass.Ink, bold: true));
+        lb.AddView(Text(b, 12, InkGlass.Ink3));
+        row.AddView(lb, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
+        int idx = Array.IndexOf(steps, init);
+        if (idx < 0) { idx = 0; for (int i = 0; i < steps.Length; i++) if (Math.Abs(steps[i] - init) < Math.Abs(steps[idx] - init)) idx = i; } // 档外值就近吸附
+        var vLabel = Text(fmt(steps[idx]), 13, InkGlass.Ink);
+        vLabel.Gravity = GravityFlags.Center;
+        vLabel.SetPadding((int)InkGlass.Dp(this, 10), 0, (int)InkGlass.Dp(this, 10), 0);
+        var minus = Text("−", 16, InkGlass.Azure, bold: true);
+        minus.SetPadding((int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 4));
+        minus.Background = InkGlass.RippleOnly(this, 8);
+        minus.Click += (_, _) => { if (idx > 0) { idx--; vLabel.Text = fmt(steps[idx]); persist(steps[idx]); } };
+        var plus = Text("＋", 16, InkGlass.Azure, bold: true);
+        plus.SetPadding((int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 4));
+        plus.Background = InkGlass.RippleOnly(this, 8);
+        plus.Click += (_, _) => { if (idx < steps.Length - 1) { idx++; vLabel.Text = fmt(steps[idx]); persist(steps[idx]); } };
+        row.AddView(minus);
+        row.AddView(vLabel);
+        row.AddView(plus);
+        card.AddView(row);
+    }
+
+    // ---------- 关于·开源许可（2026-12-09 全量审查收口：真实版本号；许可行去「原型演示」占位） ----------
     private View BuildAbout()
     {
         return PageShell("关于·开源许可", "版本信息 · 开源组件致谢", body =>
         {
-            // 版本卡
+            // 版本卡（真实版本号：包管理器读 versionName，不再写死「原型 v0.1」）
+            string verName;
+            try
+            {
+                var pm = PackageManager!;
+                verName = pm.GetPackageInfo(PackageName!, 0)!.VersionName ?? "?";
+            }
+            catch { verName = "?"; }
             var ver = GlassCard();
-            ver.AddView(Text("TaoTV 新壳", 18, InkGlass.Ink, bold: true));
-            ver.AddView(Text("原型 v0.1 · 材质 水玻璃·瓷釉 v3.3", 12, InkGlass.Ink3));
+            ver.AddView(Text("TaoTV", 18, InkGlass.Ink, bold: true));
+            ver.AddView(Text($"版本 {verName} · 材质 水玻璃·瓷釉 v3.3", 12, InkGlass.Ink3));
             ver.AddView(Gap(6));
             ver.AddView(Text("壳层：新主界面 + 节目单 + 定时录制 + 合集管理；直播播放内核随常规版整体搬入（IPlaybackHost 缝）。", 12, InkGlass.Ink2));
             body.AddView(ver);
             body.AddView(Gap());
 
-            // 许可清单
+            // 许可清单（许可全文随发布包 LICENSE 目录，行内不再弹「原型演示」占位）
             var lic = GlassCard();
             lic.AddView(Text("开源组件", 14, InkGlass.Ink, bold: true));
             void LicRow(string name, string licName, string usage)
@@ -850,7 +988,7 @@ public class MainActivity : Activity
                 lb.AddView(Text(name, 14, InkGlass.Ink, bold: true));
                 lb.AddView(Text(usage, 11, InkGlass.Ink3));
                 r.AddView(lb, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
-                r.AddView(Pill(licName, () => ShowToast(this, $"原型演示：查看 {name} 许可全文")));
+                r.AddView(Text(licName, 12, InkGlass.Azure));
                 lic.AddView(r);
             }
             LicRow("ExoPlayer", "Apache-2.0", "直播播放内核（搬入后生效）");
@@ -924,16 +1062,12 @@ public class MainActivity : Activity
                 box.AddView(Text(content, 12, InkGlass.Ink2));
                 return box;
             }
-            panes["run"] = LogBox("23:41:02  起播 CCTV-1 综合 · 线路 1/2 · 预检握手通过\n23:41:05  首帧出画 · 开画闸放行 · 用时 2.8s\n23:41:36  水位稳定（14s）· 码率 12.4Mbps\n23:52:10  换台 CCTV-5 体育 · 邻台预取命中\n23:52:13  首帧出画 · 用时 2.2s\n00:03:47  取流重试 1 次 · 自动恢复");
+            // 运行台账真读（2026-12-09 全量审查收口：假流水退役——运行台账=真实日志聚合，与统计页同口径）
+            panes["run"] = LogBox(BuildRunStats());
             // 崩溃日志真读（taotv_crash.log 内异常行；无记录出「近 7 天无崩溃记录」）
             panes["crash"] = LogBox(CrashLines());
             var self = new LinearLayout(this) { Orientation = Orientation.Vertical };
-            AddCheck(self, "✓", "网络连通", "WiFi · 网关可达 · DNS 正常", unchecked((int)0xFF2E7D32));
-            AddCheck(self, "✓", "源订阅", "上次刷新 23:12 · 收录公开源 3 条", unchecked((int)0xFF2E7D32));
-            AddCheck(self, "✓", "播放状态", "CCTV-5 体育 · Playing · 换源 0 次 · 线路 1/2", unchecked((int)0xFF2E7D32));
-            AddCheck(self, "✓", "内核", "ExoPlayer · 缓冲上限 32MB · 总内存 2.1GB", unchecked((int)0xFF2E7D32));
-            AddCheck(self, "✓", "开画闸", "● 绿=首帧已出（灰=攒流中 · 红=异常）", unchecked((int)0xFF2E7D32));
-            AddCheck(self, "!", "运行日志", "取流失败 1 条 · 未捕获异常 0 条", unchecked((int)0xFFB7791F));
+            BuildSelfChecks(self); // 自诊断真查（2026-12-09 全量审查收口：假勾退役，逐项实测）
             var exp = Pill("导出日志", ExportLog);
             exp.SetPadding((int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 8));
             exp.Background = InkGlass.PrimaryPill(this, 8);
@@ -960,6 +1094,74 @@ public class MainActivity : Activity
             return hits.Count == 0 ? "（近 7 天无崩溃记录）" : string.Join("\n", hits);
         }
         catch { return "（近 7 天无崩溃记录）"; }
+    }
+
+    /// <summary>自诊断真查（2026-12-09 全量审查收口）：此前六项全是写死的假勾——网络/播放状态/内核
+    /// 读数与真机无关。改为逐项实测：网络连通、频道库、录制任务、存储空间、运行日志，查不到就报查不到。</summary>
+    private void BuildSelfChecks(LinearLayout self)
+    {
+        // 网络连通：活动网络实测（有无 + 是否验证过出口）
+        try
+        {
+            var cm = (ConnectivityManager)GetSystemService(ConnectivityService)!;
+            var net = cm.ActiveNetwork;
+            var caps = net is null ? null : cm.GetNetworkCapabilities(net);
+            bool hasNet = caps is { } c && c.HasCapability(NetCapability.Internet); // 绑定口径：Internet 即出口可用（ValidatedInternet 为 Java 侧常量名）
+            AddCheck(self, hasNet ? "✓" : "!", "网络连通",
+                hasNet ? "已连接网络 · 出口可用" : "未连接网络或出口未验证",
+                hasNet ? unchecked((int)0xFF2E7D32) : unchecked((int)0xFFB7791F));
+        }
+        catch (Exception ex) { AddCheck(self, "!", "网络连通", $"检测失败：{ex.Message}", unchecked((int)0xFFB7791F)); }
+
+        // 频道库：真实快照台数与有源台数
+        try
+        {
+            var snap = TaoLive.App.DbChannelCatalog.Snapshot;
+            int withSrc = 0;
+            foreach (var c in snap) if (c.SourceEndpoints.Count > 0) withSrc++;
+            AddCheck(self, snap.Count > 0 ? "✓" : "!", "频道库", $"{snap.Count} 台 · 有源 {withSrc} 台",
+                snap.Count > 0 ? unchecked((int)0xFF2E7D32) : unchecked((int)0xFFB7791F));
+        }
+        catch (Exception ex) { AddCheck(self, "!", "频道库", $"读取失败：{ex.Message}", unchecked((int)0xFFB7791F)); }
+
+        // 录制任务：真实账本按状态计数
+        try
+        {
+            var all = _ledger.All;
+            int booked = 0, rec = 0, done = 0;
+            foreach (var t in all)
+            {
+                if (t.State == RecTaskEntity.Booked || t.State == RecTaskEntity.Recording) booked++;
+                if (t.State == RecTaskEntity.Recording) rec++;
+                if (t.State == RecTaskEntity.Done) done++;
+            }
+            AddCheck(self, "✓", "录制任务", $"预约/录制中 {booked}（录制中 {rec}）· 已完成 {done}", unchecked((int)0xFF2E7D32));
+        }
+        catch (Exception ex) { AddCheck(self, "!", "录制任务", $"读取失败：{ex.Message}", unchecked((int)0xFFB7791F)); }
+
+        // 存储空间：落盘目录可用空间
+        try
+        {
+            long free = Application.Context!.FilesDir!.UsableSpace;
+            bool ok = free > 512L * 1024 * 1024;
+            AddCheck(self, ok ? "✓" : "!", "存储空间",
+                free > 0 ? $"可用 {free / (1024L * 1024 * 1024)} GB（录制落盘目录）" : "可用空间不足，录制可能失败",
+                ok ? unchecked((int)0xFF2E7D32) : unchecked((int)0xFFB7791F));
+        }
+        catch (Exception ex) { AddCheck(self, "!", "存储空间", $"检测失败：{ex.Message}", unchecked((int)0xFFB7791F)); }
+
+        // 运行日志：真实异常计数（与统计页同口径）
+        try
+        {
+            var stats = BuildRunStats();
+            int uncaught = 0;
+            foreach (var ln in stats.Split('\n'))
+                if (ln.StartsWith("未捕获异常：")) uncaught = int.TryParse(ln.Replace("未捕获异常：", "").Replace(" 次", "").Trim(), out var n) ? n : 0;
+            AddCheck(self, uncaught == 0 ? "✓" : "!", "运行日志",
+                uncaught == 0 ? "近期无未捕获异常" : $"未捕获异常 {uncaught} 条 · 详见崩溃日志页签",
+                uncaught == 0 ? unchecked((int)0xFF2E7D32) : unchecked((int)0xFFB7791F));
+        }
+        catch (Exception ex) { AddCheck(self, "!", "运行日志", $"读取失败：{ex.Message}", unchecked((int)0xFFB7791F)); }
     }
 
     private void CopyLog()
@@ -1608,7 +1810,8 @@ public class MainActivity : Activity
         }
         var wrap = new FrameLayout(this);
         var lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Bottom);
-        lp.SetMargins((int)InkGlass.Dp(this, 16), 0, (int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 24));
+        // 孔区避让（2026-12-09 老板令）：贴底弹层让开导航条/手势条（底距=导航栏+8dp，与页根同口径）
+        lp.SetMargins((int)InkGlass.Dp(this, 16), 0, (int)InkGlass.Dp(this, 16), Math.Max((int)InkGlass.Dp(this, 24), Math.Max(0, _appliedBottom)));
         wrap.AddView(card, lp);
         dim.AddView(wrap);
         _root.AddView(dim, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
@@ -1628,6 +1831,9 @@ public class MainActivity : Activity
     {
         var intent = new Intent(this, typeof(TaoLive.Phone.MainActivity));
         if (channel != null) intent.PutExtra("channel", channel.Name);
+        // 2026-12-09 全量审查收口：播放页 SingleTask 常驻——显式 ClearTop|SingleTop 保证重复进台
+        // 必达（页在栈顶走 OnNewIntent 进台，页在栈中清顶重建带参 OnCreate），不留「点了没反应」路径
+        intent.AddFlags(ActivityFlags.ClearTop | ActivityFlags.SingleTop);
         StartActivity(intent);
     }
 
@@ -1646,6 +1852,7 @@ public class MainActivity : Activity
         var wrap = new FrameLayout(this);
         wrap.AddView(enter, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top));
         page.AddView(wrap, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
+        RegisterSafeBar(wrap, 24, 16, 0); // 孔区避让：兜底入口让开状态栏/挖孔（2026-12-09 老板令）
         return page;
     }
 }

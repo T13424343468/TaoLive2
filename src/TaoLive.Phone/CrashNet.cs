@@ -33,6 +33,10 @@ public static class CrashNet
     /// 空引用快路径，劫持=每个空引用异常都变进程死亡，绝不能碰）。</summary>
     public static void Install()
     {
+        // 2.0 壳挂入（2026-12-09 全量审查收口）：壳 OnCreate 与播放页 OnCreate 各装一次——
+        // 未捕获异常处理器重复挂=每条崩溃记两遍，会话标记/补投跑两轮。进程级只装一次。
+        if (_installed) return;
+        _installed = true;
         Record($"[启动] TaoTV {VersionTag()} 进程启动——此行起日志归属该包（vc99 令：日志自证版本，杜绝新旧包混淆）");
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
@@ -46,6 +50,8 @@ public static class CrashNet
         DeliverPreviousCrashEvidence(); // 上次异常退场/原生崩溃报告补投（三通道）
         MarkSessionStart(); // 本轮会话标记（正常退场时清除）
     }
+
+    private static bool _installed; // 进程级安装闸（2.0 壳挂入：壳+播放页双入口只装一次）
 
     /// <summary>正常退场清会话标记（OnDestroy 调用）：下次启动无标记=上轮正常，不误报。</summary>
     public static void MarkCleanExit()

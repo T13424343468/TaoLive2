@@ -136,6 +136,14 @@ public class RecBootReceiver : BroadcastReceiver
     public override void OnReceive(Context? context, Intent? intent)
     {
         if (context is null) return;
+        // 开机自启闸（2026-12-09 全量审查收口）：设置页「开机自启」关=用户不要开机恢复，直接退——
+        // 此前接收器无条件点火，开关拨了不生效（假开关实锤之一）
+        try
+        {
+            var prefs = context.GetSharedPreferences("taolive_prefs", FileCreationMode.Private)!;
+            if (!prefs.GetBoolean("autostart_enabled", true)) return;
+        }
+        catch { /* 读档失败按开处理：恢复扫描兜底 */ }
         // 点火：起前台服务（有任务即挂通知），调度器 EnsureStarted 在壳启动时装配；
         // 开机场景壳未起，这里直接起服务持进程，泵随服务进程运转
         try

@@ -32,7 +32,7 @@ namespace TaoLive.Phone;
 /// </summary>
 // 2.0 接线（2026-12-08 老板令）：本界面层整体作为直播播放页及其子页面，由壳（TaoLive2.Shell）唯一入口跳转挂入；
 // MainLauncher 摘除（壳层已注册唯一启动器，双入口=桌面双图标，真机 11-15 实锤），Exported 保留供壳跳转。
-[Activity(Label = "TaoLive", Exported = true,
+[Activity(Label = "TaoTV", Exported = true,
     LaunchMode = LaunchMode.SingleTask,
     ScreenOrientation = ScreenOrientation.FullUser,
     SupportsPictureInPicture = true,
@@ -846,6 +846,21 @@ public partial class MainActivity : Activity
             ShowPlayer(); // 只重挂界面与新 Surface，播放不断流
         }
         // 无 extra 且无会话：不自动进台（原 EnterByBootAsync 开机链路停用，2.0 接线令 2026-12-08）
+    }
+
+    /// <summary>壳重复进台（2026-12-09 老板真机「进播放页无法正常播放，内部逻辑完全错乱」实锤收口）：
+    /// 本页 SingleTask——壳再点频道时实例常驻，系统走 OnNewIntent 不走 OnCreate，旧代码把进台指令
+    /// 整单丢掉（停在旧台/空画面=「点台没反应」）。与 OnCreate 同一口径：带台名按名进台，无参不动。</summary>
+    protected override void OnNewIntent(Intent? intent)
+    {
+        base.OnNewIntent(intent);
+        Intent = intent; // SingleTask 复用实例：换 Intent 即换当前进台凭据
+        var reqChannel = intent?.GetStringExtra("channel");
+        if (string.IsNullOrEmpty(reqChannel)) return;
+        int reqIdx = -1;
+        for (int i = 0; i < _channels.Count; i++)
+            if (string.Equals(_channels[i].Name, reqChannel, StringComparison.Ordinal)) { reqIdx = i; break; }
+        if (reqIdx >= 0) PlayAt(reqIdx); // 壳主动点入：进指定台（_channels 字段级快照，OnNewIntent 时已就绪）
     }
 
     /// <summary>观看时长记账（刀三，账本口径=画面真实可见期间）：出画起算，同台续账不重开；
@@ -1723,6 +1738,9 @@ public partial class MainActivity : Activity
         }
         // vc112 老板拍板：返回=停播攒流退后台（询问框去除）——OnPause 统一冻结音画、内核照常灌水位，回前台即播
         // 方案⑨胶囊静默化：退后台不再弹「回来自动续播」提示
+        // 2.0 壳挂入（2026-12-09 老板真机「返回直接整个软件退出去」实锤收口）：本页由壳跳转挂入时
+        // 不是任务根——返回=停播收页回壳首页（Finish 弹回壳）；仅独立根场景（兜底）保留退后台口径。
+        if (!IsTaskRoot) { Finish(); return; }
         MoveTaskToBack(true);
     }
 

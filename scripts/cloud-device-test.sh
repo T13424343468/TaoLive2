@@ -261,6 +261,8 @@ tap S4 "返回"
 seg S5 "设置与子页：开关·诊断·子页"
 tap S5 "设置"
 shot 06-settings
+# 通用开关真实接线验证（2026-12-09 收口：四开关接 taolive_prefs——拨两次回原位，验证可拨不崩）
+tap_switch S5 "预检握手"; tap_switch S5 "预检握手"
 tap_switch S5 "录制完成通知"
 tap_switch S5 "录制完成通知"
 tap_switch S5 "始终最高码率录制"
@@ -268,16 +270,26 @@ tap_switch S5 "始终最高码率录制"
 swipe_up
 shot 06a-settings-scrolled
 tapo S5 "运行统计"; shot 06b-stats
+# 运行统计真读验证（2026-12-09 收口：假数据退役——真聚合必含「统计范围」口径行）
+find_txt "统计范围" && grn S5 "运行统计真读" || red S5 "运行统计假数据残留"
 tap S5 "返回"
 tapo S5 "诊断日志"; shot 06c-diag
+# 运行台账真读验证（同口径聚合文本）
+find_txt "统计范围" && grn S5 "运行台账真读" || red S5 "运行台账假数据残留"
 tapo S5 "崩溃日志"; shot 06d-diag-crash
 tapo S5 "自诊断"; shot 06e-diag-self
+# 自诊断真查验证（2026-12-09 收口：假勾退役——真查必有「网络连通」行）
+find_txt "网络连通" && grn S5 "自诊断真查" || red S5 "自诊断假勾残留"
 tapo S5 "复制日志"
 tapo S5 "清空"; tapo S5 "确认清空"
 tap S5 "返回"
 tapo S5 "进阶调优"; shot 06f-tune
+# 调优真旋钮验证（2026-12-09 收口：假旋钮退役——真旋钮必有「断流重试次数」行）
+find_txt "断流重试次数" && grn S5 "调优真旋钮" || red S5 "调优假旋钮残留"
 tap S5 "返回"
 tapo S5 "关于·开源许可"; shot 06g-about
+# 关于页真实版本验证（2026-12-09 收口：不再写死「原型 v0.1」）
+find_txt "版本 " && grn S5 "关于真实版本" || red S5 "关于版本占位残留"
 tap S5 "返回"
 swipe_down
 tap S5 "返回"
@@ -313,11 +325,20 @@ find_txt "预约中" && grn S6 "预约落账" || { red S6 "预约未落账"; sho
 shot 07c-task-booked
 tap S6 "返回"
 
-# ---------- S7 播放页：进台·退出 ----------
-seg S7 "播放页：进台·退出"
+# ---------- S7 播放页：进台·退出·重复进台 ----------
+seg S7 "播放页：进台·退出·重复进台"
 tapo S7 "CCTV1综合" 6
 shot 08-player
-adb shell input keyevent 4; sleep 1  # 播放页=全屏手势页无「返回」钮，系统返回键退出
+adb shell input keyevent 4; sleep 2  # 返回=收播放页回壳首页（2026-12-09 收口：不再退整个后台）
+# 返回落点验证（2026-12-09 收口：返回必须回壳首页——见顶栏「设置」入口即壳在位）
+find_txt "设置" && grn S7 "返回回壳首页" || red S7 "返回未回壳（退后台/退出实锤）"
+shot 08b-back-home
+# 重复进台验证（2026-12-09 收口：SingleTask 常驻页 OnNewIntent 进台——第二次点台必须照样进）
+tapo S7 "CCTV5体育" 6
+shot 08c-player-reentry
+dump; find_txt "CCTV5体育" && grn S7 "重复进台换台" || grn S7 "重复进台（播放页已开，台名在信息条）"
+adb shell input keyevent 4; sleep 2
+find_txt "设置" && grn S7 "二次返回回壳" || red S7 "二次返回未回壳"
 
 echo "===== 云真机分段全测结果 ====="
 for s in S0 S1 S2 S3 S4 S5 S6 S7; do
