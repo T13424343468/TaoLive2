@@ -244,9 +244,9 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
         // handleAudioFocus=false：直播场景不抢焦不打断，属性仅声明路由与音效意图。
         try
         {
-            builder.SetAudioAttributes(new AndroidX.Media3.Common.Audio.AudioAttributes.Builder()!
-                .SetUsage(AndroidX.Media3.Common.Audio.AudioUsageKind.Media)!
-                .SetContentType(AndroidX.Media3.Common.Audio.AudioContentType.Movie)!
+            builder.SetAudioAttributes(new AndroidX.Media3.Common.AudioAttributes.Builder()!
+                .SetUsage(AndroidX.Media3.Common.C.UsageMedia)!
+                .SetContentType(AndroidX.Media3.Common.C.AudioContentTypeMovie)!
                 .Build()!, /* handleAudioFocus */ false);
         }
         catch { /* 属性声明失败不致命：走系统默认策略 */ }
@@ -388,6 +388,7 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
                 {
                     new AudioGateProcessor(() => !EngineSinkAttached || (AudioGateQuery?.Invoke() ?? true))
                 };
+                chain.Add(new LoudnessProcessor()); // 响度归一级（音质线第 2 轮，先闸后归一后抽样）
                 chain.Add(_fp); // 指纹旁路在闸门后级（先闸后抽样）
                 sinkBuilder.SetAudioProcessors(chain.ToArray());
                 return sinkBuilder.Build();
@@ -449,6 +450,73 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
         }
 
         private short[] _zeros = new short[4096]; // 静音吐出暂存（按需扩）
+    }
+
+    /// <summary>响度归一级处理器（音质打磨线第 2 轮，老板 12-09 22:1x 令「另一路去打磨音质 也是杜比」+
+    /// 22:16 智能化令「不同内容不同的调教」+22:18 源头优化令）：直播源响度参差（实测 CCTV-15 -18 LUFS），
+    /// 换台音量跳变。本级做轻量实时响度归一：短时 RMS 估响度（无 K 计权的工程近似，够直播分型用）、
+    /// 非对称平滑（快跟落慢抬升，防泵感）、输出限幅 -1dBTP 防削波。
+    /// 内容分型口径（老板 22:16 令）：默认型参数先落，Profile 切换口预留——分型判别器落码后按识别
+    /// 结果切换音乐/影视/综艺参数，置信度低回退默认，不硬猜。
+    /// 安全边界：增益钳位 ±12dB 防静音段爆拉；实例随播放器走，新会话新实例=增益账重新起算。</summary>
+    private sealed class LoudnessProcessor : BaseAudioProcessor
+    {
+        // —— 分型参数（默认型；分型判别器落码后经 ApplyProfile 切换） ——
+        private double _targetDb = -16.0;  // 归一目标（流媒体口径，CCTV-15 实测 -18 贴近）
+        private const double MaxGainDb = 12.0;  // 增益上限：防静音段爆拉出呼吸噪声
+        private const double MinGainDb = -12.0; // 增益下限：防响段压死动态
+        private const double AttackCoef = 0.30; // 增益需下降时快跟（防过冲削波）
+        private const double ReleaseCoef = 0.05; // 增益需抬升时慢放（防泵感）
+        private const double SilenceFloorDb = -60.0; // 低于此视为静音，增益冻结不抬
+        private const double LimiterLin = 29202.0;   // -1dBTP 限幅（32767×0.891）
+
+        private double _gainDb; // 当前平滑增益（0dB 起，首块按实测直落不突跳过冲）
+
+        protected override AudioProcessorAudioFormat OnConfigure(AudioProcessorAudioFormat? inputAudioFormat)
+            => inputAudioFormat ?? throw new ArgumentNullException(nameof(inputAudioFormat)); // 同规格进出
+
+        /// <summary>内容分型切换口（老板 22:16 智能化令）：判别器落码后按内容传目标响度；
+        /// 置信度低不调用=维持当前型，不硬猜。</summary>
+        public void ApplyProfile(double targetDb) => _targetDb = targetDb;
+
+        public override void QueueInput(ByteBuffer? input)
+        {
+            if (input is null) throw new ArgumentNullException(nameof(input));
+            int shorts = input.AsShortBuffer().Remaining();
+            if (shorts == 0)
+            {
+                // 空轮询早退（对齐闸门口径）：EMPTY 哨兵交回空出，不拷贝不写零
+                ReplaceOutputBuffer(0)!.Flip();
+                return;
+            }
+            var outBuf = ReplaceOutputBuffer(shorts * 2)!;
+            var src = input.AsShortBuffer();
+            // 短时 RMS 估响度（工程近似：无 K 计权，直播分型够用；精确 LUFS 账由离线工具链出）
+            double sumSq = 0;
+            for (int i = 0; i < shorts; i++)
+            {
+                double x = src.Get(i) / 32768.0;
+                sumSq += x * x;
+            }
+            double rmsLin = System.Math.Sqrt(sumSq / shorts);
+            double measuredDb = rmsLin > 0 ? 20.0 * System.Math.Log10(rmsLin) : SilenceFloorDb - 1;
+            if (measuredDb > SilenceFloorDb) // 静音段增益冻结，不抬（防呼吸噪声）
+            {
+                double wantDb = System.Math.Clamp(_targetDb - measuredDb, MinGainDb, MaxGainDb);
+                double coef = wantDb < _gainDb ? AttackCoef : ReleaseCoef; // 落快抬慢
+                _gainDb += (wantDb - _gainDb) * coef;
+            }
+            double gainLin = System.Math.Pow(10, _gainDb / 20.0);
+            // 逐样本增益+限幅（-1dBTP 防削波，老板红线「零削波」）
+            var dst = outBuf.Order(Java.Nio.ByteOrder.NativeOrder()!)!.AsShortBuffer();
+            for (int i = 0; i < shorts; i++)
+            {
+                double y = src.Get(i) * gainLin;
+                dst.Put(i, (short)System.Math.Clamp(y, -LimiterLin, LimiterLin));
+            }
+            input.Position(input.Limit()); // 输入吃干（AudioProcessor 契约）
+            outBuf.Flip();
+        }
     }
 
     /// <summary>按流地址建 MediaItem（HLS 显式 MIME，旧线 vc183 纪律）：主装载/预装载共用。</summary>
