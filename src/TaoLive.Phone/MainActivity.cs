@@ -87,6 +87,9 @@ public partial class MainActivity : Activity
     private long _lastVideoFrameAtMs;   // #75 音画同出兜底：最近一次视频帧单调时刻（0=尚未出过帧）
     private bool _surfaceAttachConfirmed; // 挂面守卫：本台输出面已确认出画（帧节拍/首帧沿置真，换台/换面清零）
     private long _surfaceGuardSinceMs = System.Environment.TickCount64; // 挂面守卫：起算时刻（换台/换面重置，满窗未见出画即补挂）
+    // 挂面守卫取证（2026-12-09 老板令「常规版是好的，原因找到了吗」）：换台以来三个挂面点各触发几次——
+    // 守卫开火时随台账落账，一次真机复现即可指认漏挂的沿（状态沿/显面沿/纹理沿），源头收口不再靠猜
+    private int _attachTriesStateEdge, _attachTriesShowPlayer, _attachTriesTexture;
     private int _stallRebuildCount;     // #75：同源快速重建连续计数（有帧即清账，2 次封顶切线路）
     private int _silentReviveCount;     // 断流终态静默续命计数（老板令 2026-12-03：出画后有水断流内部代点「立即重试」；Playing/换台清账，封顶对齐「断流重试次数」旋钮）
     private static int SilentReviveCap => MainPlaybackManager.SelfHealMaxAttempts; // 与判据/提示同账：断流重试次数旋钮（默认不限制，哨兵 0=不封顶）
@@ -940,6 +943,7 @@ public partial class MainActivity : Activity
         // 都补挂一次（幂等，AttachSurfaceAsync 重复 SetVideoSurface 无害），会话一存在面就到位，
         // 先于装载则装载直接带上，后于装载则对在播播放器补挂即出画。
         AttachSurfaceIfShown();
+        _attachTriesStateEdge++; // 挂面守卫取证：状态沿挂面尝试计数
         if (e.State == PlaybackState.Failed)
         {
             // 全量审核 2026-12-08（老板令「假性全线路不可达」）：打点从失败沿挪到终态沿——
@@ -1726,7 +1730,10 @@ public partial class MainActivity : Activity
         EnsureWaterPump(); // vc85 水位跟手令：1 秒独立秒泵（抽屉开着才刷数字）
         // 播放页已就绪而 Surface 就绪（返回再进场景）：补挂输出面
         if (_textureSurface is { } surface)
+        {
+            _attachTriesShowPlayer++; // 挂面守卫取证：显面沿挂面尝试计数
             _manager.Current?.AttachSurface(surface.Handle);
+        }
     }
 
     /// <summary>vc112 口径：列表开着=先收抽屉回画面（不强制起播，当前台死流才补播，绝不让用户
@@ -1862,6 +1869,7 @@ public partial class MainActivity : Activity
         _lastVideoFrameAtMs = System.Environment.TickCount64; // #75：换台即续账，防旧台陈帧误触只出声兜底
         _surfaceAttachConfirmed = false; // 挂面守卫：换台清出画确认账，新台未见出画前守卫在班
         _surfaceGuardSinceMs = System.Environment.TickCount64;
+        _attachTriesStateEdge = 0; _attachTriesShowPlayer = 0; _attachTriesTexture = 0; // 挂面守卫取证：换台重新计数
         _zeroFrameSinceMs = null; // vc160 刀②⑤：换台清首帧宽限账，新台重新起算
         _stallRebuildCount = 0;
         _silentReviveCount = 0; // 换台清静默续命账（新台重新起算，旧台续命账不带入）
@@ -2168,6 +2176,7 @@ public partial class MainActivity : Activity
         _zeroFrameSinceMs = null; // vc160 刀②⑤：挂面清首帧宽限账（surface 重建宽限，出画重新起算）
         _surfaceAttachConfirmed = false; // 挂面守卫：新面未见出画，重新起算
         _surfaceGuardSinceMs = System.Environment.TickCount64;
+        _attachTriesTexture++; // 挂面守卫取证：纹理沿挂面尝试计数
         AttachSurfaceIfShown();
     }
 
@@ -3411,7 +3420,7 @@ public partial class MainActivity : Activity
             || cur.CurrentChannel is null) return;
         if (System.Environment.TickCount64 - _surfaceGuardSinceMs < 10_000) return;
         _surfaceGuardSinceMs = System.Environment.TickCount64;
-        CrashNet.Record("[挂面守卫] 起播未见出画，补挂输出面（出音不出画自愈）");
+        CrashNet.Record($"[挂面守卫] 起播未见出画，补挂输出面（出音不出画自愈）台={cur.CurrentChannel?.Name} 会话={cur.State} 挂面沿计数 状态沿={_attachTriesStateEdge} 显面={_attachTriesShowPlayer} 纹理={_attachTriesTexture}");
         AttachSurfaceIfShown();
     }
 
