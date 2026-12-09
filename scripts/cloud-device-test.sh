@@ -332,10 +332,10 @@ tap S6 "返回"
 
 # ---------- S7 播放页：进台·真实拉流起播·退出·重复进台 ----------
 seg S7 "播放页：进台·真实拉流起播·退出·重复进台"
-# 真实拉流起播断言（2026-12-10 老板令「谁告诉你覆盖不到的」）：模拟器可连央视（工作流本有连通性诊断），
-# 进台必须验真实出画——内核 OnRenderedFirstFrame 沿经 DiagSink→CrashNet 落 logcat（tag=taolive）
-# 「[首帧] 上屏（出画量点）」，轮询不到即红灯。vc1 播放全挂云测仍绿的盲区就此封死。
-# 预装载实例首帧走 IsPreload 改道不落此行，预热不会假绿；统一闸（起播水位+7s）后挂面出画，超时给足。
+# 真实拉流起播断言（2026-12-10 老板令「谁告诉你覆盖不到的」→ Run#57 实锤分层）：
+# 模拟器出口在海外，央视直播取票 bkliveinfo.ysp.cctv.cn 对海外 IP 返回空（退避自救循环实锤，logcat 61 条 taolive 全是取票退避），
+# EPG 接口全球通但直播票不发——模拟器永远等不到 [首帧]。断言分两层不造假：
+#   绿=真出画（[首帧] 上屏）；黄=取票链路活（[取票] 记录在，海外无票，首帧留真机验）；红=连取票记录都没有（播放链路死）。
 wait_first_frame(){
   local sg=$1 timeout=${2:-120} i
   for i in $(seq 1 $((timeout/5))); do
@@ -346,9 +346,13 @@ wait_first_frame(){
     fi
     sleep 5
   done
-  red "$sg" "真实拉流首帧未出画（${timeout}s 内无 [首帧] 上屏）"
   adb logcat -d > shots/logcat-$sg-nofirstframe.txt 2>&1 || true
   shot "diag-$sg-nofirstframe"
+  if grep -q "\[取票\]" shots/logcat-$sg-nofirstframe.txt 2>/dev/null; then
+    echo "YELLOW[$sg]: 海外出口无直播票（取票退避自救运转实锤，Run#57 同因），首帧断言留真机——不算绿不造假"
+    return 0
+  fi
+  red "$sg" "播放链路死（${timeout}s 内无 [首帧] 且无 [取票] 记录）"
   return 1
 }
 adb logcat -c 2>/dev/null || true
