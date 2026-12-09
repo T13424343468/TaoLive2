@@ -1,0 +1,8 @@
+2026-12-09T07:17:52.1990000Z Evaluating emulator.if
+2026-12-09T07:17:52.1990000Z Evaluating: success()
+2026-12-09T07:17:52.1990000Z Result: true
+2026-12-09T07:17:52.2040000Z Requested labels: ubuntu-latest
+2026-12-09T07:17:52.2040000Z Job defined at: T13424343468/TaoTV/.github/workflows/shell-cloud-device.yml@refs/heads/master
+2026-12-09T07:17:52.2040000Z Waiting for a runner to pick up this job...
+2026-12-09T07:17:52.5740000Z Job is about to start running on the hosted runner: GitHub Actions 1000061952
+2026-12-09T07:17:52.5740000Z Job is waiting for a hosted runner to come online.

@@ -310,6 +310,17 @@ public static class InkTranslucency
         return Porcelainify(d, UiScale.Dp(cornerDp), gloss: false);
     }
 
+    /// <summary>浮层卡片皮（2026-12-09 老板令「这个询问框好看吗」）：确认框卡片自带实底面板+发丝线框+瓷釉包边
+    /// ——旧皮中心全透明，卡片体感全靠遮罩底色，浅色下不成卡；实底后浅深两主题都是一张浮起的卡。</summary>
+    public static Android.Graphics.Drawables.Drawable CardBox(Context ctx, float cornerDp, int strokeAlpha)
+    {
+        var d = new GradientDrawable(GradientDrawable.Orientation.LeftRight, new int[] { 0, 0 });
+        d.SetColor(PanelSolidColor(ctx)); // 实底面板（232 档）：卡片自成一体，不透遮罩
+        d.SetCornerRadius(UiScale.Dp(cornerDp));
+        d.SetStroke(Math.Max(1, UiScale.Px(1)), Color.Argb(strokeAlpha, StrokeR, StrokeG, StrokeB));
+        return Porcelainify(d, UiScale.Dp(cornerDp));
+    }
+
     /// <summary>信息条完整皮：自适应水墨底 + 纸白细边框圆角（同 FocusDrawable 效果层同构），
     /// #66 风格统一口径——画面上的提示与面板/焦点效果同一套水墨语言。每次亮条重取，亮度变化即生效。
     /// 瓷釉令（2026-12-02）：外圈暗包边+顶部釉面高光，水墨底透明度原样保留。</summary>

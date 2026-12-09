@@ -697,6 +697,15 @@ public partial class MainActivity : Activity
         _services = _processServices!; // once-block 已跑过：进程级必非空
         _manager = _processManager!;   // vc8 主链切换：会话管理器进程级单实例，跨壳复用
 
+        // 绿点重建恢复（2026-12-09 老板令「播放页得出画闸绿点依然有问题」）：圆点账是每壳字段，
+        // 壳重建（切主题/切字号档等 Recreate）后内核在播、首帧沿不会重发——圆点永滞攒流灰实锤。
+        // 重建即对账：当前会话已出过画且在播，圆点直接翻绿（与首帧沿同一事实源，不凭空报绿）。
+        if (_manager.Current is { } curRestore && curRestore.EverDrawn
+            && curRestore.State == PlaybackState.Playing)
+        {
+            _gateDot = GateDotState.Opened; // 只翻点不动挂面账：新壳输出面另行挂接，守卫照常盯到帧节拍确认
+        }
+
         // —— per-OnCreate 段：引用本壳回调/账本/偏好的接线，每次壳重建都要重挂（闭包持 this 的全在这） ——
 
         // vc8 主链切换：备源补队/回主源/官方判绿全归 L3 会话层（读库快照+质量分排序），壳层委托退役
@@ -5415,6 +5424,14 @@ public partial class MainActivity : Activity
             h.Line.AddView(h.Header);
 
             h.Logo = new ImageView(ctx);
+            // 白底可读衬底（2026-12-09 老板令「白色主题下看不清频道图标」）：播放页频道列表此前没垫衬底
+            //（壳层列表 7481be4 已垫），白底台标贴白瓷面板即糊——与壳层同口径垫水墨墨色小圆角衬底，
+            // 不换主题大方向，浅深两主题下都看得清（台标多为白底设计，深衬底双向可读）
+            var logoChip = new Android.Graphics.Drawables.GradientDrawable();
+            logoChip.SetShape(Android.Graphics.Drawables.ShapeType.Rectangle);
+            logoChip.SetColor(Color.Argb(235, 30, 34, 42)); // 与壳层 InkChip 同源：墨色 92%
+            logoChip.SetCornerRadius(UiScale.Dp(6));
+            h.Logo.Background = logoChip;
             // vc146 尺寸令（老板 2026-11-28 真机「台标尺寸小了点，肉眼应该跟字体一样大」）：
             // 台标高度=台名（UiScale.Item）实测线高（vc120 肉眼对齐口径），宽按 40:28 原比例放大——
             // 原 40×28 基准是裸像素口径（PxScale≈1 时仅 ≈14dp 物理高），比台名字号矮一截，肉眼偏小；

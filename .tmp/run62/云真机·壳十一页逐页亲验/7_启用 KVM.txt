@@ -1,0 +1,10 @@
+﻿2026-12-09T07:14:34.2750363Z ##[group]Run ls -l /dev/kvm || true
+2026-12-09T07:14:34.2750964Z [36;1mls -l /dev/kvm || true[0m
+2026-12-09T07:14:34.2751483Z [36;1msudo chmod 666 /dev/kvm[0m
+2026-12-09T07:14:34.2800851Z shell: /usr/bin/bash -e {0}
+2026-12-09T07:14:34.2801355Z env:
+2026-12-09T07:14:34.2802127Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+2026-12-09T07:14:34.2803092Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+2026-12-09T07:14:34.2803862Z   DOTNET_ROOT: /usr/share/dotnet
+2026-12-09T07:14:34.2804320Z ##[endgroup]
+2026-12-09T07:14:34.2904755Z crw-rw---- 1 root kvm 10, 232 Dec  9 07:12 /dev/kvm

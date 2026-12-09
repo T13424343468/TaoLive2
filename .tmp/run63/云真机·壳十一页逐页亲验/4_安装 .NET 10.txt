@@ -1,0 +1,32 @@
+﻿2026-12-09T07:18:02.1503370Z ##[group]Run actions/setup-dotnet@v4
+2026-12-09T07:18:02.1503850Z with:
+2026-12-09T07:18:02.1504141Z   dotnet-version: 10.0.x
+2026-12-09T07:18:02.1504486Z   cache: false
+2026-12-09T07:18:02.1504765Z env:
+2026-12-09T07:18:02.1505123Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+2026-12-09T07:18:02.1505727Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+2026-12-09T07:18:02.1506173Z ##[endgroup]
+2026-12-09T07:18:02.3056628Z (node:2445) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-09T07:18:02.3058029Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-09T07:18:02.3084857Z [command]/home/runner/work/_actions/actions/setup-dotnet/v4/externals/install-dotnet.sh --skip-non-versioned-files --runtime dotnet --channel LTS
+2026-12-09T07:18:02.6872134Z dotnet-install: Attempting to download using aka.ms link https://builds.dotnet.microsoft.com/dotnet/Runtime/10.0.16/dotnet-runtime-10.0.16-linux-x64.tar.gz
+2026-12-09T07:18:02.8289786Z dotnet-install: Remote file https://builds.dotnet.microsoft.com/dotnet/Runtime/10.0.16/dotnet-runtime-10.0.16-linux-x64.tar.gz size is 36689690 bytes.
+2026-12-09T07:18:02.8293218Z dotnet-install: Extracting archive from https://builds.dotnet.microsoft.com/dotnet/Runtime/10.0.16/dotnet-runtime-10.0.16-linux-x64.tar.gz
+2026-12-09T07:18:03.2926886Z dotnet-install: Downloaded file size is 36689690 bytes.
+2026-12-09T07:18:03.2928137Z dotnet-install: The remote and local file sizes are equal.
+2026-12-09T07:18:03.3126475Z dotnet-install: Installed version is 10.0.16
+2026-12-09T07:18:03.3213655Z dotnet-install: Adding to current process PATH: `/usr/share/dotnet`. Note: This change will be visible only when sourcing script.
+2026-12-09T07:18:03.3215415Z dotnet-install: Note that the script does not resolve dependencies during installation.
+2026-12-09T07:18:03.3216478Z dotnet-install: To check the list of dependencies, go to https://learn.microsoft.com/dotnet/core/install, select your operating system and check the "Dependencies" section.
+2026-12-09T07:18:03.3217904Z dotnet-install: Installation finished successfully.
+2026-12-09T07:18:03.3241247Z [command]/home/runner/work/_actions/actions/setup-dotnet/v4/externals/install-dotnet.sh --skip-non-versioned-files --channel 10.0
+2026-12-09T07:18:03.5279050Z dotnet-install: Attempting to download using aka.ms link https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-linux-x64.tar.gz
+2026-12-09T07:18:04.2735193Z dotnet-install: Remote file https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-linux-x64.tar.gz size is 243163691 bytes.
+2026-12-09T07:18:04.2740820Z dotnet-install: Extracting archive from https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-linux-x64.tar.gz
+2026-12-09T07:18:07.1854545Z dotnet-install: Downloaded file size is 243163691 bytes.
+2026-12-09T07:18:07.1855827Z dotnet-install: The remote and local file sizes are equal.
+2026-12-09T07:18:07.3262166Z dotnet-install: Installed version is 10.0.405
+2026-12-09T07:18:07.3347733Z dotnet-install: Adding to current process PATH: `/usr/share/dotnet`. Note: This change will be visible only when sourcing script.
+2026-12-09T07:18:07.3349860Z dotnet-install: Note that the script does not resolve dependencies during installation.
+2026-12-09T07:18:07.3352045Z dotnet-install: To check the list of dependencies, go to https://learn.microsoft.com/dotnet/core/install, select your operating system and check the "Dependencies" section.
+2026-12-09T07:18:07.3353657Z dotnet-install: Installation finished successfully.

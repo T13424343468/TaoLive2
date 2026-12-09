@@ -1,0 +1,73 @@
+﻿2026-12-09T07:12:29.3857678Z ##[group]Run actions/checkout@v4
+2026-12-09T07:12:29.3858666Z with:
+2026-12-09T07:12:29.3859155Z   repository: T13424343468/TaoTV
+2026-12-09T07:12:29.3863643Z   token: ***
+2026-12-09T07:12:29.3864137Z   ssh-strict: true
+2026-12-09T07:12:29.3864616Z   ssh-user: git
+2026-12-09T07:12:29.3865112Z   persist-credentials: true
+2026-12-09T07:12:29.3865643Z   clean: true
+2026-12-09T07:12:29.3866129Z   sparse-checkout-cone-mode: true
+2026-12-09T07:12:29.3866702Z   fetch-depth: 1
+2026-12-09T07:12:29.3867170Z   fetch-tags: false
+2026-12-09T07:12:29.3867652Z   show-progress: true
+2026-12-09T07:12:29.3868173Z   lfs: false
+2026-12-09T07:12:29.3868638Z   submodules: false
+2026-12-09T07:12:29.3869132Z   set-safe-directory: true
+2026-12-09T07:12:29.3869686Z   allow-unsafe-pr-checkout: false
+2026-12-09T07:12:29.3870516Z ##[endgroup]
+2026-12-09T07:12:29.7017593Z Syncing repository: T13424343468/TaoTV
+2026-12-09T07:12:29.7020895Z ##[group]Getting Git version info
+2026-12-09T07:12:29.7022769Z Working directory is '/home/runner/work/TaoTV/TaoTV'
+2026-12-09T07:12:29.7025648Z [command]/usr/bin/git version
+2026-12-09T07:12:29.7045198Z git version 2.56.1
+2026-12-09T07:12:29.7072364Z ##[endgroup]
+2026-12-09T07:12:29.7088626Z Temporarily overriding HOME='/home/runner/work/_temp/f25894da-415a-4dc6-9d57-f993e03d6327' before making global git config changes
+2026-12-09T07:12:29.7094355Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-09T07:12:29.7098207Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/TaoTV/TaoTV
+2026-12-09T07:12:29.7171124Z Deleting the contents of '/home/runner/work/TaoTV/TaoTV'
+2026-12-09T07:12:29.7176444Z ##[group]Initializing the repository
+2026-12-09T07:12:29.7181713Z [command]/usr/bin/git init /home/runner/work/TaoTV/TaoTV
+2026-12-09T07:12:29.7297002Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-09T07:12:29.7301288Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-09T07:12:29.7305711Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-09T07:12:29.7309110Z hint: call:
+2026-12-09T07:12:29.7310978Z hint:
+2026-12-09T07:12:29.7313526Z hint: 	git config --global init.defaultBranch <name>
+2026-12-09T07:12:29.7316287Z hint:
+2026-12-09T07:12:29.7318887Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-09T07:12:29.7323179Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-09T07:12:29.7326635Z hint:
+2026-12-09T07:12:29.7328553Z hint: 	git branch -m <name>
+2026-12-09T07:12:29.7330690Z hint:
+2026-12-09T07:12:29.7333787Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-09T07:12:29.7337966Z Initialized empty Git repository in /home/runner/work/TaoTV/TaoTV/.git/
+2026-12-09T07:12:29.7353324Z [command]/usr/bin/git remote add origin https://github.com/T13424343468/TaoTV
+2026-12-09T07:12:29.7423511Z ##[endgroup]
+2026-12-09T07:12:29.7425808Z ##[group]Disabling automatic garbage collection
+2026-12-09T07:12:29.7428618Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-09T07:12:29.7478751Z ##[endgroup]
+2026-12-09T07:12:29.7481968Z ##[group]Setting up auth
+2026-12-09T07:12:29.7486383Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-09T07:12:29.7535048Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-09T07:12:29.8037101Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-09T07:12:29.8075592Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-09T07:12:29.8351254Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-09T07:12:29.8387908Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-09T07:12:29.8669993Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-09T07:12:29.8711140Z ##[endgroup]
+2026-12-09T07:12:29.8713437Z ##[group]Fetching the repository
+2026-12-09T07:12:29.8723139Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +ed01a13c39dd8ddfdbd55fa6149ab23b10651a21:refs/remotes/origin/master
+2026-12-09T07:12:31.5903304Z From https://github.com/T13424343468/TaoTV
+2026-12-09T07:12:31.5912996Z  * [new ref]         ed01a13c39dd8ddfdbd55fa6149ab23b10651a21 -> origin/master
+2026-12-09T07:12:31.5916708Z ##[endgroup]
+2026-12-09T07:12:31.5918014Z ##[group]Determining the checkout info
+2026-12-09T07:12:31.5919333Z ##[endgroup]
+2026-12-09T07:12:31.5920129Z [command]/usr/bin/git sparse-checkout disable
+2026-12-09T07:12:31.5977699Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-09T07:12:31.6009796Z ##[group]Checking out the ref
+2026-12-09T07:12:31.6014407Z [command]/usr/bin/git checkout --progress --force -B master refs/remotes/origin/master
+2026-12-09T07:12:32.3572305Z Reset branch 'master'
+2026-12-09T07:12:32.3594243Z branch 'master' set up to track 'origin/master'.
+2026-12-09T07:12:32.3611989Z ##[endgroup]
+2026-12-09T07:12:32.3670582Z [command]/usr/bin/git log -1 --format=%H
+2026-12-09T07:12:32.3697914Z ed01a13c39dd8ddfdbd55fa6149ab23b10651a21

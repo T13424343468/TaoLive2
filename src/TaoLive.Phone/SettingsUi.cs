@@ -1431,7 +1431,7 @@ public partial class MainActivity
         overlay.Click += (_, _) => CloseConfirmOverlay(); // 点遮罩=取消
 
         var card = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        card.Background = InkTranslucency.OutlineBox(this, 12, InkTranslucency.HairlineAlpha); // 圆角 12 对齐浮层卡片口径
+        card.Background = InkTranslucency.CardBox(this, 12, InkTranslucency.HairlineAlpha); // 实底卡片皮（2026-12-09 老板令「这个询问框好看吗」）：自成一体不透遮罩，圆角 12 对齐浮层卡片口径
         int pad = Dp(24);
         card.SetPadding(pad, pad, pad, pad);
 

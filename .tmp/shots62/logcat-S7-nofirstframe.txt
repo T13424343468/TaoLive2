@@ -1,0 +1,1317 @@
+--------- beginning of main
+12-09 08:02:58.474 10189 10189 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-09 08:02:58.478 10189 10189 I AndroidRuntime: Using default boot image
+12-09 08:02:58.478 10189 10189 I AndroidRuntime: Leaving lock profiling enabled
+12-09 08:02:58.480 10189 10189 I app_process: Core platform API reporting enabled, enforcing=false
+12-09 08:02:58.480 10189 10189 I app_process: Using CollectorTypeCC GC.
+12-09 08:02:58.536 10189 10189 D nativeloader: InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-09 08:02:58.544 10189 10189 D app_process: Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+12-09 08:02:58.545 10189 10189 D app_process: I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt72l.dat
+12-09 08:02:58.549 10189 10189 W app_process: Unexpected CPU variant for x86: x86_64.
+12-09 08:02:58.549 10189 10189 W app_process: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+12-09 08:02:58.550 10189 10189 W app_process: ClassLoaderContext shared library size mismatch. Expected=2, found=0 (PCL[]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]} | PCL[])
+12-09 08:02:58.551 10189 10189 W app_process: ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[]{PCL[/system/framework/android.test.runner.jar*4168958247]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]}#PCL[/system/framework/android.test.base.jar*836642756]} | PCL[/system/framework/android.test.runner.jar*4168958247])
+12-09 08:02:58.564 10189 10189 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-09 08:02:58.566 10189 10189 D UiAutomationConnection: Created on user UserHandle{0}
+12-09 08:02:58.566 10189 10189 I UiAutomation: Initialized for user 0 on display 0
+12-09 08:02:58.566 10189 10189 W UiAutomation: Created with deprecatead constructor, assumes DEFAULT_DISPLAY
+--------- beginning of system
+12-09 08:02:58.568   526  1746 D AccessibilityManagerService: changeCurrentUserForTestAutomationIfNeededLocked(0): ignoring because device doesn't support visible background users
+12-09 08:02:58.568   526  1746 I UiAutomationManager: Registering UiTestAutomationService (id=com.android.server.accessibility/UiAutomation) when called by user 0
+12-09 08:02:58.570   526  1746 W WindowMagnificationMgr: requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+12-09 08:02:58.572   526   526 D BatterySaverPolicy: accessibility changed to true, updating policy.
+12-09 08:02:58.574  1590  2290 I AiAiEcho: Settings changed for uri: content://settings/secure/accessibility_enabled
+12-09 08:02:58.574  1600  2239 I A       : NGA disabled since it's running Panthera and at least one a11y feature is on.
+12-09 08:02:58.574  1600  2239 I A       : Nga state changed to NgaStateDetails{state=DISABLED, isSpecialExperience=false}
+12-09 08:02:58.578 10189 10203 V UiAutomation: Init UiAutomation@db72c99[id=110, displayId=0, flags=0]
+12-09 08:02:58.579  1590  1907 I AiAiEcho: Predicting[0]: 
+12-09 08:02:58.579  1594  2863 I A       : APA or Classic session decision: SessionDecision(sessionVariance=CLASSIC, platformVariance=CLASSIC, justification=CURRENT_PLATFORM_VARIANCE).
+12-09 08:02:58.579  1590  1907 I AiAiEcho: EchoTargets: 
+12-09 08:02:58.579  1590  1907 I AiAiEcho: Filtered by AiAi flag check: 
+12-09 08:02:58.579  1594  2863 I A       : [Memory] eligibility: StashEligibility{4}
+12-09 08:02:58.580  1590  1907 I AiAiEcho: Ranked targets strategy: SORT, count: 0, ranking metadata: 
+12-09 08:02:58.580  1590  1907 I AiAiEcho: Predicting[0]: 
+12-09 08:02:58.580  1590  1907 I AiAiEcho: EchoTargets: 
+12-09 08:02:58.580  1590  1907 I AiAiEcho: Filtered by AiAi flag check: 
+12-09 08:02:58.580  1590  1907 I AiAiEcho: Ranked targets strategy: SORT, count: 0, ranking metadata: 
+12-09 08:02:58.580  1594  2195 I A       : Unsubscribed to apa or classic variant change.
+12-09 08:02:58.581  1590  1907 I AiAiEcho: #postPredictionTargets: Sending updates to UISurface lockscreen with targets# 0 (types=[])
+12-09 08:02:58.581   526  1746 W WindowMagnificationMgr: requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+12-09 08:02:58.585  1590  1907 I AiAiEcho: #postPredictionTargets: Sending updates to UISurface home with targets# 0 (types=[])
+12-09 08:02:58.586   850   850 W PageIndicator: Total number of pages invalid: 0. Assuming 1 page.
+12-09 08:02:58.588  1590  1650 I AiAiEcho: Settings changed for uri: content://settings/secure/accessibility_enabled
+12-09 08:02:58.588  1590  1907 I AiAiEcho: Predicting[0]: 
+12-09 08:02:58.589  1590  1907 I AiAiEcho: EchoTargets: 
+12-09 08:02:58.589  1590  1907 I AiAiEcho: Filtered by AiAi flag check: 
+12-09 08:02:58.589  1590  1907 I AiAiEcho: Ranked targets strategy: SORT, count: 0, ranking metadata: 
+12-09 08:02:58.589  1590  1907 I AiAiEcho: Predicting[0]: 
+12-09 08:02:58.589  1590  1907 I AiAiEcho: EchoTargets: 
+12-09 08:02:58.589  1590  1907 I AiAiEcho: Filtered by AiAi flag check: 
+12-09 08:02:58.589  1590  1907 I AiAiEcho: Ranked targets strategy: SORT, count: 0, ranking metadata: 
+12-09 08:02:58.589  1590  1907 I AiAiEcho: #postPredictionTargets: Sending updates to UISurface lockscreen with targets# 0 (types=[])
+12-09 08:02:58.590  1590  1907 I AiAiEcho: #postPredictionTargets: Sending updates to UISurface home with targets# 0 (types=[])
+12-09 08:02:58.590   850   850 W PageIndicator: Total number of pages invalid: 0. Assuming 1 page.
+12-09 08:02:58.792   526  2038 D OomAdjuster: Not killing cached processes
+12-09 08:02:59.714 10189 10189 I AccessibilityNodeInfoDumper: Skipping invisible child: android.view.accessibility.AccessibilityNodeInfo@9790f; boundsInParent: Rect(0, 0 - 23, 16); boundsInScreen: Rect(9, 648 - 32, 633); boundsInWindow: Rect(9, 648 - 32, 633); packageName: com.taotv.shell; className: android.widget.ImageView; text: null; error: null; maxTextLength: -1; stateDescription: null; contentDescription: null; tooltipText: null; containerTitle: null; viewIdResName: null; uniqueId: null; checkable: false; checked: false; focusable: false; focused: false; selected: false; clickable: false; longClickable: false; contextClickable: false; enabled: true; password: false; scrollable: false; importantForAccessibility: false; visible: false; actions: [AccessibilityAction: ACTION_SELECT - null, AccessibilityAction: ACTION_CLEAR_SELECTION - null, AccessibilityAction: ACTION_ACCESSIBILITY_FOCUS - null, AccessibilityAction: ACTION_SHOW_ON_SCREEN - null]; isTextSelectable: false
+12-09 08:02:59.714 10189 10189 I AccessibilityNodeInfoDumper: Skipping invisible child: android.view.accessibility.AccessibilityNodeInfo@97cd0; boundsInParent: Rect(0, 0 - 24, 14); boundsInScreen: Rect(36, 649 - 60, 633); boundsInWindow: Rect(36, 649 - 60, 633); packageName: com.taotv.shell; className: android.widget.TextView; text: 012; error: null; maxTextLength: -1; stateDescription: null; contentDescription: null; tooltipText: null; containerTitle: null; viewIdResName: null; uniqueId: null; checkable: false; checked: false; focusable: false; focused: false; selected: false; clickable: false; longClickable: false; contextClickable: false; enabled: true; password: false; scrollable: false; importantForAccessibility: true; visible: false; actions: [AccessibilityAction: ACTION_SELECT - null, AccessibilityAction: ACTION_CLEAR_SELECTION - null, AccessibilityAction: ACTION_ACCESSIBILITY_FOCUS - null, AccessibilityAction: ACTION_NEXT_AT_MOVEMENT_GRANULARITY - null, AccessibilityAction: ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY - null, AccessibilityAction: ACTION_SET_SELECTION - null, AccessibilityAction: ACTION_SHOW_ON_SCREEN - null]; isTextSelectable: false
+12-09 08:02:59.715 10189 10189 I AccessibilityNodeInfoDumper: Skipping invisible child: android.view.accessibility.AccessibilityNodeInfo@98091; boundsInParent: Rect(0, 0 - 19, 18); boundsInScreen: Rect(64, 647 - 83, 633); boundsInWindow: Rect(64, 647 - 83, 633); packageName: com.taotv.shell; className: android.widget.TextView; text: ☆; error: null; maxTextLength: -1; stateDescription: null; contentDescription: null; tooltipText: null; containerTitle: null; viewIdResName: null; uniqueId: null; checkable: false; checked: false; focusable: true; focused: false; selected: false; clickable: true; longClickable: false; contextClickable: false; enabled: true; password: false; scrollable: false; importantForAccessibility: true; visible: false; actions: [AccessibilityAction: ACTION_FOCUS - null, AccessibilityAction: ACTION_SELECT - null, AccessibilityAction: ACTION_CLEAR_SELECTION - null, AccessibilityAction: ACTION_CLICK - null, AccessibilityAction: ACTION_ACCESSIBILITY_FOCUS - null, AccessibilityAction: ACTION_NEXT_AT_MOVEMENT_GRANULARITY - null, AccessibilityAction: ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY - null, AccessibilityAction: ACTION_SET_SELECTION - null, AccessibilityAction: ACTION_SHOW_ON_SCREEN - null]; isTextSelectable: false
+12-09 08:02:59.716 10189 10189 I AccessibilityNodeInfoDumper: Skipping invisible child: android.view.accessibility.AccessibilityNodeInfo@98452; boundsInParent: Rect(0, 0 - 106, 32); boundsInScreen: Rect(83, 640 - 189, 633); boundsInWindow: Rect(83, 640 - 189, 633); packageName: com.taotv.shell; className: android.widget.LinearLayout; text: null; error: null; maxTextLength: -1; stateDescription: null; contentDescription: null; tooltipText: null; containerTitle: null; viewIdResName: null; uniqueId: null; checkable: false; checked: false; focusable: false; focused: false; selected: false; clickable: false; longClickable: false; contextClickable: false; enabled: true; password: false; scrollable: false; importantForAccessibility: false; visible: false; actions: [AccessibilityAction: ACTION_SELECT - null, AccessibilityAction: ACTION_CLEAR_SELECTION - null, AccessibilityAction: ACTION_ACCESSIBILITY_FOCUS - null, AccessibilityAction: ACTION_SHOW_ON_SCREEN - null]; isTextSelectable: false
+12-09 08:02:59.717 10189 10189 I AccessibilityNodeInfoDumper: Skipping invisible child: android.view.accessibility.AccessibilityNodeInfo@98f95; boundsInParent: Rect(0, 0 - 91, 15); boundsInScreen: Rect(189, 648 - 280, 633); boundsInWindow: Rect(189, 648 - 280, 633); packageName: com.taotv.shell; className: android.widget.LinearLayout; text: null; error: null; maxTextLength: -1; stateDescription: null; contentDescription: null; tooltipText: null; containerTitle: null; viewIdResName: null; uniqueId: null; checkable: false; checked: false; focusable: false; focused: false; selected: false; clickable: false; longClickable: false; contextClickable: false; enabled: true; password: false; scrollable: false; importantForAccessibility: false; visible: false; actions: [AccessibilityAction: ACTION_SELECT - null, AccessibilityAction: ACTION_CLEAR_SELECTION - null, AccessibilityAction: ACTION_ACCESSIBILITY_FOCUS - null, AccessibilityAction: ACTION_SHOW_ON_SCREEN - null]; isTextSelectable: false
+12-09 08:02:59.718 10189 10189 I AccessibilityNodeInfoDumper: Skipping invisible child: android.view.accessibility.AccessibilityNodeInfo@99ad8; boundsInParent: Rect(0, 0 - 27, 27); boundsInScreen: Rect(284, 642 - 311, 633); boundsInWindow: Rect(284, 642 - 311, 633); packageName: com.taotv.shell; className: android.widget.TextView; text: ☰; error: null; maxTextLength: -1; stateDescription: null; contentDescription: null; tooltipText: null; containerTitle: null; viewIdResName: null; uniqueId: null; checkable: false; checked: false; focusable: true; focused: false; selected: false; clickable: true; longClickable: false; contextClickable: false; enabled: true; password: false; scrollable: false; importantForAccessibility: true; visible: false; actions: [AccessibilityAction: ACTION_FOCUS - null, AccessibilityAction: ACTION_SELECT - null, AccessibilityAction: ACTION_CLEAR_SELECTION - null, AccessibilityAction: ACTION_CLICK - null, AccessibilityAction: ACTION_ACCESSIBILITY_FOCUS - null, AccessibilityAction: ACTION_NEXT_AT_MOVEMENT_GRANULARITY - null, AccessibilityAction: ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY - null, AccessibilityAction: ACTION_SET_SELECTION - null, AccessibilityAction: ACTION_SHOW_ON_SCREEN - null]; isTextSelectable: false
+12-09 08:02:59.719 10189 10189 W AccessibilityNodeInfoDumper: Fetch time: 133ms
+12-09 08:02:59.720  1590  1650 I AiAiEcho: Settings changed for uri: content://settings/secure/accessibility_enabled
+12-09 08:02:59.721   526  2038 W WindowMagnificationMgr: requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+12-09 08:02:59.721   526  2038 D AccessibilityManagerService: restoreCurrentUserForTestAutomationIfNeededLocked(): ignoring because device doesn't support visible background users
+12-09 08:02:59.721  1590  1907 I AiAiEcho: Predicting[0]: 
+12-09 08:02:59.721  1590  1907 I AiAiEcho: EchoTargets: 
+12-09 08:02:59.721  1590  1907 I AiAiEcho: Filtered by AiAi flag check: 
+12-09 08:02:59.721  1590  1907 I AiAiEcho: Ranked targets strategy: SORT, count: 0, ranking metadata: 
+12-09 08:02:59.721  1590  1907 I AiAiEcho: Predicting[0]: 
+12-09 08:02:59.721  1590  1907 I AiAiEcho: EchoTargets: 
+12-09 08:02:59.721  1590  1907 I AiAiEcho: Filtered by AiAi flag check: 
+12-09 08:02:59.721  1590  1907 I AiAiEcho: Ranked targets strategy: SORT, count: 0, ranking metadata: 
+12-09 08:02:59.721  1590  1907 I AiAiEcho: #postPredictionTargets: Sending updates to UISurface lockscreen with targets# 0 (types=[])
+12-09 08:02:59.721   526   526 D BatterySaverPolicy: accessibility changed to false, updating policy.
+12-09 08:02:59.722  1600  2256 I A       : NGA enabled in interactor.
+12-09 08:02:59.722  1600  2256 I A       : Nga state changed to NgaStateDetails{state=ENABLED, isSpecialExperience=false}
+12-09 08:02:59.723  1590  1907 I AiAiEcho: #postPredictionTargets: Sending updates to UISurface home with targets# 0 (types=[])
+12-09 08:02:59.724  1594  2863 I A       : Initializing all components
+12-09 08:02:59.724  1594  2863 I A       : APA or Classic session decision: SessionDecision(sessionVariance=CLASSIC, platformVariance=CLASSIC, justification=CURRENT_PLATFORM_VARIANCE).
+12-09 08:02:59.724  1594  2863 I A       : [Memory] eligibility: StashEligibility{6}
+12-09 08:02:59.724  1594  2195 I A       : onIsEnabledChanged, isEnabled: false
+12-09 08:02:59.724  1594  2195 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-09 08:02:59.724  1594  2195 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-09 08:02:59.724  1594  2195 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-09 08:02:59.724  1594  2195 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-09 08:02:59.724  1594  2195 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-09 08:02:59.724  1594  2195 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-09 08:02:59.724  1594  2195 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-09 08:02:59.724  1594  2195 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-09 08:02:59.724  1594  2195 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-09 08:02:59.724  1594  2195 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-09 08:02:59.724  1594  2195 I A       : onOpaVisibilityChanged: false
+12-09 08:02:59.724  1594  2195 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-09 08:02:59.724  1594  2195 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-09 08:02:59.724  1594  2195 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-09 08:02:59.724  1594  2195 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-09 08:02:59.724  1594  2195 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-09 08:02:59.724  1594  2195 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-09 08:02:59.725  1594  2195 I A       : Setting session to type: NO_SESSION
+12-09 08:02:59.725  1594  2195 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-09 08:02:59.725  1594  2195 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-09 08:02:59.725  1594  2195 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-09 08:02:59.725  1594  2195 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-09 08:02:59.725  1594  2195 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-09 08:02:59.725  1594  2195 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-09 08:02:59.725  1594  2195 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-09 08:02:59.725  1594  2195 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-09 08:02:59.725  1594  2195 I A       : setNavBarVisible: GestureNavBarVisible{navbarVisible=true}
+12-09 08:02:59.725  1594  2195 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-09 08:02:59.725  1594  2195 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-09 08:02:59.725  1594  2195 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-09 08:02:59.725  1594  2195 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-09 08:02:59.725  1594  2195 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-09 08:02:59.727  1594  2195 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-09 08:02:59.727  1594  2195 I A       : onDisabled. Registered: false
+12-09 08:02:59.727  1594  2195 I A       : State changed: IDLE => IDLE by NGA_STATE_CHANGED and N/A with Optional.empty
+12-09 08:02:59.727  1594  2195 I A       : Recognizer choice: (recognizer_type: 1, recognizer_mode: 1, choice_reason: 4)
+12-09 08:02:59.729  1594  2195 I A       : onActiveStateChangeEvent: IDLE => IDLE
+12-09 08:02:59.729  1594  2195 I A       : #onActiveStateChangeEvent, newState: IDLE, previousState: IDLE.
+12-09 08:02:59.730   850   850 W PageIndicator: Total number of pages invalid: 0. Assuming 1 page.
+12-09 08:02:59.731  1594  2172 I A       : Initialize
+12-09 08:02:59.731  1594  2172 I A       : stopListening(NGA_PAUSED_UNKNOWN_REASON, NGA_CREATE), idleOverride=NOT_LISTENING
+12-09 08:02:59.731  1594  2172 I A       : on opa visibility changed false
+12-09 08:02:59.731  1594  2172 I A       : on opa visibility changed false
+12-09 08:02:59.735  1594  2172 I NgaEntryPointEventSendr: setupConnection
+12-09 08:02:59.735 10189 10189 D AndroidRuntime: Shutting down VM
+12-09 08:02:59.741  1594  2195 I A       : Successfully initialized all components
+12-09 08:02:59.741  1600  1600 I A       : Creating pss binder().
+12-09 08:02:59.743  1594  2172 I NgaEntryPointEventSendr: State changed: Disconnected => Connecting
+12-09 08:02:59.743  1594  2172 I NgaEntryPointEventSendr: onServiceConnected
+12-09 08:02:59.744  1600  2327 I A       : Calling beginBinderSession().
+12-09 08:02:59.744  1600  2327 I A       : beginBinderSession(): calling binder
+12-09 08:02:59.744  1594  2172 I NgaEntryPointEventSendr: State changed: Connecting => Ready
+12-09 08:02:59.747   526   925 W ActivityManager: Unable to start service Intent { cmp=com.google.android.apps.tachyon/.clientapi.ClientApiService } U=0: not found
+12-09 08:02:59.754  1600  2564 W A       : UiCallbackStub-onGenericEvent[ServiceEvent = 60] task was not run. Callback from Service received after client was disposed.
+12-09 08:02:59.754  1600  2382 I PBSessionCacheImpl: Deleted sessionId[7038671218327160] from persistence.
+12-09 08:02:59.754  1594  2195 I NgaEntryPointEventSendr: State changed: Ready => Disconnected (onOpaDisconnected)
+12-09 08:02:59.755  1600  2564 W SearchServiceCore: Abort, client detached.
+12-09 08:03:00.037  1590  1907 I AiAiEcho: Predicting[0]: 
+12-09 08:03:00.037  1590  1907 I AiAiEcho: EchoTargets: 
+12-09 08:03:00.037  1590  1907 I AiAiEcho: Filtered by AiAi flag check: 
+12-09 08:03:00.038  1590  1907 I AiAiEcho: Ranked targets strategy: SORT, count: 0, ranking metadata: 
+12-09 08:03:00.038  1590  1907 I AiAiEcho: #postPredictionTargets: Sending updates to UISurface lockscreen with targets# 0 (types=[])
+12-09 08:03:00.040   850   921 D EGL_emulation: app_time_stats: avg=1950.21ms min=12.75ms max=5018.17ms count=3
+12-09 08:03:00.049   850   850 W PageIndicator: Total number of pages invalid: 0. Assuming 1 page.
+12-09 08:03:00.617  1134  1134 D TaplEvents: TIS / TouchInteractionService.onInputEvent: MotionEvent { action=ACTION_DOWN, actionButton=0, id[0]=0, x[0]=136.0, y[0]=313.0, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=634665, downTime=634665, deviceId=-1, source=0x1002, displayId=0, eventId=-280476305 }
+12-09 08:03:00.617  1134  1134 D TaplEvents: TIS / TouchInteractionService.onInputEvent: MotionEvent { action=ACTION_UP, actionButton=0, id[0]=0, x[0]=136.0, y[0]=313.0, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=634665, downTime=634665, deviceId=-1, source=0x1002, displayId=0, eventId=-250362161 }
+12-09 08:03:00.640   399   603 D audioserver: FGS Logger Transaction failed
+12-09 08:03:00.640   399   603 D audioserver: -129
+12-09 08:03:00.643   399   506 D AudioFlinger: mixer(0x77093e8a1930) throttle end: throttle time(34)
+12-09 08:03:00.644  3615  3695 D EGL_emulation: app_time_stats: avg=293.51ms min=14.87ms max=4722.66ms count=17
+12-09 08:03:00.648   526   925 E Transition: Trying to add a ready-group twice: Display{#0 state=ON size=320x640 ROTATION_0}
+12-09 08:03:00.649   526   925 I ActivityTaskManager: START u0 {flg=0x24000000 cmp=com.taotv.shell/crc64b53a6f6c1e1300c1.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 10192 (BAL_ALLOW_VISIBLE_WINDOW) result code=0
+12-09 08:03:00.650   850   883 V WindowManagerShell: Transition requested: android.os.BinderProxy@e8cb7ef TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=8 displayId=0 isRunning=true baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10200000 cmp=com.taotv.shell/crc647cb9d592e5fbe279.MainActivity } baseActivity=ComponentInfo{com.taotv.shell/crc647cb9d592e5fbe279.MainActivity} topActivity=ComponentInfo{com.taotv.shell/crc64b53a6f6c1e1300c1.MainActivity} origActivity=null realActivity=ComponentInfo{com.taotv.shell/crc647cb9d592e5fbe279.MainActivity} numActivities=2 lastActiveTime=634698 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.window.IWindowContainerToken$Stub$Proxy@3cf52fc} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=null topActivityInfo=ActivityInfo{5774d85 crc64b53a6f6c1e1300c1.MainActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isVisible=true isVisibleRequested=true isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-09 08:03:00.665  3615  3615 I taolive : [Aura] 能力账：SoC=ranchu GPU= 核=2 内存=2475MB 硬解avc=True hevc=True av1=False 刷新=60.000004 网络=wifi 加工线程=2
+12-09 08:03:00.666   402   402 I BpBinder: onLastStrongRef automatically unlinking death recipients: 
+12-09 08:03:00.673  3615  3615 D MediaCodecList: codecHandlesFormat: no format, so no extra checks
+12-09 08:03:00.674  3615  3615 D MediaCodecList: codecHandlesFormat: no format, so no extra checks
+12-09 08:03:00.674  3615 10214 D CCodec  : allocate(c2.goldfish.h264.decoder)
+12-09 08:03:00.675  3615 10214 I CCodec  : setting up 'default' as default (vendor) store
+12-09 08:03:00.676   353  9904 I GoldfishComponentStore: in init
+12-09 08:03:00.676   353  9904 I GoldfishComponentStore: loading dll of path libcodec2_goldfish_avcdec.so
+12-09 08:03:00.676   353  9904 I GoldfishComponentStore: Create()
+12-09 08:03:00.676   353  9904 I GoldfishComponentStore: created interface
+12-09 08:03:00.676   353  9904 I GoldfishComponentStore: created component
+12-09 08:03:00.677  3615 10214 I CCodec  : Created component [c2.goldfish.h264.decoder]
+12-09 08:03:00.677  3615 10214 D CCodecConfig: read media type: video/avc
+12-09 08:03:00.678  3615 10214 D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.max-count.values
+12-09 08:03:00.678  3615 10214 D ReflectedParamUpdater: extent() != 1 for single value type: output.subscribed-indices.values
+12-09 08:03:00.678  3615 10214 D ReflectedParamUpdater: extent() != 1 for single value type: input.buffers.allocator-ids.values
+12-09 08:03:00.678  3615 10214 D ReflectedParamUpdater: extent() != 1 for single value type: output.buffers.allocator-ids.values
+12-09 08:03:00.678  3615 10214 D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.allocator-ids.values
+12-09 08:03:00.678  3615 10214 D ReflectedParamUpdater: extent() != 1 for single value type: output.buffers.pool-ids.values
+12-09 08:03:00.679  3615 10214 D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.pool-ids.values
+12-09 08:03:00.679  3615 10214 D ReflectedParamUpdater: ignored struct field coded.color-format.locations
+12-09 08:03:00.679  3615 10214 D CCodecConfig: ignoring local param raw.size (0xd2001800) as it is already supported
+12-09 08:03:00.680  3615 10214 D CCodecConfig: ignoring local param default.color (0x5200180b) as it is already supported
+12-09 08:03:00.680  3615 10214 D ReflectedParamUpdater: ignored struct field raw.hdr-static-info.mastering
+12-09 08:03:00.680  3615 10214 I CCodecConfig: query failed after returning 12 values (BAD_INDEX)
+12-09 08:03:00.680  3615 10214 D CCodecConfig: c2 config diff is Dict {
+12-09 08:03:00.680  3615 10214 D CCodecConfig:   c2::u32 coded.pl.level = 20496
+12-09 08:03:00.680  3615 10214 D CCodecConfig:   c2::u32 coded.pl.profile = 20481
+12-09 08:03:00.680  3615 10214 D CCodecConfig:   c2::u32 coded.vui.color.matrix = 0
+12-09 08:03:00.680  3615 10214 D CCodecConfig:   c2::u32 coded.vui.color.primaries = 0
+12-09 08:03:00.680  3615 10214 D CCodecConfig:   c2::u32 coded.vui.color.range = 2
+12-09 08:03:00.680  3615 10214 D CCodecConfig:   c2::u32 coded.vui.color.transfer = 0
+12-09 08:03:00.680  3615 10214 D CCodecConfig:   c2::u32 default.color.matrix = 0
+12-09 08:03:00.680  3615 10214 D CCodecConfig:   c2::u32 default.color.primaries = 0
+12-09 08:03:00.680  3615 10214 D CCodecConfig:   c2::u32 default.color.range = 0
+12-09 08:03:00.680  3615 10214 D CCodecConfig:   c2::u32 default.color.transfer = 0
+12-09 08:03:00.680  3615 10214 D CCodecConfig:   c2::u32 input.buffers.max-size.value = 6291456
+12-09 08:03:00.680  3615 10214 D CCodecConfig:   c2::u32 input.delay.value = 0
+12-09 08:03:00.680  3615 10214 D CCodecConfig:   string input.media-type.value = "video/avc"
+12-09 08:03:00.680  3615 10214 D CCodecConfig:   c2::u32 output.delay.value = 8
+12-09 08:03:00.680  3615 10214 D CCodecConfig:   string output.media-type.value = "video/raw"
+12-09 08:03:00.680  3615 10214 D CCodecConfig:   c2::u32 raw.color.matrix = 0
+12-09 08:03:00.680  3615 10214 D CCodecConfig:   c2::u32 raw.color.primaries = 0
+12-09 08:03:00.680  3615 10214 D CCodecConfig:   c2::u32 raw.color.range = 2
+12-09 08:03:00.680  3615 10214 D CCodecConfig:   c2::u32 raw.color.transfer = 0
+12-09 08:03:00.680  3615 10214 D CCodecConfig:   c2::u32 raw.max-size.height = 240
+12-09 08:03:00.680  3615 10214 D CCodecConfig:   c2::u32 raw.max-size.width = 320
+12-09 08:03:00.680  3615 10214 D CCodecConfig:   c2::u32 raw.pixel-format.value = 35
+12-09 08:03:00.680  3615 10214 D CCodecConfig:   c2::i32 raw.rotation.flip = 0
+12-09 08:03:00.680  3615 10214 D CCodecConfig:   c2::i32 raw.rotation.value = 0
+12-09 08:03:00.680  3615 10214 D CCodecConfig:   c2::u32 raw.sar.height = 1
+12-09 08:03:00.680  3615 10214 D CCodecConfig:   c2::u32 raw.sar.width = 1
+12-09 08:03:00.680  3615 10214 D CCodecConfig:   c2::u32 raw.size.height = 240
+12-09 08:03:00.680  3615 10214 D CCodecConfig:   c2::u32 raw.size.width = 320
+12-09 08:03:00.680  3615 10214 D CCodecConfig:   c2:
+12-09 08:03:00.681  3615 10214 W ColorUtils: expected specified color aspects (2:0:0:0)
+12-09 08:03:00.685  3615  3615 I taolive : [Aura] 引擎装配完成（精简版：纯杜比/HDR 映射，零 AI 零 NPU）
+12-09 08:03:00.685   353   353 I hw-BpHwBinder: onLastStrongRef automatically unlinking death recipients
+12-09 08:03:00.685   353   353 I GoldfishComponentStore: in ~ComponentModule
+12-09 08:03:00.685   353   353 I GoldfishComponentStore: unloading dll
+12-09 08:03:00.685  3615 10213 D MediaCodec: flushMediametrics
+12-09 08:03:00.685  3615 10213 D MediaCodec: flushMediametrics
+12-09 08:03:00.685  3615 10213 W MediaCodec: no metrics handle found
+12-09 08:03:00.686  3615 10216 I hw-BpHwBinder: onLastStrongRef automatically unlinking death recipients
+12-09 08:03:00.711  3615  3615 D AutofillManager: Fill dialog is enabled:false, hints=[password, passwordAuto, creditCardNumber, creditCardSecurityCode, creditCardExpirationDate]
+12-09 08:03:00.749   338 10218 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-09 08:03:00.750   338 10220 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-09 08:03:00.750   338 10219 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-09 08:03:00.751   526   924 W WindowManager: Failed looking up window session=Session{9317ee6 3615:u0a10192} callers=com.android.server.wm.WindowManagerService.windowForClientLocked:6034 com.android.server.wm.Session.updateRequestedVisibleTypes:690 android.view.IWindowSession$Stub.onTransact:1034 
+12-09 08:03:00.773   526  2460 D CoreBackPreview: Window{138cab3 u0 com.taotv.shell/crc64b53a6f6c1e1300c1.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@95ce7e9, mPriority=0, mIsAnimationCallback=false}
+12-09 08:03:00.802   399   506 D audioserver: FGS Logger Transaction failed
+12-09 08:03:00.802   399   506 D audioserver: -129
+12-09 08:03:00.804   526   549 I ActivityTaskManager: Displayed com.taotv.shell/crc64b53a6f6c1e1300c1.MainActivity for user 0: +155ms
+12-09 08:03:00.804   850   883 V WindowManagerShell: onTransitionReady android.os.BinderProxy@e8cb7ef: {id=13 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{null m=OPEN f=FILLS_TASK leash=Surface(name=ActivityRecord{3cdc658 u0 com.taotv.shell/crc64b53a6f6c1e1300c1.MainActivity)/@0x748b7da sb=Rect(0, 0 - 0, 0) eb=Rect(0, 0 - 320, 640) d=-1->0 r=-1->0:-1},{null m=TO_BACK f=FILLS_TASK leash=Surface(name=ActivityRecord{f792325 u0 com.taotv.shell/crc647cb9d592e5fbe279.MainActivity)/@0xe96e40b sb=Rect(0, 0 - 320, 640) eb=Rect(0, 0 - 320, 640) d=0}]}
+12-09 08:03:00.804   850   883 V WindowManagerShell: Playing animation for (#13)android.os.BinderProxy@e8cb7ef@0
+12-09 08:03:00.804   850   883 V WindowManagerShell:  try handler com.android.wm.shell.transition.DefaultMixedHandler@1ceccc3
+12-09 08:03:00.804   850   883 V WindowManagerShell:  try handler com.android.wm.shell.keyguard.KeyguardTransitionHandler@942c940
+12-09 08:03:00.804   850   883 V WindowManagerShell:  try handler com.android.wm.shell.activityembedding.ActivityEmbeddingController@2416079
+12-09 08:03:00.804   526   549 V WindowManager: Sent Transition #13 createdAt=12-09 08:03:00.645 via request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=8 displayId=0 isRunning=true baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10200000 cmp=com.taotv.shell/crc647cb9d592e5fbe279.MainActivity } baseActivity=ComponentInfo{com.taotv.shell/crc647cb9d592e5fbe279.MainActivity} topActivity=ComponentInfo{com.taotv.shell/crc64b53a6f6c1e1300c1.MainActivity} origActivity=null realActivity=ComponentInfo{com.taotv.shell/crc647cb9d592e5fbe279.MainActivity} numActivities=2 lastActiveTime=634698 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{5891b01 Task{2e76cfa #8 type=standard A=10192:com.taotv.shell}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=null topActivityInfo=ActivityInfo{690617a crc64b53a6f6c1e1300c1.MainActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isVisible=true isVisibleRequested=true isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-09 08:03:00.804   850   883 V WindowManagerShell:  try handler com.android.wm.shell.recents.RecentsTransitionHandler@7d121be
+12-09 08:03:00.804   850   883 V ShellRecents: RecentsTransitionHandler.startAnimation: no controller found
+12-09 08:03:00.804   850   883 V WindowManagerShell:  try handler com.android.wm.shell.pip.PipTransition@347721f
+12-09 08:03:00.804   526   549 V WindowManager:     startWCT=WindowContainerTransaction { changes = {} hops = [] errorCallbackToken=null taskFragmentOrganizer=null }
+12-09 08:03:00.804   850   883 V WindowManagerShell:  try handler com.android.wm.shell.splitscreen.StageCoordinator@d2b396c
+12-09 08:03:00.805   850   883 V WindowManagerShell:  try handler com.android.wm.shell.transition.RemoteTransitionHandler@c6e8b35
+12-09 08:03:00.805   526   549 V WindowManager:     info={id=13 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{null m=OPEN f=FILLS_TASK leash=Surface(name=ActivityRecord{3cdc658 u0 com.taotv.shell/crc64b53a6f6c1e1300c1.MainActivity)/@0xcc83b9c sb=Rect(0, 0 - 0, 0) eb=Rect(0, 0 - 320, 640) d=-1->0 r=-1->0:-1},{null m=TO_BACK f=FILLS_TASK leash=Surface(name=ActivityRecord{f792325 u0 com.taotv.shell/crc647cb9d592e5fbe279.MainActivity)/@0x321b143 sb=Rect(0, 0 - 320, 640) eb=Rect(0, 0 - 320, 640) d=0}]}
+12-09 08:03:00.805   850   883 V WindowManagerShell: Transition doesn't have explicit remote, search filters for match for {id=13 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{null m=OPEN f=FILLS_TASK leash=Surface(name=ActivityRecord{3cdc658 u0 com.taotv.shell/crc64b53a6f6c1e1300c1.MainActivity)/@0x748b7da sb=Rect(0, 0 - 0, 0) eb=Rect(0, 0 - 320, 640) d=-1->0 r=-1->0:-1},{null m=TO_BACK f=FILLS_TASK leash=Surface(name=ActivityRecord{f792325 u0 com.taotv.shell/crc647cb9d592e5fbe279.MainActivity)/@0xe96e40b sb=Rect(0, 0 - 320, 640) eb=Rect(0, 0 - 320, 640) d=0}]}
+12-09 08:03:00.805   850   883 V WindowManagerShell:  Checking filter Pair{{types=[] flags=0x0] notFlags=0x0 checks=[{atype=dream independent=true modes=[OPEN,TO_FRONT] flags=NONE mustBeTask=false order=ANY topActivity=null},{atype=home independent=true modes=[CLOSE,TO_BACK] flags=NONE mustBeTask=false order=ANY topActivity=null}]} RemoteTransition { remoteTransition = android.window.IRemoteTransition$Stub$Proxy@2d9451c, appThread = android.app.IApplicationThread$Stub$Proxy@9392525, debugName = LauncherToDream }}
+12-09 08:03:00.805   850   883 V WindowManagerShell:  Checking filter Pair{{types=[] flags=0x0] notFlags=0x100 checks=[{atype=home independent=true modes=[OPEN,TO_FRONT] flags=NONE mustBeTask=false order=TOP topActivity=ComponentInfo{com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}},{atype=standard independent=true modes=[CLOSE,TO_BACK] flags=NONE mustBeTask=false order=ANY topActivity=null}]} RemoteTransition { remoteTransition = android.window.IRemoteTransition$Stub$Proxy@64446fa, appThread = android.app.IApplicationThread$Stub$Proxy@80e94ab, debugName = QuickstepLaunchHome }}
+12-09 08:03:00.805   850   883 V WindowManagerShell:  Delegate animation for #13 to null
+12-09 08:03:00.805   850   883 V WindowManagerShell:  try handler com.android.wm.shell.transition.DefaultTransitionHandler@e7daa96
+12-09 08:03:00.805   850   883 V WindowManagerShell: start default transition animation, info = {id=13 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{null m=OPEN f=FILLS_TASK leash=Surface(name=ActivityRecord{3cdc658 u0 com.taotv.shell/crc64b53a6f6c1e1300c1.MainActivity)/@0x748b7da sb=Rect(0, 0 - 0, 0) eb=Rect(0, 0 - 320, 640) d=-1->0 r=-1->0:-1},{null m=TO_BACK f=FILLS_TASK leash=Surface(name=ActivityRecord{f792325 u0 com.taotv.shell/crc647cb9d592e5fbe279.MainActivity)/@0xe96e40b sb=Rect(0, 0 - 320, 640) eb=Rect(0, 0 - 320, 640) d=0}]}
+12-09 08:03:00.805   850   883 V WindowManagerShell: loadAnimation: anim=android.view.animation.AnimationSet@bcdb5e7 animAttr=0x5 type=OPEN isEntrance=false
+12-09 08:03:00.821   338 10219 I resolv  : res_nsend: used send_dg 137 terrno: 0
+12-09 08:03:00.822   338 10219 I resolv  : doQuery: rcode=0, ancount=1, return value=137
+12-09 08:03:00.847   850   921 E OpenGLRenderer: Unable to match the desired swap behavior.
+12-09 08:03:00.848   338 10220 I resolv  : res_nsend: used send_dg 97 terrno: 0
+12-09 08:03:00.849   338 10220 I resolv  : doQuery: rcode=0, ancount=3, return value=97
+12-09 08:03:00.856   850   883 V WindowManagerShell: loadAnimation: anim=android.view.animation.AnimationSet@d8a8b39 animAttr=0x4 type=OPEN isEntrance=true
+12-09 08:03:00.857  3615  9886 D TrafficStats: tagSocket(113) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:00.874   850   921 E OpenGLRenderer: Unable to match the desired swap behavior.
+12-09 08:03:00.876   850   883 V WindowManagerShell:  animated by com.android.wm.shell.transition.DefaultTransitionHandler@e7daa96
+12-09 08:03:00.877   850   883 W Looper  : Slow dispatch took 73ms wmshell.main h=android.os.Handler c=com.android.wm.shell.transition.Transitions$TransitionPlayerImpl$$ExternalSyntheticLambda0@30b732c m=0
+12-09 08:03:00.877   850   883 W Looper  : Slow delivery took 69ms wmshell.main h=android.os.Handler c=com.android.wm.shell.bubbles.BubbleController$BubblesImpl$$ExternalSyntheticLambda5@8ffa1f5 m=0
+12-09 08:03:00.883   850   883 W Looper  : Drained
+12-09 08:03:00.883   850   883 V WindowManagerShell: Transition animation finished (aborted=false), notifying core (#13)android.os.BinderProxy@e8cb7ef@0
+12-09 08:03:00.886   526   549 V WindowManager: Finish Transition #13: created at 12-09 08:03:00.645 collect-started=0.045ms request-sent=3.554ms started=5.993ms ready=14.012ms sent=158.171ms finished=240.739ms
+12-09 08:03:00.887   850   883 V WindowManagerShell: Track 0 became idle
+12-09 08:03:00.887   850   883 V WindowManagerShell: All active transition animations finished
+12-09 08:03:00.889   526   924 I ImeTracker: com.taotv.shell:419e90ac: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_UNSPECIFIED_WINDOW
+12-09 08:03:00.889   526   924 I ImeTracker: com.taotv.shell:419e90ac: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-09 08:03:00.891  1496  1496 I GoogleInputMethodService: GoogleInputMethodService.onFinishInput():3227 
+12-09 08:03:00.892  1496  1496 I GoogleInputMethodService: GoogleInputMethodService.updateDeviceLockedStatus():2087 repeatCheckTimes = 0, unlocked = true
+12-09 08:03:00.892  1496  1496 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.taotv.shell fieldId=0 fieldName=null extras=null}, false)
+12-09 08:03:00.892  1496  1496 I GoogleInputMethodService: GoogleInputMethodService.shouldHideHeaderOnInitialState():4008 ShouldHideHeaderOnInitialState = false
+12-09 08:03:00.892  1496  1496 I GoogleInputMethodService: GoogleInputMethodService.updateDeviceLockedStatus():2087 repeatCheckTimes = 2, unlocked = true
+12-09 08:03:01.162   338 10223 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-09 08:03:01.163   338 10225 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-09 08:03:01.163   338 10224 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-09 08:03:01.163   338 10224 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x7d856f024250
+12-09 08:03:01.163   338 10224 I resolv  : doQuery: rcode=0, ancount=3, return value=131
+12-09 08:03:01.366   338 10225 I resolv  : res_nsend: used send_dg 91 terrno: 0
+12-09 08:03:01.366   338 10225 I resolv  : doQuery: rcode=0, ancount=2, return value=91
+12-09 08:03:01.367  3615  9433 D TrafficStats: tagSocket(108) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:02.193  3615 10079 I taolive : [取票] bkliveinfo.ysp.cctv.cn 失败（返回空）
+12-09 08:03:02.199  3615  9433 I taolive : [取票] bkliveinfo.ysp.cctv.cn 退避冷却中，快速失败交自救
+12-09 08:03:02.220  3615  3695 D EGL_emulation: app_time_stats: avg=357.07ms min=80.16ms max=666.60ms count=4
+12-09 08:03:02.221  3615  3615 I ExoPlayerImpl: Init 39cde65 [AndroidXMedia3/1.11.1] [emu64xa, sdk_gphone64_x86_64, Google, 34]
+12-09 08:03:02.618  3615 10226 E ExoPlayerImplInternal: Playback error
+12-09 08:03:02.618  3615 10226 E ExoPlayerImplInternal:   androidx.media3.exoplayer.ExoPlaybackException: Source error
+12-09 08:03:02.618  3615 10226 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleIoException(ExoPlayerImplInternal.java:1021)
+12-09 08:03:02.618  3615 10226 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(ExoPlayerImplInternal.java:991)
+12-09 08:03:02.618  3615 10226 E ExoPlayerImplInternal:       at android.os.Handler.dispatchMessage(Handler.java:102)
+12-09 08:03:02.618  3615 10226 E ExoPlayerImplInternal:       at android.os.Looper.loopOnce(Looper.java:205)
+12-09 08:03:02.618  3615 10226 E ExoPlayerImplInternal:       at android.os.Looper.loop(Looper.java:294)
+12-09 08:03:02.618  3615 10226 E ExoPlayerImplInternal:       at android.os.HandlerThread.run(HandlerThread.java:67)
+12-09 08:03:02.618  3615 10226 E ExoPlayerImplInternal:   Caused by: androidx.media3.exoplayer.source.UnrecognizedInputFormatException: None of the available extractors (FlvExtractor, FlacExtractor, WavExtractor, FragmentedMp4Extractor, Mp4Extractor, AmrExtractor, PsExtractor, OggExtractor, TsExtractor, MatroskaExtractor, AdtsExtractor, Ac3Extractor, Ac4Extractor, Mp3Extractor, AviExtractor, JpegExtractor, PngExtractor, WebpExtractor, BmpExtractor, HeifExtractor, AvifExtractor) could read the stream. {contentIsMalformed=false, dataType=1}
+12-09 08:03:02.618  3615 10226 E ExoPlayerImplInternal:   sniff failures: [NoDeclaredBrand, NoDeclaredBrand]
+12-09 08:03:02.618  3615 10226 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.source.BundledExtractorsAdapter.init(BundledExtractorsAdapter.java:110)
+12-09 08:03:02.618  3615 10226 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.source.ProgressiveMediaPeriod$ExtractingLoadable.load(ProgressiveMediaPeriod.java:1315)
+12-09 08:03:02.618  3615 10226 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.upstream.Loader$LoadTask.run(Loader.java:453)
+12-09 08:03:02.618  3615 10226 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-09 08:03:02.618  3615 10226 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-09 08:03:02.618  3615 10226 E ExoPlayerImplInternal:       at java.lang.Thread.run(Thread.java:1012)
+12-09 08:03:02.631  3615  3615 I ExoPlayerImpl: Release 39cde65 [AndroidXMedia3/1.11.1] [emu64xa, sdk_gphone64_x86_64, Google, 34] [media3.common, media3.exoplayer, media3.decoder, media3.exoplayer.hls, media3.datasource, media3.extractor]
+12-09 08:03:02.635  3615  9433 I taolive : [取票] bkliveinfo.ysp.cctv.cn 退避冷却中，快速失败交自救
+12-09 08:03:02.653  3615  3615 I ExoPlayerImpl: Init 573f7d6 [AndroidXMedia3/1.11.1] [emu64xa, sdk_gphone64_x86_64, Google, 34]
+12-09 08:03:03.052  3615 10228 E ExoPlayerImplInternal: Playback error
+12-09 08:03:03.052  3615 10228 E ExoPlayerImplInternal:   androidx.media3.exoplayer.ExoPlaybackException: Source error
+12-09 08:03:03.052  3615 10228 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleIoException(ExoPlayerImplInternal.java:1021)
+12-09 08:03:03.052  3615 10228 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(ExoPlayerImplInternal.java:991)
+12-09 08:03:03.052  3615 10228 E ExoPlayerImplInternal:       at android.os.Handler.dispatchMessage(Handler.java:102)
+12-09 08:03:03.052  3615 10228 E ExoPlayerImplInternal:       at android.os.Looper.loopOnce(Looper.java:205)
+12-09 08:03:03.052  3615 10228 E ExoPlayerImplInternal:       at android.os.Looper.loop(Looper.java:294)
+12-09 08:03:03.052  3615 10228 E ExoPlayerImplInternal:       at android.os.HandlerThread.run(HandlerThread.java:67)
+12-09 08:03:03.052  3615 10228 E ExoPlayerImplInternal:   Caused by: androidx.media3.exoplayer.source.UnrecognizedInputFormatException: None of the available extractors (FlvExtractor, FlacExtractor, WavExtractor, FragmentedMp4Extractor, Mp4Extractor, AmrExtractor, PsExtractor, OggExtractor, TsExtractor, MatroskaExtractor, AdtsExtractor, Ac3Extractor, Ac4Extractor, Mp3Extractor, AviExtractor, JpegExtractor, PngExtractor, WebpExtractor, BmpExtractor, HeifExtractor, AvifExtractor) could read the stream. {contentIsMalformed=false, dataType=1}
+12-09 08:03:03.052  3615 10228 E ExoPlayerImplInternal:   sniff failures: [NoDeclaredBrand, NoDeclaredBrand]
+12-09 08:03:03.052  3615 10228 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.source.BundledExtractorsAdapter.init(BundledExtractorsAdapter.java:110)
+12-09 08:03:03.052  3615 10228 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.source.ProgressiveMediaPeriod$ExtractingLoadable.load(ProgressiveMediaPeriod.java:1315)
+12-09 08:03:03.052  3615 10228 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.upstream.Loader$LoadTask.run(Loader.java:453)
+12-09 08:03:03.052  3615 10228 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-09 08:03:03.052  3615 10228 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-09 08:03:03.052  3615 10228 E ExoPlayerImplInternal:       at java.lang.Thread.run(Thread.java:1012)
+12-09 08:03:03.066  3615  3615 I ExoPlayerImpl: Release 573f7d6 [AndroidXMedia3/1.11.1] [emu64xa, sdk_gphone64_x86_64, Google, 34] [media3.common, media3.exoplayer, media3.decoder, media3.exoplayer.hls, media3.datasource, media3.extractor]
+12-09 08:03:03.066  3615  9433 I taolive : [取票] bkliveinfo.ysp.cctv.cn 退避冷却中，快速失败交自救
+12-09 08:03:03.087  3615  3615 I ExoPlayerImpl: Init 2b061d7 [AndroidXMedia3/1.11.1] [emu64xa, sdk_gphone64_x86_64, Google, 34]
+12-09 08:03:03.271  3615  3695 D EGL_emulation: app_time_stats: avg=210.09ms min=65.74ms max=434.24ms count=5
+12-09 08:03:03.473  3615 10230 E ExoPlayerImplInternal: Playback error
+12-09 08:03:03.473  3615 10230 E ExoPlayerImplInternal:   androidx.media3.exoplayer.ExoPlaybackException: Source error
+12-09 08:03:03.473  3615 10230 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleIoException(ExoPlayerImplInternal.java:1021)
+12-09 08:03:03.473  3615 10230 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(ExoPlayerImplInternal.java:991)
+12-09 08:03:03.473  3615 10230 E ExoPlayerImplInternal:       at android.os.Handler.dispatchMessage(Handler.java:102)
+12-09 08:03:03.473  3615 10230 E ExoPlayerImplInternal:       at android.os.Looper.loopOnce(Looper.java:205)
+12-09 08:03:03.473  3615 10230 E ExoPlayerImplInternal:       at android.os.Looper.loop(Looper.java:294)
+12-09 08:03:03.473  3615 10230 E ExoPlayerImplInternal:       at android.os.HandlerThread.run(HandlerThread.java:67)
+12-09 08:03:03.473  3615 10230 E ExoPlayerImplInternal:   Caused by: androidx.media3.exoplayer.source.UnrecognizedInputFormatException: None of the available extractors (FlvExtractor, FlacExtractor, WavExtractor, FragmentedMp4Extractor, Mp4Extractor, AmrExtractor, PsExtractor, OggExtractor, TsExtractor, MatroskaExtractor, AdtsExtractor, Ac3Extractor, Ac4Extractor, Mp3Extractor, AviExtractor, JpegExtractor, PngExtractor, WebpExtractor, BmpExtractor, HeifExtractor, AvifExtractor) could read the stream. {contentIsMalformed=false, dataType=1}
+12-09 08:03:03.473  3615 10230 E ExoPlayerImplInternal:   sniff failures: [NoDeclaredBrand, NoDeclaredBrand]
+12-09 08:03:03.473  3615 10230 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.source.BundledExtractorsAdapter.init(BundledExtractorsAdapter.java:110)
+12-09 08:03:03.473  3615 10230 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.source.ProgressiveMediaPeriod$ExtractingLoadable.load(ProgressiveMediaPeriod.java:1315)
+12-09 08:03:03.473  3615 10230 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.upstream.Loader$LoadTask.run(Loader.java:453)
+12-09 08:03:03.473  3615 10230 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-09 08:03:03.473  3615 10230 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-09 08:03:03.473  3615 10230 E ExoPlayerImplInternal:       at java.lang.Thread.run(Thread.java:1012)
+12-09 08:03:03.483  3615 10079 I taolive : [取票] bkliveinfo.ysp.cctv.cn 退避冷却中，快速失败交自救
+12-09 08:03:03.483  3615  3615 I ExoPlayerImpl: Release 2b061d7 [AndroidXMedia3/1.11.1] [emu64xa, sdk_gphone64_x86_64, Google, 34] [media3.common, media3.exoplayer, media3.decoder, media3.exoplayer.hls, media3.datasource, media3.extractor]
+12-09 08:03:03.486  3615  3615 I ExoPlayerImpl: Init af2614 [AndroidXMedia3/1.11.1] [emu64xa, sdk_gphone64_x86_64, Google, 34]
+12-09 08:03:03.649   526  3255 E TaskPersister: File error accessing recents directory (directory doesn't exist?).
+12-09 08:03:03.681   343  4270 D android.hardware.audio@7.1-impl.ranchu: threadLoop: entering standby, frames: 8638720
+12-09 08:03:03.882  3615 10232 E ExoPlayerImplInternal: Playback error
+12-09 08:03:03.882  3615 10232 E ExoPlayerImplInternal:   androidx.media3.exoplayer.ExoPlaybackException: Source error
+12-09 08:03:03.882  3615 10232 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleIoException(ExoPlayerImplInternal.java:1021)
+12-09 08:03:03.882  3615 10232 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(ExoPlayerImplInternal.java:991)
+12-09 08:03:03.882  3615 10232 E ExoPlayerImplInternal:       at android.os.Handler.dispatchMessage(Handler.java:102)
+12-09 08:03:03.882  3615 10232 E ExoPlayerImplInternal:       at android.os.Looper.loopOnce(Looper.java:205)
+12-09 08:03:03.882  3615 10232 E ExoPlayerImplInternal:       at android.os.Looper.loop(Looper.java:294)
+12-09 08:03:03.882  3615 10232 E ExoPlayerImplInternal:       at android.os.HandlerThread.run(HandlerThread.java:67)
+12-09 08:03:03.882  3615 10232 E ExoPlayerImplInternal:   Caused by: androidx.media3.exoplayer.source.UnrecognizedInputFormatException: None of the available extractors (FlvExtractor, FlacExtractor, WavExtractor, FragmentedMp4Extractor, Mp4Extractor, AmrExtractor, PsExtractor, OggExtractor, TsExtractor, MatroskaExtractor, AdtsExtractor, Ac3Extractor, Ac4Extractor, Mp3Extractor, AviExtractor, JpegExtractor, PngExtractor, WebpExtractor, BmpExtractor, HeifExtractor, AvifExtractor) could read the stream. {contentIsMalformed=false, dataType=1}
+12-09 08:03:03.882  3615 10232 E ExoPlayerImplInternal:   sniff failures: [NoDeclaredBrand, NoDeclaredBrand]
+12-09 08:03:03.882  3615 10232 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.source.BundledExtractorsAdapter.init(BundledExtractorsAdapter.java:110)
+12-09 08:03:03.882  3615 10232 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.source.ProgressiveMediaPeriod$ExtractingLoadable.load(ProgressiveMediaPeriod.java:1315)
+12-09 08:03:03.882  3615 10232 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.upstream.Loader$LoadTask.run(Loader.java:453)
+12-09 08:03:03.882  3615 10232 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-09 08:03:03.882  3615 10232 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-09 08:03:03.882  3615 10232 E ExoPlayerImplInternal:       at java.lang.Thread.run(Thread.java:1012)
+12-09 08:03:03.896  3615  3615 I ExoPlayerImpl: Release af2614 [AndroidXMedia3/1.11.1] [emu64xa, sdk_gphone64_x86_64, Google, 34] [media3.common, media3.exoplayer, media3.decoder, media3.exoplayer.hls, media3.datasource, media3.extractor]
+12-09 08:03:03.900  3615 10079 I taolive : [取票] bkliveinfo.ysp.cctv.cn 退避冷却中，快速失败交自救
+12-09 08:03:03.910  3615  3615 I ExoPlayerImpl: Init 785a794 [AndroidXMedia3/1.11.1] [emu64xa, sdk_gphone64_x86_64, Google, 34]
+12-09 08:03:04.116   850   850 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-09 08:03:04.119   850   921 D EGL_emulation: app_time_stats: avg=1359.69ms min=30.37ms max=3261.82ms count=3
+12-09 08:03:04.148   526   619 D ActivityManager: freezing 1836 android.process.acore
+12-09 08:03:04.271  3615  3695 D EGL_emulation: app_time_stats: avg=166.70ms min=17.59ms max=250.24ms count=6
+12-09 08:03:04.298   850   918 D ControlsListingControllerImpl: Subscribing callback, service count: 0
+12-09 08:03:04.299   850   918 D ControlsListingControllerImpl: Unsubscribing callback
+12-09 08:03:04.321  3615 10234 E ExoPlayerImplInternal: Playback error
+12-09 08:03:04.321  3615 10234 E ExoPlayerImplInternal:   androidx.media3.exoplayer.ExoPlaybackException: Source error
+12-09 08:03:04.321  3615 10234 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleIoException(ExoPlayerImplInternal.java:1021)
+12-09 08:03:04.321  3615 10234 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(ExoPlayerImplInternal.java:991)
+12-09 08:03:04.321  3615 10234 E ExoPlayerImplInternal:       at android.os.Handler.dispatchMessage(Handler.java:102)
+12-09 08:03:04.321  3615 10234 E ExoPlayerImplInternal:       at android.os.Looper.loopOnce(Looper.java:205)
+12-09 08:03:04.321  3615 10234 E ExoPlayerImplInternal:       at android.os.Looper.loop(Looper.java:294)
+12-09 08:03:04.321  3615 10234 E ExoPlayerImplInternal:       at android.os.HandlerThread.run(HandlerThread.java:67)
+12-09 08:03:04.321  3615 10234 E ExoPlayerImplInternal:   Caused by: androidx.media3.exoplayer.source.UnrecognizedInputFormatException: None of the available extractors (FlvExtractor, FlacExtractor, WavExtractor, FragmentedMp4Extractor, Mp4Extractor, AmrExtractor, PsExtractor, OggExtractor, TsExtractor, MatroskaExtractor, AdtsExtractor, Ac3Extractor, Ac4Extractor, Mp3Extractor, AviExtractor, JpegExtractor, PngExtractor, WebpExtractor, BmpExtractor, HeifExtractor, AvifExtractor) could read the stream. {contentIsMalformed=false, dataType=1}
+12-09 08:03:04.321  3615 10234 E ExoPlayerImplInternal:   sniff failures: [NoDeclaredBrand, NoDeclaredBrand]
+12-09 08:03:04.321  3615 10234 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.source.BundledExtractorsAdapter.init(BundledExtractorsAdapter.java:110)
+12-09 08:03:04.321  3615 10234 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.source.ProgressiveMediaPeriod$ExtractingLoadable.load(ProgressiveMediaPeriod.java:1315)
+12-09 08:03:04.321  3615 10234 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.upstream.Loader$LoadTask.run(Loader.java:453)
+12-09 08:03:04.321  3615 10234 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-09 08:03:04.321  3615 10234 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-09 08:03:04.321  3615 10234 E ExoPlayerImplInternal:       at java.lang.Thread.run(Thread.java:1012)
+12-09 08:03:04.331  3615  3615 I ExoPlayerImpl: Release 785a794 [AndroidXMedia3/1.11.1] [emu64xa, sdk_gphone64_x86_64, Google, 34] [media3.common, media3.exoplayer, media3.decoder, media3.exoplayer.hls, media3.datasource, media3.extractor]
+12-09 08:03:04.332  3615 10079 I taolive : [取票] bkliveinfo.ysp.cctv.cn 退避冷却中，快速失败交自救
+12-09 08:03:04.337  3615  3615 I ExoPlayerImpl: Init e172914 [AndroidXMedia3/1.11.1] [emu64xa, sdk_gphone64_x86_64, Google, 34]
+12-09 08:03:04.726  3615 10236 E ExoPlayerImplInternal: Playback error
+12-09 08:03:04.726  3615 10236 E ExoPlayerImplInternal:   androidx.media3.exoplayer.ExoPlaybackException: Source error
+12-09 08:03:04.726  3615 10236 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleIoException(ExoPlayerImplInternal.java:1021)
+12-09 08:03:04.726  3615 10236 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(ExoPlayerImplInternal.java:991)
+12-09 08:03:04.726  3615 10236 E ExoPlayerImplInternal:       at android.os.Handler.dispatchMessage(Handler.java:102)
+12-09 08:03:04.726  3615 10236 E ExoPlayerImplInternal:       at android.os.Looper.loopOnce(Looper.java:205)
+12-09 08:03:04.726  3615 10236 E ExoPlayerImplInternal:       at android.os.Looper.loop(Looper.java:294)
+12-09 08:03:04.726  3615 10236 E ExoPlayerImplInternal:       at android.os.HandlerThread.run(HandlerThread.java:67)
+12-09 08:03:04.726  3615 10236 E ExoPlayerImplInternal:   Caused by: androidx.media3.exoplayer.source.UnrecognizedInputFormatException: None of the available extractors (FlvExtractor, FlacExtractor, WavExtractor, FragmentedMp4Extractor, Mp4Extractor, AmrExtractor, PsExtractor, OggExtractor, TsExtractor, MatroskaExtractor, AdtsExtractor, Ac3Extractor, Ac4Extractor, Mp3Extractor, AviExtractor, JpegExtractor, PngExtractor, WebpExtractor, BmpExtractor, HeifExtractor, AvifExtractor) could read the stream. {contentIsMalformed=false, dataType=1}
+12-09 08:03:04.726  3615 10236 E ExoPlayerImplInternal:   sniff failures: [NoDeclaredBrand, NoDeclaredBrand]
+12-09 08:03:04.726  3615 10236 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.source.BundledExtractorsAdapter.init(BundledExtractorsAdapter.java:110)
+12-09 08:03:04.726  3615 10236 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.source.ProgressiveMediaPeriod$ExtractingLoadable.load(ProgressiveMediaPeriod.java:1315)
+12-09 08:03:04.726  3615 10236 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.upstream.Loader$LoadTask.run(Loader.java:453)
+12-09 08:03:04.726  3615 10236 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-09 08:03:04.726  3615 10236 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-09 08:03:04.726  3615 10236 E ExoPlayerImplInternal:       at java.lang.Thread.run(Thread.java:1012)
+12-09 08:03:04.738  3615  3615 I ExoPlayerImpl: Release e172914 [AndroidXMedia3/1.11.1] [emu64xa, sdk_gphone64_x86_64, Google, 34] [media3.common, media3.exoplayer, media3.decoder, media3.exoplayer.hls, media3.datasource, media3.extractor]
+12-09 08:03:04.738  3615  9433 I taolive : [取票] bkliveinfo.ysp.cctv.cn 退避冷却中，快速失败交自救
+12-09 08:03:04.743  3615  3615 I ExoPlayerImpl: Init c84c782 [AndroidXMedia3/1.11.1] [emu64xa, sdk_gphone64_x86_64, Google, 34]
+12-09 08:03:05.137  3615 10238 E ExoPlayerImplInternal: Playback error
+12-09 08:03:05.137  3615 10238 E ExoPlayerImplInternal:   androidx.media3.exoplayer.ExoPlaybackException: Source error
+12-09 08:03:05.137  3615 10238 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleIoException(ExoPlayerImplInternal.java:1021)
+12-09 08:03:05.137  3615 10238 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(ExoPlayerImplInternal.java:991)
+12-09 08:03:05.137  3615 10238 E ExoPlayerImplInternal:       at android.os.Handler.dispatchMessage(Handler.java:102)
+12-09 08:03:05.137  3615 10238 E ExoPlayerImplInternal:       at android.os.Looper.loopOnce(Looper.java:205)
+12-09 08:03:05.137  3615 10238 E ExoPlayerImplInternal:       at android.os.Looper.loop(Looper.java:294)
+12-09 08:03:05.137  3615 10238 E ExoPlayerImplInternal:       at android.os.HandlerThread.run(HandlerThread.java:67)
+12-09 08:03:05.137  3615 10238 E ExoPlayerImplInternal:   Caused by: androidx.media3.exoplayer.source.UnrecognizedInputFormatException: None of the available extractors (FlvExtractor, FlacExtractor, WavExtractor, FragmentedMp4Extractor, Mp4Extractor, AmrExtractor, PsExtractor, OggExtractor, TsExtractor, MatroskaExtractor, AdtsExtractor, Ac3Extractor, Ac4Extractor, Mp3Extractor, AviExtractor, JpegExtractor, PngExtractor, WebpExtractor, BmpExtractor, HeifExtractor, AvifExtractor) could read the stream. {contentIsMalformed=false, dataType=1}
+12-09 08:03:05.137  3615 10238 E ExoPlayerImplInternal:   sniff failures: [NoDeclaredBrand, NoDeclaredBrand]
+12-09 08:03:05.137  3615 10238 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.source.BundledExtractorsAdapter.init(BundledExtractorsAdapter.java:110)
+12-09 08:03:05.137  3615 10238 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.source.ProgressiveMediaPeriod$ExtractingLoadable.load(ProgressiveMediaPeriod.java:1315)
+12-09 08:03:05.137  3615 10238 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.upstream.Loader$LoadTask.run(Loader.java:453)
+12-09 08:03:05.137  3615 10238 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-09 08:03:05.137  3615 10238 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-09 08:03:05.137  3615 10238 E ExoPlayerImplInternal:       at java.lang.Thread.run(Thread.java:1012)
+12-09 08:03:05.148  3615 10079 I taolive : [取票] bkliveinfo.ysp.cctv.cn 退避冷却中，快速失败交自救
+12-09 08:03:05.148  3615  3615 I ExoPlayerImpl: Release c84c782 [AndroidXMedia3/1.11.1] [emu64xa, sdk_gphone64_x86_64, Google, 34] [media3.common, media3.exoplayer, media3.decoder, media3.exoplayer.hls, media3.datasource, media3.extractor]
+12-09 08:03:05.152  3615  3615 I ExoPlayerImpl: Init 1e2aa49 [AndroidXMedia3/1.11.1] [emu64xa, sdk_gphone64_x86_64, Google, 34]
+12-09 08:03:05.287  3615  3695 D EGL_emulation: app_time_stats: avg=145.07ms min=13.44ms max=249.12ms count=7
+12-09 08:03:05.329  3615  9605 I monodroid-net: Exception caught while cancelling connection: Java.Net.SocketException: Socket closed
+12-09 08:03:05.329  3615  9605 I monodroid-net:    at Java.Interop.JniEnvironment.InstanceMethods.CallVoidMethod(JniObjectReference instance, JniMethodInfo method, JniArgumentValue* args)
+12-09 08:03:05.329  3615  9605 I monodroid-net:    at Java.Interop.JniPeerMembers.JniInstanceMethods.InvokeAbstractVoidMethod(String encodedMember, IJavaPeerable self, JniArgumentValue* parameters)
+12-09 08:03:05.329  3615  9605 I monodroid-net:    at Javax.Net.Ssl.HttpsURLConnectionInvoker.Connect()
+12-09 08:03:05.329  3615  9605 I monodroid-net:    at Xamarin.Android.Net.AndroidMessageHandler.<>c__DisplayClass137_0.<ConnectAsync>b__0()
+12-09 08:03:05.329  3615  9605 I monodroid-net:   --- End of managed Java.Net.SocketException stack trace ---
+12-09 08:03:05.329  3615  9605 I monodroid-net: java.net.SocketException: Socket closed
+12-09 08:03:05.329  3615  9605 I monodroid-net: 	at java.net.AbstractPlainSocketImpl.doConnect(AbstractPlainSocketImpl.java:394)
+12-09 08:03:05.329  3615  9605 I monodroid-net: 	at java.net.AbstractPlainSocketImpl.connectToAddress(AbstractPlainSocketImpl.java:230)
+12-09 08:03:05.329  3615  9605 I monodroid-net: 	at java.net.AbstractPlainSocketImpl.connect(AbstractPlainSocketImpl.java:212)
+12-09 08:03:05.329  3615  9605 I monodroid-net: 	at java.net.SocksSocketImpl.connect(SocksSocketImpl.java:436)
+12-09 08:03:05.329  3615  9605 I monodroid-net: 	at java.net.Socket.connect(Socket.java:646)
+12-09 08:03:05.329  3615  9605 I monodroid-net: 	at com.android.okhttp.internal.Platform.connectSocket(Platform.java:182)
+12-09 08:03:05.329  3615  9605 I monodroid-net: 	at com.android.okhttp.internal.io.RealConnection.connectSocket(RealConnection.java:145)
+12-09 08:03:05.329  3615  9605 I monodroid-net: 	at com.android.okhttp.internal.io.RealConnection.connect(RealConnection.java:116)
+12-09 08:03:05.329  3615  9605 I monodroid-net: 	at com.android.okhttp.internal.http.StreamAllocation.findConnection(StreamAllocation.java:186)
+12-09 08:03:05.329  3615  9605 I monodroid-net: 	at com.android.okhttp.internal.http.StreamAllocation.findHealthyConnection(StreamAllocation.java:128)
+12-09 08:03:05.329  3615  9605 I monodroid-net: 	at com.android.okhttp.internal.http.StreamAllocation.newStream(StreamAllocation.java:97)
+12-09 08:03:05.329  3615  9605 I monodroid-net: 	at com.android.okhttp.internal.http.HttpEngine.connect(HttpEngine.java:289)
+12-09 08:03:05.329  3615  9605 I monodroid-net: 	at com.android.okhttp.internal.http.HttpEngine.sendRequest(HttpEngine.java:232)
+12-09 08:03:05.329  3615  9605 I monodroid-net: 	at com.android.okhttp.internal.huc.HttpURLConnectionImpl.execute(HttpURLConnectionImpl.java:465)
+12-09 08:03:05.329  3615  9605 I monodroid-net: 	at com.android.okhttp.internal.huc.HttpURLConnectionImpl.connect(HttpURLConnectionImpl.java:131)
+12-09 08:03:05.329  3615  9605 I monodroid-net: 	at com.android.okhttp.internal.huc.DelegatingHttpsURLConnection.connect(DelegatingHttpsURLConnection.java:90)
+12-09 08:03:05.329  3615  9605 I monodroid-net: 	at com.android.okhttp.internal.huc.HttpsURLConnectionImpl.connect(HttpsURLConnectionImpl.java:30)
+12-09 08:03:05.329  3615  9605 I monodroid-net: 
+12-09 08:03:05.334   338 10242 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-09 08:03:05.334   338 10244 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-09 08:03:05.334   338 10243 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-09 08:03:05.397   338 10244 I resolv  : res_nsend: used send_dg 149 terrno: 0
+12-09 08:03:05.398   338 10244 I resolv  : doQuery: rcode=0, ancount=5, return value=149
+12-09 08:03:05.496   338 10243 I resolv  : res_nsend: used send_dg 172 terrno: 0
+12-09 08:03:05.497   338 10243 I resolv  : doQuery: rcode=0, ancount=1, return value=172
+12-09 08:03:05.497  3615  9605 D TrafficStats: tagSocket(96) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:05.550  3615 10240 E ExoPlayerImplInternal: Playback error
+12-09 08:03:05.550  3615 10240 E ExoPlayerImplInternal:   androidx.media3.exoplayer.ExoPlaybackException: Source error
+12-09 08:03:05.550  3615 10240 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleIoException(ExoPlayerImplInternal.java:1021)
+12-09 08:03:05.550  3615 10240 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(ExoPlayerImplInternal.java:991)
+12-09 08:03:05.550  3615 10240 E ExoPlayerImplInternal:       at android.os.Handler.dispatchMessage(Handler.java:102)
+12-09 08:03:05.550  3615 10240 E ExoPlayerImplInternal:       at android.os.Looper.loopOnce(Looper.java:205)
+12-09 08:03:05.550  3615 10240 E ExoPlayerImplInternal:       at android.os.Looper.loop(Looper.java:294)
+12-09 08:03:05.550  3615 10240 E ExoPlayerImplInternal:       at android.os.HandlerThread.run(HandlerThread.java:67)
+12-09 08:03:05.550  3615 10240 E ExoPlayerImplInternal:   Caused by: androidx.media3.exoplayer.source.UnrecognizedInputFormatException: None of the available extractors (FlvExtractor, FlacExtractor, WavExtractor, FragmentedMp4Extractor, Mp4Extractor, AmrExtractor, PsExtractor, OggExtractor, TsExtractor, MatroskaExtractor, AdtsExtractor, Ac3Extractor, Ac4Extractor, Mp3Extractor, AviExtractor, JpegExtractor, PngExtractor, WebpExtractor, BmpExtractor, HeifExtractor, AvifExtractor) could read the stream. {contentIsMalformed=false, dataType=1}
+12-09 08:03:05.550  3615 10240 E ExoPlayerImplInternal:   sniff failures: [NoDeclaredBrand, NoDeclaredBrand]
+12-09 08:03:05.550  3615 10240 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.source.BundledExtractorsAdapter.init(BundledExtractorsAdapter.java:110)
+12-09 08:03:05.550  3615 10240 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.source.ProgressiveMediaPeriod$ExtractingLoadable.load(ProgressiveMediaPeriod.java:1315)
+12-09 08:03:05.550  3615 10240 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.upstream.Loader$LoadTask.run(Loader.java:453)
+12-09 08:03:05.550  3615 10240 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-09 08:03:05.550  3615 10240 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-09 08:03:05.550  3615 10240 E ExoPlayerImplInternal:       at java.lang.Thread.run(Thread.java:1012)
+12-09 08:03:05.569  3615  9886 I taolive : [取票] bkliveinfo.ysp.cctv.cn 退避冷却中，快速失败交自救
+12-09 08:03:05.573  3615  3615 I ExoPlayerImpl: Release 1e2aa49 [AndroidXMedia3/1.11.1] [emu64xa, sdk_gphone64_x86_64, Google, 34] [media3.common, media3.exoplayer, media3.decoder, media3.exoplayer.hls, media3.datasource, media3.extractor]
+12-09 08:03:05.576  3615  3615 I ExoPlayerImpl: Init 925d585 [AndroidXMedia3/1.11.1] [emu64xa, sdk_gphone64_x86_64, Google, 34]
+12-09 08:03:05.961  3615 10245 E ExoPlayerImplInternal: Playback error
+12-09 08:03:05.961  3615 10245 E ExoPlayerImplInternal:   androidx.media3.exoplayer.ExoPlaybackException: Source error
+12-09 08:03:05.961  3615 10245 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleIoException(ExoPlayerImplInternal.java:1021)
+12-09 08:03:05.961  3615 10245 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(ExoPlayerImplInternal.java:991)
+12-09 08:03:05.961  3615 10245 E ExoPlayerImplInternal:       at android.os.Handler.dispatchMessage(Handler.java:102)
+12-09 08:03:05.961  3615 10245 E ExoPlayerImplInternal:       at android.os.Looper.loopOnce(Looper.java:205)
+12-09 08:03:05.961  3615 10245 E ExoPlayerImplInternal:       at android.os.Looper.loop(Looper.java:294)
+12-09 08:03:05.961  3615 10245 E ExoPlayerImplInternal:       at android.os.HandlerThread.run(HandlerThread.java:67)
+12-09 08:03:05.961  3615 10245 E ExoPlayerImplInternal:   Caused by: androidx.media3.exoplayer.source.UnrecognizedInputFormatException: None of the available extractors (FlvExtractor, FlacExtractor, WavExtractor, FragmentedMp4Extractor, Mp4Extractor, AmrExtractor, PsExtractor, OggExtractor, TsExtractor, MatroskaExtractor, AdtsExtractor, Ac3Extractor, Ac4Extractor, Mp3Extractor, AviExtractor, JpegExtractor, PngExtractor, WebpExtractor, BmpExtractor, HeifExtractor, AvifExtractor) could read the stream. {contentIsMalformed=false, dataType=1}
+12-09 08:03:05.961  3615 10245 E ExoPlayerImplInternal:   sniff failures: [NoDeclaredBrand, NoDeclaredBrand]
+12-09 08:03:05.961  3615 10245 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.source.BundledExtractorsAdapter.init(BundledExtractorsAdapter.java:110)
+12-09 08:03:05.961  3615 10245 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.source.ProgressiveMediaPeriod$ExtractingLoadable.load(ProgressiveMediaPeriod.java:1315)
+12-09 08:03:05.961  3615 10245 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.upstream.Loader$LoadTask.run(Loader.java:453)
+12-09 08:03:05.961  3615 10245 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-09 08:03:05.961  3615 10245 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-09 08:03:05.961  3615 10245 E ExoPlayerImplInternal:       at java.lang.Thread.run(Thread.java:1012)
+12-09 08:03:05.972  3615  9886 I taolive : [取票] bkliveinfo.ysp.cctv.cn 退避冷却中，快速失败交自救
+12-09 08:03:05.973  3615  3615 I ExoPlayerImpl: Release 925d585 [AndroidXMedia3/1.11.1] [emu64xa, sdk_gphone64_x86_64, Google, 34] [media3.common, media3.exoplayer, media3.decoder, media3.exoplayer.hls, media3.datasource, media3.extractor]
+12-09 08:03:05.977  3615  3615 I ExoPlayerImpl: Init e5ccd13 [AndroidXMedia3/1.11.1] [emu64xa, sdk_gphone64_x86_64, Google, 34]
+12-09 08:03:06.058  3615  9886 D TrafficStats: tagSocket(123) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:06.287  3615  3695 D EGL_emulation: app_time_stats: avg=166.66ms min=46.76ms max=251.42ms count=6
+12-09 08:03:06.364  3615  9605 D TrafficStats: tagSocket(99) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:06.377  3615 10247 E ExoPlayerImplInternal: Playback error
+12-09 08:03:06.377  3615 10247 E ExoPlayerImplInternal:   androidx.media3.exoplayer.ExoPlaybackException: Source error
+12-09 08:03:06.377  3615 10247 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleIoException(ExoPlayerImplInternal.java:1021)
+12-09 08:03:06.377  3615 10247 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(ExoPlayerImplInternal.java:991)
+12-09 08:03:06.377  3615 10247 E ExoPlayerImplInternal:       at android.os.Handler.dispatchMessage(Handler.java:102)
+12-09 08:03:06.377  3615 10247 E ExoPlayerImplInternal:       at android.os.Looper.loopOnce(Looper.java:205)
+12-09 08:03:06.377  3615 10247 E ExoPlayerImplInternal:       at android.os.Looper.loop(Looper.java:294)
+12-09 08:03:06.377  3615 10247 E ExoPlayerImplInternal:       at android.os.HandlerThread.run(HandlerThread.java:67)
+12-09 08:03:06.377  3615 10247 E ExoPlayerImplInternal:   Caused by: androidx.media3.exoplayer.source.UnrecognizedInputFormatException: None of the available extractors (FlvExtractor, FlacExtractor, WavExtractor, FragmentedMp4Extractor, Mp4Extractor, AmrExtractor, PsExtractor, OggExtractor, TsExtractor, MatroskaExtractor, AdtsExtractor, Ac3Extractor, Ac4Extractor, Mp3Extractor, AviExtractor, JpegExtractor, PngExtractor, WebpExtractor, BmpExtractor, HeifExtractor, AvifExtractor) could read the stream. {contentIsMalformed=false, dataType=1}
+12-09 08:03:06.377  3615 10247 E ExoPlayerImplInternal:   sniff failures: [NoDeclaredBrand, NoDeclaredBrand]
+12-09 08:03:06.377  3615 10247 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.source.BundledExtractorsAdapter.init(BundledExtractorsAdapter.java:110)
+12-09 08:03:06.377  3615 10247 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.source.ProgressiveMediaPeriod$ExtractingLoadable.load(ProgressiveMediaPeriod.java:1315)
+12-09 08:03:06.377  3615 10247 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.upstream.Loader$LoadTask.run(Loader.java:453)
+12-09 08:03:06.377  3615 10247 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-09 08:03:06.377  3615 10247 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-09 08:03:06.377  3615 10247 E ExoPlayerImplInternal:       at java.lang.Thread.run(Thread.java:1012)
+12-09 08:03:06.385  3615  9433 I taolive : [取票] bkliveinfo.ysp.cctv.cn 退避冷却中，快速失败交自救
+12-09 08:03:06.386  3615  3615 I ExoPlayerImpl: Release e5ccd13 [AndroidXMedia3/1.11.1] [emu64xa, sdk_gphone64_x86_64, Google, 34] [media3.common, media3.exoplayer, media3.decoder, media3.exoplayer.hls, media3.datasource, media3.extractor]
+12-09 08:03:06.388  3615  3615 I ExoPlayerImpl: Init cbf6475 [AndroidXMedia3/1.11.1] [emu64xa, sdk_gphone64_x86_64, Google, 34]
+--------- beginning of kernel
+12-09 08:03:06.808     0     0 I logd    : logdr: UID=0 GID=0 PID=10251 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+12-09 08:03:06.769  3615  9433 D TrafficStats: tagSocket(111) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:06.771  3615 10249 E ExoPlayerImplInternal: Playback error
+12-09 08:03:06.771  3615 10249 E ExoPlayerImplInternal:   androidx.media3.exoplayer.ExoPlaybackException: Source error
+12-09 08:03:06.771  3615 10249 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleIoException(ExoPlayerImplInternal.java:1021)
+12-09 08:03:06.771  3615 10249 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(ExoPlayerImplInternal.java:991)
+12-09 08:03:06.771  3615 10249 E ExoPlayerImplInternal:       at android.os.Handler.dispatchMessage(Handler.java:102)
+12-09 08:03:06.771  3615 10249 E ExoPlayerImplInternal:       at android.os.Looper.loopOnce(Looper.java:205)
+12-09 08:03:06.771  3615 10249 E ExoPlayerImplInternal:       at android.os.Looper.loop(Looper.java:294)
+12-09 08:03:06.771  3615 10249 E ExoPlayerImplInternal:       at android.os.HandlerThread.run(HandlerThread.java:67)
+12-09 08:03:06.771  3615 10249 E ExoPlayerImplInternal:   Caused by: androidx.media3.exoplayer.source.UnrecognizedInputFormatException: None of the available extractors (FlvExtractor, FlacExtractor, WavExtractor, FragmentedMp4Extractor, Mp4Extractor, AmrExtractor, PsExtractor, OggExtractor, TsExtractor, MatroskaExtractor, AdtsExtractor, Ac3Extractor, Ac4Extractor, Mp3Extractor, AviExtractor, JpegExtractor, PngExtractor, WebpExtractor, BmpExtractor, HeifExtractor, AvifExtractor) could read the stream. {contentIsMalformed=false, dataType=1}
+12-09 08:03:06.771  3615 10249 E ExoPlayerImplInternal:   sniff failures: [NoDeclaredBrand, NoDeclaredBrand]
+12-09 08:03:06.771  3615 10249 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.source.BundledExtractorsAdapter.init(BundledExtractorsAdapter.java:110)
+12-09 08:03:06.771  3615 10249 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.source.ProgressiveMediaPeriod$ExtractingLoadable.load(ProgressiveMediaPeriod.java:1315)
+12-09 08:03:06.771  3615 10249 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.upstream.Loader$LoadTask.run(Loader.java:453)
+12-09 08:03:06.771  3615 10249 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-09 08:03:06.771  3615 10249 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-09 08:03:06.771  3615 10249 E ExoPlayerImplInternal:       at java.lang.Thread.run(Thread.java:1012)
+12-09 08:03:06.788  3615  3615 I ExoPlayerImpl: Release cbf6475 [AndroidXMedia3/1.11.1] [emu64xa, sdk_gphone64_x86_64, Google, 34] [media3.common, media3.exoplayer, media3.decoder, media3.exoplayer.hls, media3.datasource, media3.extractor]
+12-09 08:03:06.788  3615  9605 I taolive : [取票] bkliveinfo.ysp.cctv.cn 退避冷却中，快速失败交自救
+12-09 08:03:06.792  3615  3615 I ExoPlayerImpl: Init 12f68d8 [AndroidXMedia3/1.11.1] [emu64xa, sdk_gphone64_x86_64, Google, 34]
+12-09 08:03:07.185  3615 10254 E ExoPlayerImplInternal: Playback error
+12-09 08:03:07.185  3615 10254 E ExoPlayerImplInternal:   androidx.media3.exoplayer.ExoPlaybackException: Source error
+12-09 08:03:07.185  3615 10254 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleIoException(ExoPlayerImplInternal.java:1021)
+12-09 08:03:07.185  3615 10254 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(ExoPlayerImplInternal.java:991)
+12-09 08:03:07.185  3615 10254 E ExoPlayerImplInternal:       at android.os.Handler.dispatchMessage(Handler.java:102)
+12-09 08:03:07.185  3615 10254 E ExoPlayerImplInternal:       at android.os.Looper.loopOnce(Looper.java:205)
+12-09 08:03:07.185  3615 10254 E ExoPlayerImplInternal:       at android.os.Looper.loop(Looper.java:294)
+12-09 08:03:07.185  3615 10254 E ExoPlayerImplInternal:       at android.os.HandlerThread.run(HandlerThread.java:67)
+12-09 08:03:07.185  3615 10254 E ExoPlayerImplInternal:   Caused by: androidx.media3.exoplayer.source.UnrecognizedInputFormatException: None of the available extractors (FlvExtractor, FlacExtractor, WavExtractor, FragmentedMp4Extractor, Mp4Extractor, AmrExtractor, PsExtractor, OggExtractor, TsExtractor, MatroskaExtractor, AdtsExtractor, Ac3Extractor, Ac4Extractor, Mp3Extractor, AviExtractor, JpegExtractor, PngExtractor, WebpExtractor, BmpExtractor, HeifExtractor, AvifExtractor) could read the stream. {contentIsMalformed=false, dataType=1}
+12-09 08:03:07.185  3615 10254 E ExoPlayerImplInternal:   sniff failures: [NoDeclaredBrand, NoDeclaredBrand]
+12-09 08:03:07.185  3615 10254 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.source.BundledExtractorsAdapter.init(BundledExtractorsAdapter.java:110)
+12-09 08:03:07.185  3615 10254 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.source.ProgressiveMediaPeriod$ExtractingLoadable.load(ProgressiveMediaPeriod.java:1315)
+12-09 08:03:07.185  3615 10254 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.upstream.Loader$LoadTask.run(Loader.java:453)
+12-09 08:03:07.185  3615 10254 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-09 08:03:07.185  3615 10254 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-09 08:03:07.185  3615 10254 E ExoPlayerImplInternal:       at java.lang.Thread.run(Thread.java:1012)
+12-09 08:03:07.198  3615  3615 I ExoPlayerImpl: Release 12f68d8 [AndroidXMedia3/1.11.1] [emu64xa, sdk_gphone64_x86_64, Google, 34] [media3.common, media3.exoplayer, media3.decoder, media3.exoplayer.hls, media3.datasource, media3.extractor]
+12-09 08:03:07.199  3615  9886 I taolive : [取票] bkliveinfo.ysp.cctv.cn 退避冷却中，快速失败交自救
+12-09 08:03:07.202  3615  3615 I ExoPlayerImpl: Init 3289272 [AndroidXMedia3/1.11.1] [emu64xa, sdk_gphone64_x86_64, Google, 34]
+12-09 08:03:07.229  3615  9433 D TrafficStats: tagSocket(115) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:07.230  3615  3615 I ExoPlayerImpl: Release 3289272 [AndroidXMedia3/1.11.1] [emu64xa, sdk_gphone64_x86_64, Google, 34] [media3.common, media3.exoplayer, media3.decoder, media3.exoplayer.hls, media3.datasource, media3.extractor]
+12-09 08:03:07.236  3615  3615 W MessageQueue: Handler (android.os.Handler) {61bea63} sending message to a Handler on a dead thread
+12-09 08:03:07.236  3615  3615 W MessageQueue: java.lang.IllegalStateException: Handler (android.os.Handler) {61bea63} sending message to a Handler on a dead thread
+12-09 08:03:07.236  3615  3615 W MessageQueue: 	at android.os.MessageQueue.enqueueMessage(MessageQueue.java:560)
+12-09 08:03:07.236  3615  3615 W MessageQueue: 	at android.os.Handler.enqueueMessage(Handler.java:786)
+12-09 08:03:07.236  3615  3615 W MessageQueue: 	at android.os.Handler.sendMessageAtTime(Handler.java:735)
+12-09 08:03:07.236  3615  3615 W MessageQueue: 	at android.os.Handler.sendMessageDelayed(Handler.java:705)
+12-09 08:03:07.236  3615  3615 W MessageQueue: 	at android.os.Handler.sendMessage(Handler.java:643)
+12-09 08:03:07.236  3615  3615 W MessageQueue: 	at android.os.Message.sendToTarget(Message.java:468)
+12-09 08:03:07.236  3615  3615 W MessageQueue: 	at androidx.media3.common.util.SystemHandlerWrapper$SystemMessage.sendToTarget(SystemHandlerWrapper.java:165)
+12-09 08:03:07.236  3615  3615 W MessageQueue: 	at androidx.media3.exoplayer.ExoPlayerImplInternal.setAudioSessionId(ExoPlayerImplInternal.java:565)
+12-09 08:03:07.236  3615  3615 W MessageQueue: 	at androidx.media3.exoplayer.ExoPlayerImpl.onAudioSessionIdChanged(ExoPlayerImpl.java:3241)
+12-09 08:03:07.236  3615  3615 W MessageQueue: 	at androidx.media3.exoplayer.ExoPlayerImpl.$r8$lambda$wwX5uklx0ubPHQal6205ie1nrh8(Unknown Source:0)
+12-09 08:03:07.236  3615  3615 W MessageQueue: 	at androidx.media3.exoplayer.ExoPlayerImpl$29.onStateChanged(D8$$SyntheticClass:0)
+12-09 08:03:07.236  3615  3615 W MessageQueue: 	at androidx.media3.common.util.BackgroundThreadStateHandler.updateStateInForeground(BackgroundThreadStateHandler.java:181)
+12-09 08:03:07.236  3615  3615 W MessageQueue: 	at androidx.media3.common.util.BackgroundThreadStateHandler.lambda$setStateInBackground$2$androidx-media3-common-util-BackgroundThreadStateHandler(BackgroundThreadStateHandler.java:145)
+12-09 08:03:07.236  3615  3615 W MessageQueue: 	at androidx.media3.common.util.BackgroundThreadStateHandler$1.run(D8$$SyntheticClass:0)
+12-09 08:03:07.236  3615  3615 W MessageQueue: 	at android.os.Handler.handleCallback(Handler.java:958)
+12-09 08:03:07.236  3615  3615 W MessageQueue: 	at android.os.Handler.dispatchMessage(Handler.java:99)
+12-09 08:03:07.236  3615  3615 W MessageQueue: 	at android.os.Looper.loopOnce(Looper.java:205)
+12-09 08:03:07.236  3615  3615 W MessageQueue: 	at android.os.Looper.loop(Looper.java:294)
+12-09 08:03:07.236  3615  3615 W MessageQueue: 	at android.app.ActivityThread.main(ActivityThread.java:8177)
+12-09 08:03:07.236  3615  3615 W MessageQueue: 	at java.lang.reflect.Method.invoke(Native Method)
+12-09 08:03:07.236  3615  3615 W MessageQueue: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+12-09 08:03:07.236  3615  3615 W MessageQueue: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+12-09 08:03:07.288  3615  3695 D EGL_emulation: app_time_stats: avg=142.84ms min=16.18ms max=249.51ms count=7
+12-09 08:03:07.361   526   924 I ActivityManager: Killing 4373:com.google.android.googlequicksearchbox/u0a132 (adj 985): empty #17
+12-09 08:03:07.361   526   924 I ActivityManager: Killing 3996:com.google.android.projection.gearhead:shared/u0a123 (adj 925): empty #18
+12-09 08:03:07.362   526   924 I ActivityManager: Killing 2088:android.process.media/u0a86 (adj 995): empty #19
+12-09 08:03:07.362   526   924 I ActivityManager: Killing 2479:com.android.externalstorage/u0a88 (adj 995): empty #20
+12-09 08:03:07.362   526   924 I ActivityManager: Killing 8065:com.google.process.gservices/u0a131 (adj 999): empty #21
+12-09 08:03:07.362   526   924 I ActivityManager: Killing 6807:com.google.android.gms.ui/u0a131 (adj 999): empty #22
+12-09 08:03:07.362   526   924 I ActivityManager: Killing 2708:com.android.chrome/u0a149 (adj 999): empty #23
+12-09 08:03:07.362   526   924 I ActivityManager: Killing 1823:com.google.process.gapps/u0a131 (adj 999): empty #24
+12-09 08:03:07.362   526   924 I ActivityManager: Killing 6430:com.android.emergency/u0a168 (adj 999): empty #25
+12-09 08:03:07.362   526   924 I ActivityManager: Killing 6393:com.android.traceur/u0a116 (adj 999): empty #26
+12-09 08:03:07.362   526   924 I ActivityManager: Killing 6433:com.google.android.cellbroadcastreceiver/u0a188 (adj 999): empty #27
+12-09 08:03:07.362   526   924 I ActivityManager: Killing 6416:com.google.android.healthconnect.controller/u0a183 (adj 999): empty #28
+12-09 08:03:07.362   526   924 I ActivityManager: Killing 6381:com.google.android.marvin.talkback/u0a139 (adj 999): empty #29
+12-09 08:03:07.362   526   924 I ActivityManager: Killing 4424:com.google.android.apps.docs/u0a153 (adj 935): empty #30
+12-09 08:03:07.362   526   924 I ActivityManager: Killing 1999:com.google.android.as.oss/u0a120 (adj 999): empty #31
+12-09 08:03:07.364   526   924 I ActivityManager: Killing 2410:com.google.android.apps.wallpaper/u0a161 (adj 999): empty #32
+12-09 08:03:07.364   526   924 I ActivityManager: Killing 3062:com.google.android.documentsui/u0a99 (adj 999): empty #33
+12-09 08:03:07.365   526   924 I ActivityManager: Killing 3797:com.google.android.configupdater/u0a129 (adj 999): empty #34
+12-09 08:03:07.365   526   924 I ActivityManager: Killing 5287:com.google.android.webview/u0a134 (adj 999): empty #35
+12-09 08:03:07.365   526   924 I ActivityManager: Killing 1773:com.google.android.partnersetup/u0a126 (adj 935): empty #36
+12-09 08:03:07.365   526   924 I ActivityManager: Killing 4103:com.google.android.packageinstaller/u0a93 (adj 999): empty #37
+12-09 08:03:07.365   526   924 I ActivityManager: Killing 2123:com.android.imsserviceentitlement/u0a118 (adj 999): empty #38
+12-09 08:03:07.365   526   924 I ActivityManager: Killing 3728:com.android.shell/2000 (adj 999): empty #39
+12-09 08:03:07.365   526   924 I ActivityManager: Killing 3195:com.android.carrierdefaultapp/u0a107 (adj 999): empty #40
+12-09 08:03:07.365   526   924 I ActivityManager: Killing 1607:com.android.managedprovisioning/u0a98 (adj 999): empty #41
+12-09 08:03:07.365   526   924 I ActivityManager: Killing 3492:com.android.dynsystem:dynsystem/1000 (adj 999): empty #42
+12-09 08:03:07.365   526   924 I ActivityManager: Killing 3454:com.android.dynsystem/1000 (adj 999): empty #43
+12-09 08:03:07.365   526   924 I ActivityManager: Killing 3407:com.android.camera2/u0a143 (adj 999): empty #44
+12-09 08:03:07.365   526   924 I ActivityManager: Killing 3348:com.google.android.onetimeinitializer/u0a125 (adj 999): empty #45
+12-09 08:03:07.365   526   924 I ActivityManager: Killing 1458:com.android.carrierconfig/u0a163 (adj 999): empty #46
+12-09 08:03:07.365   526   924 I ActivityManager: Killing 2769:com.google.android.webview:webview_service/u0a134 (adj 999): empty #47
+12-09 08:03:07.365   526   924 I ActivityManager: Killing 1778:com.android.printspooler/u0a103 (adj 999): empty #48
+12-09 08:03:07.365   526   924 I ActivityManager: Killing 1361:com.android.cellbroadcastreceiver/u0a91 (adj 999): empty #49
+12-09 08:03:07.365   526   924 I ActivityManager: Killing 1611:com.google.android.googlesdksetup/u0a158 (adj 999): empty #50
+12-09 08:03:07.365   526   924 I ActivityManager: Killing 2291:com.android.localtransport/1000 (adj 999): empty #51
+12-09 08:03:07.365   526   924 I ActivityManager: Killing 1914:com.android.keychain/1000 (adj 999): empty #52
+12-09 08:03:07.365   526   924 I ActivityManager: Killing 1071:com.android.bluetooth/1002 (adj 999): empty #53
+12-09 08:03:07.366   526   924 W ProcessStats: Tracking association SourceState{4004f78 com.google.android.googlequicksearchbox:search/10132 Service #16377} whose proc state 8 is better than process ProcessState{4b5a125 com.google.android.gms/10131 pkg=com.google.android.gms} proc state 14 (110 skipped)
+12-09 08:03:07.366   526   925 I ActivityManager: Killing 4533:com.google.android.apps.messaging/u0a130 (adj 925): empty #17
+12-09 08:03:07.367   526   561 I libprocessgroup: Successfully killed process cgroup uid 10132 pid 4373 in 5ms
+12-09 08:03:07.379   339   339 I Zygote  : Process 5287 exited due to signal 9 (Killed)
+12-09 08:03:07.437   339   339 I Zygote  : Process 4373 exited due to signal 9 (Killed)
+12-09 08:03:07.438   526   561 I libprocessgroup: Successfully killed process cgroup uid 10123 pid 3996 in 0ms
+12-09 08:03:07.443   526  2617 W ActivityManager: Scheduling restart of crashed service com.android.chrome/org.chromium.chrome.browser.customtabs.CustomTabsConnectionService in 1000ms for connection
+12-09 08:03:07.444   526   550 D DisplayManagerService: Drop pending events for gone uid 10149
+12-09 08:03:07.446   526   550 D DisplayManagerService: Drop pending events for gone uid 10134
+12-09 08:03:07.450   339   339 I Zygote  : Process 2769 exited due to signal 9 (Killed)
+12-09 08:03:07.451   339   339 I Zygote  : Process 3996 exited due to signal 9 (Killed)
+12-09 08:03:07.451   526   550 D DisplayManagerService: Drop pending events for gone uid 10123
+12-09 08:03:07.454   526   561 I libprocessgroup: Successfully killed process cgroup uid 10086 pid 2088 in 0ms
+12-09 08:03:07.456   339   339 I Zygote  : Process 2410 exited due to signal 9 (Killed)
+12-09 08:03:07.457   526   550 D DisplayManagerService: Drop pending events for gone uid 10161
+12-09 08:03:07.457   526   550 D DisplayManagerService: Drop pending events for gone uid 10125
+12-09 08:03:07.458   339   339 I Zygote  : Process 3348 exited due to signal 9 (Killed)
+12-09 08:03:07.459   526   550 D DisplayManagerService: Drop pending events for gone uid 10107
+12-09 08:03:07.460   526   550 D DisplayManagerService: Drop pending events for gone uid 2000
+12-09 08:03:07.460   339   339 I Zygote  : Process 1607 exited due to signal 9 (Killed)
+12-09 08:03:07.460   339   339 I Zygote  : Process 3728 exited due to signal 9 (Killed)
+12-09 08:03:07.460   526   550 D DisplayManagerService: Drop pending events for gone uid 10098
+12-09 08:03:07.461   339   339 I Zygote  : Process 3195 exited due to signal 9 (Killed)
+12-09 08:03:07.461   339   339 I Zygote  : Process 6393 exited due to signal 9 (Killed)
+12-09 08:03:07.462   339   339 I Zygote  : Process 3492 exited due to signal 9 (Killed)
+12-09 08:03:07.462   339   339 I Zygote  : Process 4103 exited due to signal 9 (Killed)
+12-09 08:03:07.462   339   339 I Zygote  : Process 1773 exited due to signal 9 (Killed)
+12-09 08:03:07.463   339   339 I Zygote  : Process 3454 exited due to signal 9 (Killed)
+12-09 08:03:07.629     0     0 I binder  : undelivered transaction 126135, process died.
+12-09 08:03:07.630     0     0 I binder  : undelivered transaction 127989, process died.
+12-09 08:03:07.631     0     0 I binder  : undelivered transaction 129411, process died.
+12-09 08:03:07.633     0     0 I binder  : undelivered transaction 135244, process died.
+12-09 08:03:07.465   526   550 D DisplayManagerService: Drop pending events for gone uid 10116
+12-09 08:03:07.634     0     0 I binder  : undelivered transaction 136364, process died.
+12-09 08:03:07.635     0     0 I binder  : undelivered transaction 138030, process died.
+12-09 08:03:07.636     0     0 I binder  : undelivered transaction 143842, process died.
+12-09 08:03:07.637     0     0 I binder  : undelivered transaction 143915, process died.
+12-09 08:03:07.471   339   339 I Zygote  : Process 1611 exited due to signal 9 (Killed)
+12-09 08:03:07.471   339   339 I Zygote  : Process 1914 exited due to signal 9 (Killed)
+12-09 08:03:07.471   339   339 I Zygote  : Process 1071 exited due to signal 9 (Killed)
+12-09 08:03:07.471   339   339 I Zygote  : Process 6416 exited due to signal 9 (Killed)
+12-09 08:03:07.471   339   339 I Zygote  : Process 3797 exited due to signal 9 (Killed)
+12-09 08:03:07.638     0     0 I binder  : undelivered transaction 182109, process died.
+12-09 08:03:07.472   339   339 I Zygote  : Process 1458 exited due to signal 9 (Killed)
+12-09 08:03:07.472   339   339 I Zygote  : Process 1778 exited due to signal 9 (Killed)
+12-09 08:03:07.472   339   339 I Zygote  : Process 1823 exited due to signal 9 (Killed)
+12-09 08:03:07.472   339   339 I Zygote  : Process 2088 exited due to signal 9 (Killed)
+12-09 08:03:07.473   339   339 I Zygote  : Process 2708 exited due to signal 9 (Killed)
+12-09 08:03:07.475   526   561 I libprocessgroup: Successfully killed process cgroup uid 10088 pid 2479 in 0ms
+12-09 08:03:07.475   339   339 I Zygote  : Process 2291 exited due to signal 9 (Killed)
+12-09 08:03:07.478   526  1770 I StatusBarManagerService: binder died for pkg=com.google.android.googlesdksetup
+12-09 08:03:07.478   526   550 D DisplayManagerService: Drop pending events for gone uid 10158
+12-09 08:03:07.480   339   339 I Zygote  : Process 6381 exited due to signal 9 (Killed)
+12-09 08:03:07.480   526   550 D DisplayManagerService: Drop pending events for gone uid 10086
+12-09 08:03:07.481   526   550 D DisplayManagerService: Drop pending events for gone uid 10139
+12-09 08:03:07.483   526   550 D DisplayManagerService: Drop pending events for gone uid 10103
+12-09 08:03:07.483   526   550 D DisplayManagerService: Drop pending events for gone uid 10163
+12-09 08:03:07.645     0     0 I binder  : undelivered transaction 183273, process died.
+12-09 08:03:07.484   339   339 I Zygote  : Process 2123 exited due to signal 9 (Killed)
+12-09 08:03:07.485   526   550 D DisplayManagerService: Drop pending events for gone uid 10118
+12-09 08:03:07.486   526   550 D DisplayManagerService: Drop pending events for gone uid 10129
+12-09 08:03:07.487   339   339 I Zygote  : Process 4533 exited due to signal 9 (Killed)
+12-09 08:03:07.487   526   550 D DisplayManagerService: Drop pending events for gone uid 10183
+12-09 08:03:07.488   526   775 D ConnectivityService: releasing NetworkRequest [ REQUEST id=132, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10130 RequestorUid: 10130 RequestorPkg: com.google.android.apps.messaging UnderlyingNetworks: Null] ] (release request)
+12-09 08:03:07.489   526   550 D DisplayManagerService: Drop pending events for gone uid 10093
+12-09 08:03:07.492   526   550 D DisplayManagerService: Drop pending events for gone uid 10126
+12-09 08:03:07.493   339   339 I Zygote  : Process 3407 exited due to signal 9 (Killed)
+12-09 08:03:07.495   526   550 D DisplayManagerService: Drop pending events for gone uid 10143
+12-09 08:03:07.498   339   339 I Zygote  : Process 3062 exited due to signal 9 (Killed)
+12-09 08:03:07.498   339   339 I Zygote  : Process 6433 exited due to signal 9 (Killed)
+12-09 08:03:07.499   526   550 D DisplayManagerService: Drop pending events for gone uid 10099
+12-09 08:03:07.499   526   552 W ActivityManager: setHasOverlayUi called on unknown pid: 3062
+12-09 08:03:07.500   526   550 D DisplayManagerService: Drop pending events for gone uid 10188
+12-09 08:03:07.503   526   550 D DisplayManagerService: Drop pending events for gone uid 10120
+12-09 08:03:07.504   339   339 I Zygote  : Process 8065 exited due to signal 9 (Killed)
+12-09 08:03:07.504   339   339 I Zygote  : Process 1999 exited due to signal 9 (Killed)
+12-09 08:03:07.504   526   550 D DisplayManagerService: Drop pending events for gone uid 10168
+12-09 08:03:07.505   339   339 I Zygote  : Process 6430 exited due to signal 9 (Killed)
+12-09 08:03:07.505   339   339 I Zygote  : Process 1361 exited due to signal 9 (Killed)
+12-09 08:03:07.506   339   339 I Zygote  : Process 2479 exited due to signal 9 (Killed)
+12-09 08:03:07.506   339   339 I Zygote  : Process 4424 exited due to signal 9 (Killed)
+12-09 08:03:07.507   339   339 I Zygote  : Process 6807 exited due to signal 9 (Killed)
+12-09 08:03:07.507   526   550 D DisplayManagerService: Drop pending events for gone uid 10088
+12-09 08:03:07.508   526   550 D DisplayManagerService: Drop pending events for gone uid 10091
+12-09 08:03:07.510   526   550 D DisplayManagerService: Drop pending events for gone uid 10153
+12-09 08:03:07.511   526   561 I libprocessgroup: Successfully killed process cgroup uid 10131 pid 8065 in 0ms
+12-09 08:03:07.511   526   561 I libprocessgroup: Successfully killed process cgroup uid 10131 pid 6807 in 0ms
+12-09 08:03:07.511   526   561 I libprocessgroup: Successfully killed process cgroup uid 10149 pid 2708 in 0ms
+12-09 08:03:07.511   526   561 I libprocessgroup: Successfully killed process cgroup uid 10131 pid 1823 in 0ms
+12-09 08:03:07.511   526   561 I libprocessgroup: Successfully killed process cgroup uid 10168 pid 6430 in 0ms
+12-09 08:03:07.511   526   561 I libprocessgroup: Successfully killed process cgroup uid 10116 pid 6393 in 0ms
+12-09 08:03:07.511   526   561 I libprocessgroup: Successfully killed process cgroup uid 10188 pid 6433 in 0ms
+12-09 08:03:07.511   526   561 I libprocessgroup: Successfully killed process cgroup uid 10183 pid 6416 in 0ms
+12-09 08:03:07.512   526   561 I libprocessgroup: Successfully killed process cgroup uid 10139 pid 6381 in 0ms
+12-09 08:03:07.512   526   561 I libprocessgroup: Successfully killed process cgroup uid 10153 pid 4424 in 0ms
+12-09 08:03:07.512   526   561 I libprocessgroup: Successfully killed process cgroup uid 10120 pid 1999 in 0ms
+12-09 08:03:07.512   526   561 I libprocessgroup: Successfully killed process cgroup uid 10161 pid 2410 in 0ms
+12-09 08:03:07.512   526   561 I libprocessgroup: Successfully killed process cgroup uid 10099 pid 3062 in 0ms
+12-09 08:03:07.512   526   561 I libprocessgroup: Successfully killed process cgroup uid 10129 pid 3797 in 0ms
+12-09 08:03:07.512   526   561 I libprocessgroup: Successfully killed process cgroup uid 10134 pid 5287 in 0ms
+12-09 08:03:07.513   526   561 I libprocessgroup: Successfully killed process cgroup uid 10126 pid 1773 in 0ms
+12-09 08:03:07.513   526   561 I libprocessgroup: Successfully killed process cgroup uid 10093 pid 4103 in 0ms
+12-09 08:03:07.513   526   561 I libprocessgroup: Successfully killed process cgroup uid 10118 pid 2123 in 0ms
+12-09 08:03:07.513   526   561 I libprocessgroup: Successfully killed process cgroup uid 2000 pid 3728 in 0ms
+12-09 08:03:07.513   526   561 I libprocessgroup: Successfully killed process cgroup uid 10107 pid 3195 in 0ms
+12-09 08:03:07.513   526   561 I libprocessgroup: Successfully killed process cgroup uid 10098 pid 1607 in 0ms
+12-09 08:03:07.513   526   561 I libprocessgroup: Successfully killed process cgroup uid 1000 pid 3492 in 0ms
+12-09 08:03:07.513   526   561 I libprocessgroup: Successfully killed process cgroup uid 1000 pid 3454 in 0ms
+12-09 08:03:07.513   526   561 I libprocessgroup: Successfully killed process cgroup uid 10143 pid 3407 in 0ms
+12-09 08:03:07.513   526   561 I libprocessgroup: Successfully killed process cgroup uid 10125 pid 3348 in 0ms
+12-09 08:03:07.513   526   561 I libprocessgroup: Successfully killed process cgroup uid 10163 pid 1458 in 0ms
+12-09 08:03:07.513   526   561 I libprocessgroup: Successfully killed process cgroup uid 10134 pid 2769 in 0ms
+12-09 08:03:07.513   526   561 I libprocessgroup: Successfully killed process cgroup uid 10103 pid 1778 in 0ms
+12-09 08:03:07.513   526   561 I libprocessgroup: Successfully killed process cgroup uid 10091 pid 1361 in 0ms
+12-09 08:03:07.513   526   561 I libprocessgroup: Successfully killed process cgroup uid 10158 pid 1611 in 0ms
+12-09 08:03:07.513   526   561 I libprocessgroup: Successfully killed process cgroup uid 1000 pid 2291 in 0ms
+12-09 08:03:07.513   526   561 I libprocessgroup: Successfully killed process cgroup uid 1000 pid 1914 in 0ms
+12-09 08:03:07.513   526   561 I libprocessgroup: Successfully killed process cgroup uid 1002 pid 1071 in 0ms
+12-09 08:03:07.513   526   561 I libprocessgroup: Successfully killed process cgroup uid 10130 pid 4533 in 0ms
+12-09 08:03:07.814   338 10258 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-09 08:03:07.814   338 10260 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-09 08:03:07.814   338 10259 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-09 08:03:07.976   338 10260 I resolv  : res_nsend: used send_dg 190 terrno: 0
+12-09 08:03:07.976   338 10260 I resolv  : doQuery: rcode=0, ancount=7, return value=190
+12-09 08:03:08.005   338 10259 I resolv  : res_nsend: used send_dg 143 terrno: 0
+12-09 08:03:08.005   338 10259 I resolv  : doQuery: rcode=0, ancount=1, return value=143
+12-09 08:03:08.006  3615  9605 D TrafficStats: tagSocket(96) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:08.304  3615  3695 D EGL_emulation: app_time_stats: avg=254.11ms min=249.59ms max=266.15ms count=4
+12-09 08:03:08.444   526   559 D CompatibilityChangeReporter: Compat change id reported: 135634846; UID 10149; state: DISABLED
+12-09 08:03:08.445   526   560 D CompatibilityChangeReporter: Compat change id reported: 143937733; UID 10149; state: ENABLED
+12-09 08:03:08.449   339   339 D Zygote  : Forked child process 10261
+12-09 08:03:08.449   526   560 I ActivityManager: Start proc 10261:com.android.chrome/u0a149 for service {com.android.chrome/org.chromium.chrome.browser.customtabs.CustomTabsConnectionService}
+12-09 08:03:08.470 10261 10261 I .android.chrome: Using CollectorTypeCC GC.
+12-09 08:03:08.470 10261 10261 W .android.chrome: Unexpected CPU variant for x86: x86_64.
+12-09 08:03:08.470 10261 10261 W .android.chrome: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+12-09 08:03:08.472 10261 10261 E .android.chrome: Not starting debugger since process cannot load the jdwp agent.
+12-09 08:03:08.477   526   925 D CompatibilityChangeReporter: Compat change id reported: 168419799; UID 10149; state: DISABLED
+12-09 08:03:08.477   526   925 D CompatibilityChangeReporter: Compat change id reported: 273564678; UID 10149; state: DISABLED
+12-09 08:03:08.479   526   612 D CompatibilityChangeReporter: Compat change id reported: 265195908; UID 10149; state: ENABLED
+12-09 08:03:08.496 10261 10261 D CompatibilityChangeReporter: Compat change id reported: 171979766; UID 10149; state: ENABLED
+12-09 08:03:08.496 10261 10261 D CompatibilityChangeReporter: Compat change id reported: 242716250; UID 10149; state: ENABLED
+12-09 08:03:08.497   526   925 D CompatibilityChangeReporter: Compat change id reported: 170503758; UID 10149; state: ENABLED
+12-09 08:03:08.499 10261 10261 W ziparchive: Unable to open '/data/app/~~PgGTzKM6g3_gTEtje9xFwQ==/com.google.android.trichromelibrary_567263637-vh9AK3tz7PpmB_T3kR-4uw==/TrichromeLibrary.dm': No such file or directory
+12-09 08:03:08.499 10261 10261 W ziparchive: Unable to open '/data/app/~~PgGTzKM6g3_gTEtje9xFwQ==/com.google.android.trichromelibrary_567263637-vh9AK3tz7PpmB_T3kR-4uw==/TrichromeLibrary.dm': No such file or directory
+12-09 08:03:08.500 10261 10261 W .android.chrome: Entry not found
+12-09 08:03:08.501 10261 10261 D nativeloader: Configuring clns-6 for other apk /data/app/~~PgGTzKM6g3_gTEtje9xFwQ==/com.google.android.trichromelibrary_567263637-vh9AK3tz7PpmB_T3kR-4uw==/TrichromeLibrary.apk. target_sdk_version=34, uses_libraries=ALL, library_path=/data/app/~~iEFfVqy_msHMhB7q9iZCGg==/com.android.chrome-xsN2NFBQvIxX9nYf-XFYlA==/lib/x86_64:/data/app/~~iEFfVqy_msHMhB7q9iZCGg==/com.android.chrome-xsN2NFBQvIxX9nYf-XFYlA==/Chrome.apk!/lib/x86_64:/data/app/~~PgGTzKM6g3_gTEtje9xFwQ==/com.google.android.trichromelibrary_567263637-vh9AK3tz7PpmB_T3kR-4uw==/TrichromeLibrary.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/com.android.chrome
+12-09 08:03:08.513 10261 10261 D nativeloader: Configuring clns-7 for other apk /data/app/~~iEFfVqy_msHMhB7q9iZCGg==/com.android.chrome-xsN2NFBQvIxX9nYf-XFYlA==/Chrome.apk. target_sdk_version=34, uses_libraries=, library_path=/data/app/~~iEFfVqy_msHMhB7q9iZCGg==/com.android.chrome-xsN2NFBQvIxX9nYf-XFYlA==/lib/x86_64:/data/app/~~iEFfVqy_msHMhB7q9iZCGg==/com.android.chrome-xsN2NFBQvIxX9nYf-XFYlA==/Chrome.apk!/lib/x86_64:/data/app/~~PgGTzKM6g3_gTEtje9xFwQ==/com.google.android.trichromelibrary_567263637-vh9AK3tz7PpmB_T3kR-4uw==/TrichromeLibrary.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/com.android.chrome
+12-09 08:03:08.519 10261 10261 V GraphicsEnvironment: Currently set values for:
+12-09 08:03:08.519 10261 10261 V GraphicsEnvironment:   angle_gl_driver_selection_pkgs=[]
+12-09 08:03:08.519 10261 10261 V GraphicsEnvironment:   angle_gl_driver_selection_values=[]
+12-09 08:03:08.519 10261 10261 V GraphicsEnvironment: ANGLE GameManagerService for com.android.chrome: false
+12-09 08:03:08.519 10261 10261 V GraphicsEnvironment: com.android.chrome is not listed in per-application setting
+12-09 08:03:08.519 10261 10261 V GraphicsEnvironment: Neither updatable production driver nor prerelease driver is supported.
+12-09 08:03:08.520 10261 10261 I LoadedApk: No resource references to update in package com.google.android.trichromelibrary
+12-09 08:03:08.521 10261 10261 I cr_SplitCompatApp: Launched version=113.0.5672.136 minSdkVersion=29 isBundle=true processName=com.android.chrome isIsolated=false
+12-09 08:03:08.530   526   925 D CompatibilityChangeReporter: Compat change id reported: 161145287; UID 10149; state: ENABLED
+12-09 08:03:08.531 10261 10282 I cr_LibraryLoader: Loading monochrome_64 from within /data/app/~~iEFfVqy_msHMhB7q9iZCGg==/com.android.chrome-xsN2NFBQvIxX9nYf-XFYlA==/Chrome.apk
+12-09 08:03:08.536 10261 10282 I cr_Linker: loadLibraryImplLocked: monochrome_64, relroMode=1
+12-09 08:03:08.545   526   925 I ActivityManager: Flag disabled. Ignoring finishAttachApplication from uid: 10149. pid: 10261
+12-09 08:03:08.566 10261 10277 D CompatibilityChangeReporter: Compat change id reported: 183155436; UID 10149; state: ENABLED
+12-09 08:03:08.569   526   925 I ActivityManager: Killing 1599:com.google.android.apps.youtube.music/u0a156 (adj 975): empty #17
+12-09 08:03:08.575  6582  6654 I FontLog : Updating from directory version 0 to 25 from disk [CONTEXT service_id=132 ]
+12-09 08:03:08.575   526   561 I libprocessgroup: Successfully killed process cgroup uid 10156 pid 1599 in 5ms
+12-09 08:03:08.576  6582  7090 I FontLog : Using directory in FlatBuffer format [CONTEXT service_id=132 ]
+12-09 08:03:08.576 10261 10277 W DynamiteModule: Local module descriptor class for com.google.android.gms.googlecertificates not found.
+12-09 08:03:08.593 10261 10277 W ziparchive: Unable to open '/data/user_de/0/com.google.android.gms/app_chimera/m/00000002/DynamiteLoader.dm': No such file or directory
+12-09 08:03:08.593 10261 10277 W ziparchive: Unable to open '/data/user_de/0/com.google.android.gms/app_chimera/m/00000002/DynamiteLoader.dm': No such file or directory
+12-09 08:03:08.594  6582  6654 I FontLog : Received query Google Sans, URI content://com.google.android.gms.fonts [CONTEXT service_id=132 ]
+12-09 08:03:08.596   526   550 D DisplayManagerService: Drop pending events for gone uid 10156
+12-09 08:03:08.597   526   775 D ConnectivityService: releasing NetworkRequest [ REQUEST id=60, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10156 RequestorUid: 10156 RequestorPkg: com.google.android.apps.youtube.music UnderlyingNetworks: Null] ] (release request)
+12-09 08:03:08.597   526   775 D ConnectivityService: releasing NetworkRequest [ REQUEST id=63, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10156 RequestorUid: 10156 RequestorPkg: com.google.android.apps.youtube.music UnderlyingNetworks: Null] ] (release request)
+12-09 08:03:08.597   526   775 D ConnectivityService: releasing NetworkRequest [ REQUEST id=83, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10156 RequestorUid: 10156 RequestorPkg: com.google.android.apps.youtube.music UnderlyingNetworks: Null] ] (release request)
+12-09 08:03:08.599   339   339 I Zygote  : Process 1599 exited due to signal 9 (Killed)
+12-09 08:03:08.600   526  2377 I MediaSessionStack: removeSession | record: com.google.android.apps.youtube.music/YouTube playerlib (userId=0)
+12-09 08:03:08.603  1041  1041 V MediaPlayerList: onActiveSessionsChanged: number of controllers: 1
+12-09 08:03:08.603  6582  6654 I FontLog : Query [Google Sans] resolved to {Google Sans, wdth 100.0, wght 400, ital 0.0, bestEffort false} [CONTEXT service_id=132 ]
+12-09 08:03:08.603  1041  1041 D MediaPlayerList: onActiveSessionsChanged: controller: com.google.android.googlequicksearchbox
+12-09 08:03:08.604  6582  6654 I FontLog : Font PFD returned from cache for {Google Sans, wdth 100.0, wght 400, ital 0.0, bestEffort false} [CONTEXT service_id=132 ]
+12-09 08:03:08.605  6582  6654 I FontLog : Fetch {Google Sans, wdth 100.0, wght 400, ital 0.0, bestEffort false} end status Status{statusCode=SUCCESS, resolution=null} [CONTEXT service_id=132 ]
+12-09 08:03:08.607  1041  1041 I MediaPlayerList: sendMediaUpdate: Creating a one item queue for a player with no queue
+12-09 08:03:08.607  1041  1041 D MediaPlayerList: sendMediaUpdate state=PlaybackState {state=NONE(0), position=0, buffered position=0, speed=0.0, updated=43769, actions=2409991, custom actions=[Action:mName='Rewind 10 seconds, mIcon=2131234345, mExtras=null, Action:mName='Fast forward 30 second, mIcon=2131234125, mExtras=null, Action:mName='Skip to next episode, mIcon=2131234405, mExtras=null], active item id=-1, error=null}
+12-09 08:03:08.608 10261 10277 I DynamiteModule: Considering local module com.google.android.gms.googlecertificates:0 and remote module com.google.android.gms.googlecertificates:7
+12-09 08:03:08.608 10261 10277 I DynamiteModule: Selected remote version of com.google.android.gms.googlecertificates, version >= 7
+12-09 08:03:08.614  1041  1041 W MediaControlGattService: Feature PLAYER_NAME(BIT 1) support: true
+12-09 08:03:08.615  1041  1041 W MediaControlGattService: Feature PLAYER_NAME(BIT 1) support: true
+12-09 08:03:08.615  6582  6654 I FontLog : Pulling font file for id = 1, cache size = 1 [CONTEXT service_id=132 ]
+12-09 08:03:08.615  1041  1041 W MediaControlGattService: Feature MEDIA_STATE(BIT 17) support: true
+12-09 08:03:08.615  1041  1041 V MediaPlayerList: onActiveSessionsChanged: number of controllers: 1
+12-09 08:03:08.616  1041  1041 D MediaPlayerList: onActiveSessionsChanged: controller: com.google.android.googlequicksearchbox
+12-09 08:03:08.619  1041  1041 I MediaPlayerList: sendMediaUpdate: Creating a one item queue for a player with no queue
+12-09 08:03:08.619  1041  1041 D MediaPlayerList: sendMediaUpdate state=PlaybackState {state=NONE(0), position=0, buffered position=0, speed=0.0, updated=43769, actions=2409991, custom actions=[Action:mName='Rewind 10 seconds, mIcon=2131234345, mExtras=null, Action:mName='Fast forward 30 second, mIcon=2131234125, mExtras=null, Action:mName='Skip to next episode, mIcon=2131234405, mExtras=null], active item id=-1, error=null}
+12-09 08:03:08.620  1041  1041 D AvrcpTargetJni: sendMediaUpdateNative
+12-09 08:03:08.624  6582  6654 I FontLog : Received query Google Sans:500, URI content://com.google.android.gms.fonts [CONTEXT service_id=132 ]
+12-09 08:03:08.624  1041  1041 I bt_stack: [INFO:avrcp_service.cc(515)] virtual void bluetooth::avrcp::AvrcpService::SendMediaUpdate(bool, bool, bool) track_changed=0 :  play_state=0 :  queue=0
+12-09 08:03:08.624  6582  6654 I FontLog : Query [Google Sans:500] resolved to {Google Sans, wdth 100.0, wght 500, ital 0.0, bestEffort false} [CONTEXT service_id=132 ]
+12-09 08:03:08.625  6582  6654 I FontLog : Font PFD returned from cache for {Google Sans, wdth 100.0, wght 500, ital 0.0, bestEffort false} [CONTEXT service_id=132 ]
+12-09 08:03:08.625  6582  6654 I FontLog : Fetch {Google Sans, wdth 100.0, wght 500, ital 0.0, bestEffort false} end status Status{statusCode=SUCCESS, resolution=null} [CONTEXT service_id=132 ]
+12-09 08:03:08.630  6582  6654 I FontLog : Pulling font file for id = 2, cache size = 2 [CONTEXT service_id=132 ]
+12-09 08:03:08.633  6582  6654 I FontLog : Received query Google Sans:700, URI content://com.google.android.gms.fonts [CONTEXT service_id=132 ]
+12-09 08:03:08.633  6582  6654 I FontLog : Query [Google Sans:700] resolved to {Google Sans, wdth 100.0, wght 700, ital 0.0, bestEffort false} [CONTEXT service_id=132 ]
+12-09 08:03:08.635  6582  6654 I FontLog : Fetch {Google Sans, wdth 100.0, wght 700, ital 0.0, bestEffort false} end status Status{statusCode=SUCCESS, resolution=null} [CONTEXT service_id=132 ]
+12-09 08:03:08.637  6582  6654 I FontLog : Pulling font file for id = 3, cache size = 3 [CONTEXT service_id=132 ]
+12-09 08:03:08.645 10261 10277 W ziparchive: Unable to open '/data/user_de/0/com.google.android.gms/app_chimera/m/00000005/GoogleCertificates.dm': No such file or directory
+12-09 08:03:08.645 10261 10277 W ziparchive: Unable to open '/data/user_de/0/com.google.android.gms/app_chimera/m/00000005/GoogleCertificates.dm': No such file or directory
+12-09 08:03:08.647 10261 10282 I cr_LibraryLoader: Successfully loaded native library
+12-09 08:03:08.648 10261 10282 I cr_CachingUmaRecorder: Flushed 23 samples from 22 histograms.
+12-09 08:03:08.795   526   619 D ActivityManager: freezing 3289 com.google.android.gms.unstable
+12-09 08:03:09.004  3615  9433 D TrafficStats: tagSocket(120) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:09.554  3615  3695 D EGL_emulation: app_time_stats: avg=249.97ms min=247.33ms max=252.30ms count=5
+12-09 08:03:10.248   338 10290 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-09 08:03:10.249   338 10292 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-09 08:03:10.249   338 10292 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x7d842f01f170
+12-09 08:03:10.249   338 10292 I resolv  : doQuery: rcode=0, ancount=1, return value=58
+12-09 08:03:10.249   338 10291 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-09 08:03:10.249   338 10291 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x7d842f01f330
+12-09 08:03:10.249   338 10291 I resolv  : doQuery: rcode=0, ancount=1, return value=70
+12-09 08:03:10.250  3615  9886 D TrafficStats: tagSocket(99) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:10.554  3615  3695 D EGL_emulation: app_time_stats: avg=249.98ms min=249.58ms max=250.34ms count=4
+12-09 08:03:10.945   338 10293 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-09 08:03:10.946   338 10295 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-09 08:03:10.946   338 10294 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-09 08:03:10.955   338 10294 I resolv  : res_nsend: used send_dg 130 terrno: 0
+12-09 08:03:10.955   338 10294 I resolv  : doQuery: rcode=0, ancount=3, return value=130
+12-09 08:03:11.064   338 10295 I resolv  : res_nsend: used send_dg 106 terrno: 0
+12-09 08:03:11.064   338 10295 I resolv  : doQuery: rcode=0, ancount=3, return value=106
+12-09 08:03:11.065  3615  9605 D TrafficStats: tagSocket(111) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:11.322   338 10296 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-09 08:03:11.322   338 10298 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-09 08:03:11.322   338 10297 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-09 08:03:11.345   338 10298 I resolv  : res_nsend: used send_dg 110 terrno: 0
+12-09 08:03:11.345   338 10298 I resolv  : doQuery: rcode=0, ancount=3, return value=110
+12-09 08:03:11.347   338 10297 I resolv  : res_nsend: used send_dg 141 terrno: 0
+12-09 08:03:11.347   338 10297 I resolv  : doQuery: rcode=0, ancount=1, return value=141
+12-09 08:03:11.348  3615  9433 D TrafficStats: tagSocket(108) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:11.571  3615  3695 D EGL_emulation: app_time_stats: avg=254.14ms min=247.29ms max=269.51ms count=4
+12-09 08:03:11.828     0     0 I logd    : logdr: UID=0 GID=0 PID=10299 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+12-09 08:03:12.057   338 10302 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-09 08:03:12.058   338 10303 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-09 08:03:12.058   338 10304 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-09 08:03:12.106   338 10303 I resolv  : res_nsend: used send_dg 173 terrno: 0
+12-09 08:03:12.106   338 10303 I resolv  : doQuery: rcode=0, ancount=1, return value=173
+12-09 08:03:12.241   338 10304 I resolv  : res_nsend: used send_dg 150 terrno: 0
+12-09 08:03:12.242   338 10304 I resolv  : doQuery: rcode=0, ancount=5, return value=150
+12-09 08:03:12.243  3615  9433 D TrafficStats: tagSocket(103) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:12.387   338 10305 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-09 08:03:12.387   338 10306 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-09 08:03:12.387   338 10307 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-09 08:03:12.399   338 10307 I resolv  : res_nsend: used send_dg 106 terrno: 0
+12-09 08:03:12.400   338 10307 I resolv  : doQuery: rcode=0, ancount=3, return value=106
+12-09 08:03:12.406   338 10306 I resolv  : res_nsend: used send_dg 135 terrno: 0
+12-09 08:03:12.406   338 10306 I resolv  : doQuery: rcode=0, ancount=1, return value=135
+12-09 08:03:12.407  3615  9433 D TrafficStats: tagSocket(96) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:12.743   338 10308 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-09 08:03:12.743   338 10310 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-09 08:03:12.743   338 10309 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-09 08:03:12.752   338 10309 I resolv  : res_nsend: used send_dg 132 terrno: 0
+12-09 08:03:12.752   338 10309 I resolv  : doQuery: rcode=0, ancount=3, return value=132
+12-09 08:03:12.761   338 10310 I resolv  : res_nsend: used send_dg 108 terrno: 0
+12-09 08:03:12.761   338 10310 I resolv  : doQuery: rcode=0, ancount=3, return value=108
+12-09 08:03:12.762  3615  9433 D TrafficStats: tagSocket(120) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:12.822  3615  3695 D EGL_emulation: app_time_stats: avg=250.12ms min=248.83ms max=251.44ms count=5
+12-09 08:03:13.421  1496  2864 I PhenotypeProcessReaper: Memory state is: 200
+12-09 08:03:14.071  3615  3695 D EGL_emulation: app_time_stats: avg=249.74ms min=247.65ms max=251.15ms count=5
+12-09 08:03:14.103   850   850 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-09 08:03:14.156   338 10311 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-09 08:03:14.156   338 10313 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-09 08:03:14.156   338 10312 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-09 08:03:14.167   338 10313 I resolv  : res_nsend: used send_dg 111 terrno: 0
+12-09 08:03:14.167   338 10313 I resolv  : doQuery: rcode=0, ancount=4, return value=111
+12-09 08:03:14.201   338 10312 I resolv  : res_nsend: used send_dg 271 terrno: 0
+12-09 08:03:14.201   338 10312 I resolv  : doQuery: rcode=0, ancount=8, return value=271
+12-09 08:03:14.202  3615  9605 D TrafficStats: tagSocket(99) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:14.292   338 10314 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-09 08:03:14.292   338 10315 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-09 08:03:14.292   338 10316 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-09 08:03:14.319   338 10315 I resolv  : res_nsend: used send_dg 129 terrno: 0
+12-09 08:03:14.319   338 10315 I resolv  : doQuery: rcode=0, ancount=0, return value=129
+12-09 08:03:14.370   338 10316 I resolv  : res_nsend: used send_dg 111 terrno: 0
+12-09 08:03:14.370   338 10316 I resolv  : doQuery: rcode=0, ancount=4, return value=111
+12-09 08:03:14.371  3615  9433 D TrafficStats: tagSocket(111) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:15.019   338 10317 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-09 08:03:15.020   338 10318 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-09 08:03:15.020   338 10319 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-09 08:03:15.088  3615  3695 D EGL_emulation: app_time_stats: avg=254.18ms min=249.14ms max=266.59ms count=4
+12-09 08:03:15.346   338 10318 I resolv  : res_nsend: used send_dg 306 terrno: 0
+12-09 08:03:15.346   338 10318 I resolv  : doQuery: rcode=0, ancount=9, return value=306
+12-09 08:03:15.356   338 10319 I resolv  : res_nsend: used send_dg 146 terrno: 0
+12-09 08:03:15.356   338 10319 I resolv  : doQuery: rcode=0, ancount=5, return value=146
+12-09 08:03:15.358  3615  9886 D TrafficStats: tagSocket(108) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:15.921   338 10320 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-09 08:03:15.921   338 10322 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-09 08:03:15.921   338 10321 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-09 08:03:16.150   338 10322 I resolv  : res_nsend: used send_dg 154 terrno: 0
+12-09 08:03:16.151   338 10322 I resolv  : doQuery: rcode=0, ancount=4, return value=154
+12-09 08:03:16.223   338 10321 I resolv  : res_nsend: used send_dg 162 terrno: 0
+12-09 08:03:16.223   338 10321 I resolv  : doQuery: rcode=0, ancount=1, return value=162
+12-09 08:03:16.224  3615  9605 D TrafficStats: tagSocket(100) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:16.338  3615  3695 D EGL_emulation: app_time_stats: avg=249.99ms min=249.56ms max=250.39ms count=5
+12-09 08:03:16.849     0     0 I logd    : logdr: UID=0 GID=0 PID=10323 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+12-09 08:03:17.044  3615  9886 D TrafficStats: tagSocket(104) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:17.355  3615  3695 D EGL_emulation: app_time_stats: avg=254.15ms min=249.29ms max=266.92ms count=4
+12-09 08:03:17.618  3615  9886 D TrafficStats: tagSocket(120) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:18.386  3615  9605 D TrafficStats: tagSocket(109) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:18.604  3615  3695 D EGL_emulation: app_time_stats: avg=249.81ms min=249.30ms max=250.20ms count=5
+12-09 08:03:18.612   526   619 D ActivityManager: freezing 10261 com.android.chrome
+12-09 08:03:19.121  3615  9605 D TrafficStats: tagSocket(111) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:19.734  3615  9433 D TrafficStats: tagSocket(108) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:19.854  3615  3695 D EGL_emulation: app_time_stats: avg=249.90ms min=249.66ms max=250.20ms count=5
+12-09 08:03:20.353  3615  9605 D TrafficStats: tagSocket(100) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:20.871  3615  3695 D EGL_emulation: app_time_stats: avg=254.21ms min=249.63ms max=267.05ms count=4
+12-09 08:03:20.965  3615  9433 D TrafficStats: tagSocket(109) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:21.581  3615  9605 D TrafficStats: tagSocket(120) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:21.869     0     0 I logd    : logdr: UID=0 GID=0 PID=10326 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+12-09 08:03:21.871  3615  3695 D EGL_emulation: app_time_stats: avg=250.03ms min=249.73ms max=250.52ms count=4
+12-09 08:03:22.121   338 10329 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-09 08:03:22.121   338 10331 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-09 08:03:22.121   338 10330 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-09 08:03:22.520   338 10331 I resolv  : res_nsend: used send_dg 161 terrno: 0
+12-09 08:03:22.520   338 10331 I resolv  : doQuery: rcode=0, ancount=5, return value=161
+12-09 08:03:22.626  1600  2564 I WorkerManager: dispose()
+12-09 08:03:22.626  1600  2564 W A       : Queue length for executor EventBus is now 11. Perhaps some tasks are too long, or the pool is too small.
+12-09 08:03:22.673   338 10330 I resolv  : res_nsend: used send_dg 163 terrno: 0
+12-09 08:03:22.673   338 10330 I resolv  : doQuery: rcode=0, ancount=2, return value=163
+12-09 08:03:22.674  3615  9433 D TrafficStats: tagSocket(99) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:23.138  3615  3695 D EGL_emulation: app_time_stats: avg=253.27ms min=248.00ms max=266.96ms count=5
+12-09 08:03:23.717  6678 10332 I GmscoreIpa: Starting mediastore instant index [CONTEXT service_id=255 ]
+12-09 08:03:23.753   338 10334 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-09 08:03:23.753   338 10335 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-09 08:03:23.753   338 10336 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-09 08:03:24.103   850   850 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-09 08:03:24.388  3615  3695 D EGL_emulation: app_time_stats: avg=249.92ms min=249.59ms max=250.34ms count=5
+12-09 08:03:24.603   338 10336 I resolv  : res_nsend: used send_dg 239 terrno: 0
+12-09 08:03:24.603   338 10336 I resolv  : doQuery: rcode=0, ancount=9, return value=239
+12-09 08:03:25.603   338 10335 I resolv  : res_nsend: used send_dg 203 terrno: 0
+12-09 08:03:25.603   338 10335 I resolv  : doQuery: rcode=0, ancount=3, return value=203
+12-09 08:03:25.604  3615  9433 D TrafficStats: tagSocket(108) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:25.637  3615  3695 D EGL_emulation: app_time_stats: avg=249.87ms min=249.67ms max=250.20ms count=5
+12-09 08:03:26.285   338 10337 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-09 08:03:26.285   338 10339 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-09 08:03:26.285   338 10338 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-09 08:03:26.654  3615  3695 D EGL_emulation: app_time_stats: avg=254.18ms min=249.79ms max=266.77ms count=4
+12-09 08:03:26.890     0     0 I logd    : logdr: UID=0 GID=0 PID=10340 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+12-09 08:03:27.338   338 10339 I resolv  : res_nsend: used send_dg 120 terrno: 0
+12-09 08:03:27.338   338 10339 I resolv  : doQuery: rcode=0, ancount=3, return value=120
+12-09 08:03:27.506   338 10338 I resolv  : res_nsend: used send_dg 167 terrno: 0
+12-09 08:03:27.507   338 10338 I resolv  : doQuery: rcode=0, ancount=2, return value=167
+12-09 08:03:27.507  3615  9886 D TrafficStats: tagSocket(100) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:27.654  3615  3695 D EGL_emulation: app_time_stats: avg=249.94ms min=249.71ms max=250.11ms count=4
+12-09 08:03:28.656  3615  3695 D EGL_emulation: app_time_stats: avg=250.27ms min=249.58ms max=251.35ms count=4
+12-09 08:03:29.325  3615  9433 D TrafficStats: tagSocket(103) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:29.672  3615  3695 D EGL_emulation: app_time_stats: avg=254.07ms min=248.25ms max=267.59ms count=4
+12-09 08:03:29.746  1600  1600 E A       : disposing SearchServiceClient after timeout []
+12-09 08:03:30.335  3615  9433 D TrafficStats: tagSocket(138) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:30.922  3615  3695 D EGL_emulation: app_time_stats: avg=249.84ms min=249.18ms max=250.39ms count=5
+12-09 08:03:31.096   338 10343 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-09 08:03:31.096   338 10344 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-09 08:03:31.096   338 10345 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-09 08:03:31.432   338 10345 I resolv  : res_nsend: used send_dg 166 terrno: 0
+12-09 08:03:31.432   338 10345 I resolv  : doQuery: rcode=0, ancount=7, return value=166
+12-09 08:03:31.725   338 10344 I resolv  : res_nsend: used send_dg 115 terrno: 0
+12-09 08:03:31.725   338 10344 I resolv  : doQuery: rcode=0, ancount=1, return value=115
+12-09 08:03:31.727  3615  9605 D TrafficStats: tagSocket(111) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:31.912     0     0 I logd    : logdr: UID=0 GID=0 PID=10346 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+12-09 08:03:32.188  3615  3695 D EGL_emulation: app_time_stats: avg=253.26ms min=249.79ms max=266.43ms count=5
+12-09 08:03:32.544   338 10349 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-09 08:03:32.544   338 10350 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-09 08:03:32.544   338 10351 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-09 08:03:32.998   338 10351 I resolv  : res_nsend: used send_dg 266 terrno: 0
+12-09 08:03:32.998   338 10351 I resolv  : doQuery: rcode=0, ancount=11, return value=266
+12-09 08:03:33.287   338 10350 I resolv  : res_nsend: used send_dg 172 terrno: 0
+12-09 08:03:33.287   338 10350 I resolv  : doQuery: rcode=0, ancount=2, return value=172
+12-09 08:03:33.289  3615  9605 D TrafficStats: tagSocket(111) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:33.438  3615  3695 D EGL_emulation: app_time_stats: avg=249.90ms min=249.21ms max=250.23ms count=5
+12-09 08:03:34.104   850   850 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-09 08:03:34.406   338 10352 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-09 08:03:34.407   338 10354 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-09 08:03:34.407   338 10353 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-09 08:03:34.705  3615  3695 D EGL_emulation: app_time_stats: avg=253.28ms min=249.09ms max=267.07ms count=5
+12-09 08:03:34.710   338 10353 I resolv  : res_nsend: used send_dg 109 terrno: 0
+12-09 08:03:34.710   338 10353 I resolv  : doQuery: rcode=0, ancount=2, return value=109
+12-09 08:03:34.711   338 10354 I resolv  : res_nsend: used send_dg 97 terrno: 0
+12-09 08:03:34.712   338 10354 I resolv  : doQuery: rcode=0, ancount=2, return value=97
+12-09 08:03:34.712  3615  9605 D TrafficStats: tagSocket(99) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:35.705  3615  3695 D EGL_emulation: app_time_stats: avg=249.91ms min=249.53ms max=250.12ms count=4
+12-09 08:03:36.691     0     0 W healthd : battery l=100 v=5000 t=25.0 h=2 st=2 c=900000 fc=3000000 cc=10 chg=a
+12-09 08:03:36.708  3615  3695 D EGL_emulation: app_time_stats: avg=250.77ms min=249.72ms max=253.27ms count=4
+12-09 08:03:36.933     0     0 I logd    : logdr: UID=0 GID=0 PID=10355 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+12-09 08:03:37.335   338 10358 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-09 08:03:37.336   338 10360 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-09 08:03:37.336   338 10360 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x7d852f019a10
+12-09 08:03:37.336   338 10360 I resolv  : doQuery: rcode=0, ancount=11, return value=266
+12-09 08:03:37.336   338 10359 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-09 08:03:37.336   338 10359 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x7d83cf0289d0
+12-09 08:03:37.336   338 10359 I resolv  : doQuery: rcode=0, ancount=2, return value=172
+12-09 08:03:37.337  3615  9605 D TrafficStats: tagSocket(108) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:37.721  3615  3695 D EGL_emulation: app_time_stats: avg=253.24ms min=247.85ms max=265.10ms count=4
+12-09 08:03:38.093   338 10361 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-09 08:03:38.094   338 10363 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-09 08:03:38.094   338 10362 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-09 08:03:38.604   338 10363 I resolv  : res_nsend: used send_dg 55 terrno: 0
+12-09 08:03:38.604   338 10363 I resolv  : doQuery: rcode=0, ancount=1, return value=55
+12-09 08:03:38.721  3615  3695 D EGL_emulation: app_time_stats: avg=250.01ms min=249.77ms max=250.29ms count=4
+12-09 08:03:39.738  3615  3695 D EGL_emulation: app_time_stats: avg=254.04ms min=249.40ms max=266.80ms count=4
+12-09 08:03:40.987  3615  3695 D EGL_emulation: app_time_stats: avg=249.86ms min=249.68ms max=250.15ms count=5
+12-09 08:03:41.386   338 10362 I resolv  : res_nsend: used send_dg 93 terrno: 0
+12-09 08:03:41.387   338 10362 I resolv  : doQuery: rcode=0, ancount=0, return value=93
+12-09 08:03:41.388  3615  9605 D TrafficStats: tagSocket(96) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:41.955     0     0 I logd    : logdr: UID=0 GID=0 PID=10364 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+12-09 08:03:42.005  3615  3695 D EGL_emulation: app_time_stats: avg=254.30ms min=249.67ms max=266.62ms count=4
+12-09 08:03:42.108  6582 10129 I AlarmManager: setExactAndAllowWhileIdle [name: GCM_HB_ALARM type: 2 triggerAtMillis: 1236158]
+12-09 08:03:42.109  6582 10129 I AlarmManager: setExactAndAllowWhileIdle [name: GCM_HB_ALARM type: 2 triggerAtMillis: 1236159]
+12-09 08:03:43.068   526  2377 D WifiNl80211Manager: Scan result ready event
+12-09 08:03:43.068   526  2377 D WifiNative: Scan result ready event
+12-09 08:03:43.255  3615  3695 D EGL_emulation: app_time_stats: avg=249.87ms min=249.15ms max=250.56ms count=5
+12-09 08:03:44.103   850   850 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-09 08:03:44.272  3615  3695 D EGL_emulation: app_time_stats: avg=254.28ms min=249.73ms max=267.18ms count=4
+12-09 08:03:45.521  3615  3695 D EGL_emulation: app_time_stats: avg=249.81ms min=249.39ms max=250.41ms count=5
+12-09 08:03:46.095  3615  9605 I monodroid-net: Exception caught while cancelling connection: Java.Net.SocketException: Socket closed
+12-09 08:03:46.095  3615  9605 I monodroid-net:    at Java.Interop.JniEnvironment.InstanceMethods.CallVoidMethod(JniObjectReference instance, JniMethodInfo method, JniArgumentValue* args)
+12-09 08:03:46.095  3615  9605 I monodroid-net:    at Java.Interop.JniPeerMembers.JniInstanceMethods.InvokeAbstractVoidMethod(String encodedMember, IJavaPeerable self, JniArgumentValue* parameters)
+12-09 08:03:46.095  3615  9605 I monodroid-net:    at Java.Net.HttpURLConnectionInvoker.Connect()
+12-09 08:03:46.095  3615  9605 I monodroid-net:    at Xamarin.Android.Net.AndroidMessageHandler.<>c__DisplayClass137_0.<ConnectAsync>b__0()
+12-09 08:03:46.095  3615  9605 I monodroid-net:   --- End of managed Java.Net.SocketException stack trace ---
+12-09 08:03:46.095  3615  9605 I monodroid-net: java.net.SocketException: Socket closed
+12-09 08:03:46.095  3615  9605 I monodroid-net: 	at java.net.AbstractPlainSocketImpl.doConnect(AbstractPlainSocketImpl.java:394)
+12-09 08:03:46.095  3615  9605 I monodroid-net: 	at java.net.AbstractPlainSocketImpl.connectToAddress(AbstractPlainSocketImpl.java:230)
+12-09 08:03:46.095  3615  9605 I monodroid-net: 	at java.net.AbstractPlainSocketImpl.connect(AbstractPlainSocketImpl.java:212)
+12-09 08:03:46.095  3615  9605 I monodroid-net: 	at java.net.SocksSocketImpl.connect(SocksSocketImpl.java:436)
+12-09 08:03:46.095  3615  9605 I monodroid-net: 	at java.net.Socket.connect(Socket.java:646)
+12-09 08:03:46.095  3615  9605 I monodroid-net: 	at com.android.okhttp.internal.Platform.connectSocket(Platform.java:182)
+12-09 08:03:46.095  3615  9605 I monodroid-net: 	at com.android.okhttp.internal.io.RealConnection.connectSocket(RealConnection.java:145)
+12-09 08:03:46.095  3615  9605 I monodroid-net: 	at com.android.okhttp.internal.io.RealConnection.connect(RealConnection.java:116)
+12-09 08:03:46.095  3615  9605 I monodroid-net: 	at com.android.okhttp.internal.http.StreamAllocation.findConnection(StreamAllocation.java:186)
+12-09 08:03:46.095  3615  9605 I monodroid-net: 	at com.android.okhttp.internal.http.StreamAllocation.findHealthyConnection(StreamAllocation.java:128)
+12-09 08:03:46.095  3615  9605 I monodroid-net: 	at com.android.okhttp.internal.http.StreamAllocation.newStream(StreamAllocation.java:97)
+12-09 08:03:46.095  3615  9605 I monodroid-net: 	at com.android.okhttp.internal.http.HttpEngine.connect(HttpEngine.java:289)
+12-09 08:03:46.095  3615  9605 I monodroid-net: 	at com.android.okhttp.internal.http.HttpEngine.sendRequest(HttpEngine.java:232)
+12-09 08:03:46.095  3615  9605 I monodroid-net: 	at com.android.okhttp.internal.huc.HttpURLConnectionImpl.execute(HttpURLConnectionImpl.java:465)
+12-09 08:03:46.095  3615  9605 I monodroid-net: 	at com.android.okhttp.internal.huc.HttpURLConnectionImpl.connect(HttpURLConnectionImpl.java:131)
+12-09 08:03:46.095  3615  9605 I monodroid-net: 
+12-09 08:03:46.099   338 10369 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-09 08:03:46.100   338 10371 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-09 08:03:46.100   338 10370 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-09 08:03:46.397   338 10370 I resolv  : res_nsend: used send_dg 192 terrno: 0
+12-09 08:03:46.397   338 10370 I resolv  : doQuery: rcode=0, ancount=3, return value=192
+12-09 08:03:46.521  3615  3695 D EGL_emulation: app_time_stats: avg=250.04ms min=249.64ms max=250.34ms count=4
+12-09 08:03:46.975     0     0 I logd    : logdr: UID=0 GID=0 PID=10372 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+12-09 08:03:47.356   338 10371 I resolv  : res_nsend: used send_dg 160 terrno: 0
+12-09 08:03:47.356   338 10371 I resolv  : doQuery: rcode=0, ancount=4, return value=160
+12-09 08:03:47.357  3615  9433 D TrafficStats: tagSocket(96) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:47.538  3615  3695 D EGL_emulation: app_time_stats: avg=254.13ms min=249.76ms max=266.48ms count=4
+12-09 08:03:48.788  3615  3695 D EGL_emulation: app_time_stats: avg=249.91ms min=249.64ms max=250.19ms count=5
+12-09 08:03:49.646  3615  9605 I com.taotv.shell: Explicit concurrent copying GC freed 32775(1563KB) AllocSpace objects, 72(1440KB) LOS objects, 49% free, 6404KB/12MB, paused 16us,7us total 12.372ms
+12-09 08:03:49.805  3615  3695 D EGL_emulation: app_time_stats: avg=254.16ms min=249.51ms max=266.83ms count=4
+12-09 08:03:49.954   338 10375 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-09 08:03:49.954   338 10377 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-09 08:03:49.955   338 10376 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-09 08:03:50.111   338 10377 I resolv  : res_nsend: used send_dg 186 terrno: 0
+12-09 08:03:50.111   338 10376 I resolv  : res_nsend: used send_dg 146 terrno: 0
+12-09 08:03:50.111   338 10377 I resolv  : doQuery: rcode=0, ancount=8, return value=186
+12-09 08:03:50.111   338 10376 I resolv  : doQuery: rcode=0, ancount=4, return value=146
+12-09 08:03:50.113  3615  9605 D TrafficStats: tagSocket(113) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:50.686  3615  9605 D TrafficStats: tagSocket(103) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:50.805  3615  3695 D EGL_emulation: app_time_stats: avg=249.90ms min=249.53ms max=250.22ms count=4
+12-09 08:03:51.554   338 10378 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-09 08:03:51.555   338 10380 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-09 08:03:51.555   338 10379 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-09 08:03:51.555   338 10379 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x7d83cf0264b0
+12-09 08:03:51.555   338 10379 I resolv  : doQuery: rcode=0, ancount=2, return value=190
+12-09 08:03:51.778   338 10380 I resolv  : res_nsend: used send_dg 380 terrno: 0
+12-09 08:03:51.778   338 10380 I resolv  : doQuery: rcode=0, ancount=17, return value=380
+12-09 08:03:51.779  3615  9886 D TrafficStats: tagSocket(115) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:51.997     0     0 I logd    : logdr: UID=0 GID=0 PID=10381 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+12-09 08:03:52.072  3615  3695 D EGL_emulation: app_time_stats: avg=253.37ms min=249.25ms max=267.57ms count=5
+12-09 08:03:53.322  3615  3695 D EGL_emulation: app_time_stats: avg=249.94ms min=248.53ms max=250.60ms count=5
+12-09 08:03:54.103   850   850 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-09 08:03:54.571  3615  3695 D EGL_emulation: app_time_stats: avg=249.80ms min=249.61ms max=250.18ms count=5
+12-09 08:03:54.701   338 10384 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-09 08:03:54.702   338 10386 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-09 08:03:54.702   338 10385 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-09 08:03:54.724   338 10386 I resolv  : res_nsend: used send_dg 56 terrno: 0
+12-09 08:03:54.725   338 10386 I resolv  : doQuery: rcode=0, ancount=1, return value=56
+12-09 08:03:54.728   338 10385 I resolv  : res_nsend: used send_dg 117 terrno: 0
+12-09 08:03:54.728   338 10385 I resolv  : doQuery: rcode=0, ancount=0, return value=117
+12-09 08:03:54.729  3615  9605 D TrafficStats: tagSocket(114) with statsTag=0xffffffff, statsUid=-1
+12-09 08:03:55.588  3615  3695 D EGL_emulation: app_time_stats: avg=254.10ms min=249.66ms max=266.88ms count=4
+12-09 08:03:56.838  3615  3695 D EGL_emulation: app_time_stats: avg=249.87ms min=249.52ms max=250.39ms count=5
+12-09 08:03:57.022     0     0 I logd    : logdr: UID=0 GID=0 PID=10387 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+12-09 08:03:58.087  3615  3695 D EGL_emulation: app_time_stats: avg=249.91ms min=249.63ms max=250.23ms count=5
+12-09 08:03:59.104  3615  3695 D EGL_emulation: app_time_stats: avg=254.11ms min=249.90ms max=266.58ms count=4
+12-09 08:03:59.147   850   850 D StatusBarIconController: ignoring old pipeline callback because the new wifi icon is enabled
+12-09 08:03:59.219   526   612 W DeviceIdleController: motion timeout went off and device isn't stationary
+12-09 08:04:00.018  1590  1907 I AiAiEcho: Predicting[0]: 
+12-09 08:04:00.018  1590  1907 I AiAiEcho: EchoTargets: 
+12-09 08:04:00.018  1590  1907 I AiAiEcho: Filtered by AiAi flag check: 
+12-09 08:04:00.019  1590  1907 I AiAiEcho: Ranked targets strategy: SORT, count: 0, ranking metadata: 
+12-09 08:04:00.019  1590  1907 I AiAiEcho: #postPredictionTargets: Sending updates to UISurface lockscreen with targets# 0 (types=[])
+12-09 08:04:00.035   850   850 W PageIndicator: Total number of pages invalid: 0. Assuming 1 page.
+12-09 08:04:00.036  1590  1907 I AiAiEcho: Predicting[0]: 
+12-09 08:04:00.036  1590  1907 I AiAiEcho: EchoTargets: 
+12-09 08:04:00.036  1590  1907 I AiAiEcho: Filtered by AiAi flag check: 
+12-09 08:04:00.036  1590  1907 I AiAiEcho: Ranked targets strategy: SORT, count: 0, ranking metadata: 
+12-09 08:04:00.037  1590  1907 I AiAiEcho: #postPredictionTargets: Sending updates to UISurface lockscreen with targets# 0 (types=[])
+12-09 08:04:00.040   850   921 D EGL_emulation: app_time_stats: avg=55921.14ms min=55921.14ms max=55921.14ms count=1
+12-09 08:04:00.049   850   850 W PageIndicator: Total number of pages invalid: 0. Assuming 1 page.
+12-09 08:04:00.355  3615  3695 D EGL_emulation: app_time_stats: avg=250.03ms min=249.48ms max=250.54ms count=5
+12-09 08:04:01.372  3615  3695 D EGL_emulation: app_time_stats: avg=254.20ms min=249.36ms max=267.44ms count=4
+12-09 08:04:02.047     0     0 I logd    : logdr: UID=0 GID=0 PID=10390 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+12-09 08:04:02.621  3615  3695 D EGL_emulation: app_time_stats: avg=249.89ms min=247.68ms max=252.05ms count=5
+12-09 08:04:02.704  3615  9605 I monodroid-net: Exception caught while cancelling connection: Java.Net.SocketException: Socket closed
+12-09 08:04:02.704  3615  9605 I monodroid-net:    at Java.Interop.JniEnvironment.InstanceMethods.CallVoidMethod(JniObjectReference instance, JniMethodInfo method, JniArgumentValue* args)
+12-09 08:04:02.704  3615  9605 I monodroid-net:    at Java.Interop.JniPeerMembers.JniInstanceMethods.InvokeAbstractVoidMethod(String encodedMember, IJavaPeerable self, JniArgumentValue* parameters)
+12-09 08:04:02.704  3615  9605 I monodroid-net:    at Java.Net.HttpURLConnectionInvoker.Connect()
+12-09 08:04:02.704  3615  9605 I monodroid-net:    at Xamarin.Android.Net.AndroidMessageHandler.<>c__DisplayClass137_0.<ConnectAsync>b__0()
+12-09 08:04:02.704  3615  9605 I monodroid-net:   --- End of managed Java.Net.SocketException stack trace ---
+12-09 08:04:02.704  3615  9605 I monodroid-net: java.net.SocketException: Socket closed
+12-09 08:04:02.704  3615  9605 I monodroid-net: 	at java.net.AbstractPlainSocketImpl.doConnect(AbstractPlainSocketImpl.java:394)
+12-09 08:04:02.704  3615  9605 I monodroid-net: 	at java.net.AbstractPlainSocketImpl.connectToAddress(AbstractPlainSocketImpl.java:230)
+12-09 08:04:02.704  3615  9605 I monodroid-net: 	at java.net.AbstractPlainSocketImpl.connect(AbstractPlainSocketImpl.java:212)
+12-09 08:04:02.704  3615  9605 I monodroid-net: 	at java.net.SocksSocketImpl.connect(SocksSocketImpl.java:436)
+12-09 08:04:02.704  3615  9605 I monodroid-net: 	at java.net.Socket.connect(Socket.java:646)
+12-09 08:04:02.704  3615  9605 I monodroid-net: 	at com.android.okhttp.internal.Platform.connectSocket(Platform.java:182)
+12-09 08:04:02.704  3615  9605 I monodroid-net: 	at com.android.okhttp.internal.io.RealConnection.connectSocket(RealConnection.java:145)
+12-09 08:04:02.704  3615  9605 I monodroid-net: 	at com.android.okhttp.internal.io.RealConnection.connect(RealConnection.java:116)
+12-09 08:04:02.704  3615  9605 I monodroid-net: 	at com.android.okhttp.internal.http.StreamAllocation.findConnection(StreamAllocation.java:186)
+12-09 08:04:02.704  3615  9605 I monodroid-net: 	at com.android.okhttp.internal.http.StreamAllocation.findHealthyConnection(StreamAllocation.java:128)
+12-09 08:04:02.704  3615  9605 I monodroid-net: 	at com.android.okhttp.internal.http.StreamAllocation.newStream(StreamAllocation.java:97)
+12-09 08:04:02.704  3615  9605 I monodroid-net: 	at com.android.okhttp.internal.http.HttpEngine.connect(HttpEngine.java:289)
+12-09 08:04:02.704  3615  9605 I monodroid-net: 	at com.android.okhttp.internal.http.HttpEngine.sendRequest(HttpEngine.java:232)
+12-09 08:04:02.705  3615  9605 I monodroid-net: 	at com.android.okhttp.internal.huc.HttpURLConnectionImpl.execute(HttpURLConnectionImpl.java:465)
+12-09 08:04:02.705  3615  9605 I monodroid-net: 	at com.android.okhttp.internal.huc.HttpURLConnectionImpl.connect(HttpURLConnectionImpl.java:131)
+12-09 08:04:02.705  3615  9605 I monodroid-net: 
+12-09 08:04:02.707   338 10393 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-09 08:04:02.707   338 10395 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-09 08:04:02.707   338 10394 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-09 08:04:02.972   338 10395 I resolv  : res_nsend: used send_dg 130 terrno: 0
+12-09 08:04:02.973   338 10395 I resolv  : doQuery: rcode=0, ancount=5, return value=130
+12-09 08:04:03.212   338 10394 I resolv  : res_nsend: used send_dg 94 terrno: 0
+12-09 08:04:03.212   338 10394 I resolv  : doQuery: rcode=0, ancount=2, return value=94
+12-09 08:04:03.213  3615  9605 D TrafficStats: tagSocket(109) with statsTag=0xffffffff, statsUid=-1
+12-09 08:04:03.871  3615  3695 D EGL_emulation: app_time_stats: avg=249.84ms min=249.50ms max=250.05ms count=5
+12-09 08:04:03.992  3615  9886 D TrafficStats: tagSocket(100) with statsTag=0xffffffff, statsUid=-1
+12-09 08:04:04.103   850   850 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-09 08:04:04.888  3615  3695 D EGL_emulation: app_time_stats: avg=254.18ms min=249.11ms max=266.99ms count=4
+12-09 08:04:05.089   338 10396 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-09 08:04:05.090   338 10397 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-09 08:04:05.090   338 10398 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-09 08:04:05.090   338 10398 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x7d859f01d410
+12-09 08:04:05.090   338 10398 I resolv  : doQuery: rcode=0, ancount=1, return value=50
+12-09 08:04:05.090   338 10397 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x7d856f02b090
+12-09 08:04:05.090   338 10397 I resolv  : doQuery: rcode=0, ancount=0, return value=104
+12-09 08:04:05.090  3615  9605 D TrafficStats: tagSocket(96) with statsTag=0xffffffff, statsUid=-1
+12-09 08:04:05.156   850   850 D StatusBarIconController: ignoring old pipeline callback because the new wifi icon is enabled
+12-09 08:04:06.138  3615  3695 D EGL_emulation: app_time_stats: avg=249.92ms min=249.69ms max=250.28ms count=5
+12-09 08:04:06.587  3615  9605 D TrafficStats: tagSocket(113) with statsTag=0xffffffff, statsUid=-1
+12-09 08:04:07.074     0     0 I logd    : logdr: UID=0 GID=0 PID=10399 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+12-09 08:04:07.154  3615  3695 D EGL_emulation: app_time_stats: avg=254.13ms min=249.88ms max=266.67ms count=4
+12-09 08:04:07.445   526  2377 W BatteryExternalStatsWorker: error reading Bluetooth stats: 11
+12-09 08:04:07.695  3615  9433 D TrafficStats: tagSocket(118) with statsTag=0xffffffff, statsUid=-1
+12-09 08:04:08.155  3615  3695 D EGL_emulation: app_time_stats: avg=250.01ms min=249.72ms max=250.30ms count=4
+12-09 08:04:08.574  3615  9886 D TrafficStats: tagSocket(108) with statsTag=0xffffffff, statsUid=-1
+12-09 08:04:09.404  3615  3695 D EGL_emulation: app_time_stats: avg=249.88ms min=249.66ms max=250.21ms count=5
+12-09 08:04:09.425   338 10402 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-09 08:04:09.425   338 10403 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-09 08:04:09.425   338 10404 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-09 08:04:09.425   338 10404 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x7d83cf028190
+12-09 08:04:09.425   338 10404 I resolv  : doQuery: rcode=0, ancount=4, return value=160
+12-09 08:04:09.425   338 10403 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x7d83cf027110
+12-09 08:04:09.425   338 10403 I resolv  : doQuery: rcode=0, ancount=3, return value=192
+12-09 08:04:09.426  3615  9605 D TrafficStats: tagSocket(103) with statsTag=0xffffffff, statsUid=-1
+12-09 08:04:10.196  3615  9433 D TrafficStats: tagSocket(115) with statsTag=0xffffffff, statsUid=-1
+12-09 08:04:10.421  3615  3695 D EGL_emulation: app_time_stats: avg=254.15ms min=249.48ms max=267.18ms count=4
+12-09 08:04:11.422  3615  3695 D EGL_emulation: app_time_stats: avg=250.14ms min=249.69ms max=250.82ms count=4
+12-09 08:04:12.104     0     0 I logd    : logdr: UID=0 GID=0 PID=10405 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+12-09 08:04:12.671  3615  3695 D EGL_emulation: app_time_stats: avg=249.76ms min=247.74ms max=253.05ms count=5
+12-09 08:04:13.688  3615  3695 D EGL_emulation: app_time_stats: avg=254.05ms min=249.49ms max=266.39ms count=4
+12-09 08:04:14.104   850   850 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-09 08:04:14.169   850   850 D StatusBarIconController: ignoring old pipeline callback because the new wifi icon is enabled
+12-09 08:04:14.688  3615  3695 D EGL_emulation: app_time_stats: avg=250.01ms min=249.60ms max=250.72ms count=4
+12-09 08:04:15.704  3615  3695 D EGL_emulation: app_time_stats: avg=253.95ms min=249.14ms max=267.26ms count=4
+12-09 08:04:16.704  3615  3695 D EGL_emulation: app_time_stats: avg=249.95ms min=249.53ms max=250.20ms count=4
+12-09 08:04:17.128     0     0 I logd    : logdr: UID=0 GID=0 PID=10408 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+12-09 08:04:17.173   850   850 D StatusBarIconController: ignoring old pipeline callback because the new wifi icon is enabled
+12-09 08:04:17.705  3615  3695 D EGL_emulation: app_time_stats: avg=249.98ms min=249.55ms max=250.35ms count=4
+12-09 08:04:18.197  3615  9433 I monodroid-net: Exception caught while cancelling connection: Java.Net.SocketException: Socket closed
+12-09 08:04:18.197  3615  9433 I monodroid-net:    at Java.Interop.JniEnvironment.InstanceMethods.CallVoidMethod(JniObjectReference instance, JniMethodInfo method, JniArgumentValue* args)
+12-09 08:04:18.197  3615  9433 I monodroid-net:    at Java.Interop.JniPeerMembers.JniInstanceMethods.InvokeAbstractVoidMethod(String encodedMember, IJavaPeerable self, JniArgumentValue* parameters)
+12-09 08:04:18.197  3615  9433 I monodroid-net:    at Javax.Net.Ssl.HttpsURLConnectionInvoker.Connect()
+12-09 08:04:18.197  3615  9433 I monodroid-net:    at Xamarin.Android.Net.AndroidMessageHandler.<>c__DisplayClass137_0.<ConnectAsync>b__0()
+12-09 08:04:18.197  3615  9433 I monodroid-net:   --- End of managed Java.Net.SocketException stack trace ---
+12-09 08:04:18.197  3615  9433 I monodroid-net: java.net.SocketException: Socket closed
+12-09 08:04:18.197  3615  9433 I monodroid-net: 	at java.net.SocketInputStream.read(SocketInputStream.java:188)
+12-09 08:04:18.197  3615  9433 I monodroid-net: 	at java.net.SocketInputStream.read(SocketInputStream.java:143)
+12-09 08:04:18.197  3615  9433 I monodroid-net: 	at com.android.org.conscrypt.ConscryptEngineSocket$SSLInputStream.readFromSocket(ConscryptEngineSocket.java:983)
+12-09 08:04:18.198  3615  9433 I monodroid-net: 	at com.android.org.conscrypt.ConscryptEngineSocket$SSLInputStream.processDataFromSocket(ConscryptEngineSocket.java:947)
+12-09 08:04:18.198  3615  9433 I monodroid-net: 	at com.android.org.conscrypt.ConscryptEngineSocket$SSLInputStream.-$$Nest$mprocessDataFromSocket(Unknown Source:0)
+12-09 08:04:18.198  3615  9433 I monodroid-net: 	at com.android.org.conscrypt.ConscryptEngineSocket.doHandshake(ConscryptEngineSocket.java:236)
+12-09 08:04:18.198  3615  9433 I monodroid-net: 	at com.android.org.conscrypt.ConscryptEngineSocket.startHandshake(ConscryptEngineSocket.java:218)
+12-09 08:04:18.198  3615  9433 I monodroid-net: 	at com.android.okhttp.internal.io.RealConnection.connectTls(RealConnection.java:196)
+12-09 08:04:18.198  3615  9433 I monodroid-net: 	at com.android.okhttp.internal.io.RealConnection.connectSocket(RealConnection.java:153)
+12-09 08:04:18.198  3615  9433 I monodroid-net: 	at com.android.okhttp.internal.io.RealConnection.connect(RealConnection.java:116)
+12-09 08:04:18.198  3615  9433 I monodroid-net: 	at com.android.okhttp.internal.http.StreamAllocation.findConnection(StreamAllocation.java:186)
+12-09 08:04:18.198  3615  9433 I monodroid-net: 	at com.android.okhttp.internal.http.StreamAllocation.findHealthyConnection(StreamAllocation.java:128)
+12-09 08:04:18.199  3615  9433 I monodroid-net: 	at com.android.okhttp.internal.http.StreamAllocation.newStream(StreamAllocation.java:97)
+12-09 08:04:18.199  3615  9433 I monodroid-net: 	at com.android.okhttp.internal.http.HttpEngine.connect(HttpEngine.java:289)
+12-09 08:04:18.199  3615  9433 I monodroid-net: 	at com.android.okhttp.internal.http.HttpEngine.sendRequest(HttpEngine.java:232)
+12-09 08:04:18.199  3615  9433 I monodroid-net: 	at com.android.okhttp.internal.huc.HttpURLConnectionImpl.execute(HttpURLConnectionImpl.java:465)
+12-09 08:04:18.199  3615  9433 I monodroid-net: 	at com.android.okhttp.internal.huc.HttpURLConnectionImpl.connect(HttpURLConnectionImpl.java:131)
+12-09 08:04:18.199  3615  9433 I monodroid-net: 	at com.android.okhttp.internal.huc.DelegatingHttpsURLConnection.connect(DelegatingHttpsURLConnection.java:90)
+12-09 08:04:18.199  3615  9433 I monodroid-net: 	at com.android.okhttp.internal.huc.HttpsURLConnectionImpl.connect(HttpsURLConnectionImpl.java:30)
+12-09 08:04:18.199  3615  9433 I monodroid-net: 
+12-09 08:04:18.705  3615  3695 D EGL_emulation: app_time_stats: avg=249.93ms min=247.73ms max=252.11ms count=4
+12-09 08:04:19.721  3615  3695 D EGL_emulation: app_time_stats: avg=254.14ms min=250.02ms max=266.21ms count=4
+12-09 08:04:20.888   338 10411 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-09 08:04:20.888   338 10413 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-09 08:04:20.888   338 10413 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x7d83cf028190
+12-09 08:04:20.888   338 10413 I resolv  : doQuery: rcode=0, ancount=4, return value=160
+12-09 08:04:20.888   338 10412 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-09 08:04:20.971  3615  3695 D EGL_emulation: app_time_stats: avg=249.91ms min=249.45ms max=250.63ms count=5
+12-09 08:04:21.580   338 10412 I resolv  : res_nsend: used send_dg 208 terrno: 0
+12-09 08:04:21.580   338 10412 I resolv  : doQuery: rcode=0, ancount=3, return value=208
+12-09 08:04:21.581  3615  9433 D TrafficStats: tagSocket(108) with statsTag=0xffffffff, statsUid=-1
+12-09 08:04:22.155     0     0 I logd    : logdr: UID=0 GID=0 PID=10414 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+12-09 08:04:22.221  3615  3695 D EGL_emulation: app_time_stats: avg=249.93ms min=249.64ms max=250.18ms count=5
+12-09 08:04:23.238  3615  3695 D EGL_emulation: app_time_stats: avg=254.10ms min=248.89ms max=266.40ms count=4
+12-09 08:04:24.103   850   850 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-09 08:04:24.488  3615  3695 D EGL_emulation: app_time_stats: avg=249.94ms min=248.99ms max=250.75ms count=5
+12-09 08:04:25.504  3615  3695 D EGL_emulation: app_time_stats: avg=254.07ms min=249.36ms max=266.59ms count=4
+12-09 08:04:26.756  3615  3695 D EGL_emulation: app_time_stats: avg=250.15ms min=249.03ms max=251.12ms count=5
+12-09 08:04:27.180     0     0 I logd    : logdr: UID=0 GID=0 PID=10417 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+12-09 08:04:28.022  3615  3695 D EGL_emulation: app_time_stats: avg=253.20ms min=248.44ms max=267.50ms count=5
+12-09 08:04:28.889  3615  9433 I monodroid-net: Exception caught while cancelling connection: Java.Net.SocketException: Socket closed
+12-09 08:04:28.889  3615  9433 I monodroid-net:    at Java.Interop.JniEnvironment.InstanceMethods.CallVoidMethod(JniObjectReference instance, JniMethodInfo method, JniArgumentValue* args)
+12-09 08:04:28.889  3615  9433 I monodroid-net:    at Java.Interop.JniPeerMembers.JniInstanceMethods.InvokeAbstractVoidMethod(String encodedMember, IJavaPeerable self, JniArgumentValue* parameters)
+12-09 08:04:28.889  3615  9433 I monodroid-net:    at Javax.Net.Ssl.HttpsURLConnectionInvoker.Connect()
+12-09 08:04:28.889  3615  9433 I monodroid-net:    at Xamarin.Android.Net.AndroidMessageHandler.<>c__DisplayClass137_0.<ConnectAsync>b__0()
+12-09 08:04:28.889  3615  9433 I monodroid-net:   --- End of managed Java.Net.SocketException stack trace ---
+12-09 08:04:28.889  3615  9433 I monodroid-net: java.net.SocketException: Socket closed
+12-09 08:04:28.889  3615  9433 I monodroid-net: 	at java.net.SocketInputStream.read(SocketInputStream.java:188)
+12-09 08:04:28.889  3615  9433 I monodroid-net: 	at java.net.SocketInputStream.read(SocketInputStream.java:143)
+12-09 08:04:28.889  3615  9433 I monodroid-net: 	at com.android.org.conscrypt.ConscryptEngineSocket$SSLInputStream.readFromSocket(ConscryptEngineSocket.java:983)
+12-09 08:04:28.889  3615  9433 I monodroid-net: 	at com.android.org.conscrypt.ConscryptEngineSocket$SSLInputStream.processDataFromSocket(ConscryptEngineSocket.java:947)
+12-09 08:04:28.889  3615  9433 I monodroid-net: 	at com.android.org.conscrypt.ConscryptEngineSocket$SSLInputStream.-$$Nest$mprocessDataFromSocket(Unknown Source:0)
+12-09 08:04:28.889  3615  9433 I monodroid-net: 	at com.android.org.conscrypt.ConscryptEngineSocket.doHandshake(ConscryptEngineSocket.java:236)
+12-09 08:04:28.889  3615  9433 I monodroid-net: 	at com.android.org.conscrypt.ConscryptEngineSocket.startHandshake(ConscryptEngineSocket.java:218)
+12-09 08:04:28.889  3615  9433 I monodroid-net: 	at com.android.okhttp.internal.io.RealConnection.connectTls(RealConnection.java:196)
+12-09 08:04:28.889  3615  9433 I monodroid-net: 	at com.android.okhttp.internal.io.RealConnection.connectSocket(RealConnection.java:153)
+12-09 08:04:28.889  3615  9433 I monodroid-net: 	at com.android.okhttp.internal.io.RealConnection.connect(RealConnection.java:116)
+12-09 08:04:28.889  3615  9433 I monodroid-net: 	at com.android.okhttp.internal.http.StreamAllocation.findConnection(StreamAllocation.java:186)
+12-09 08:04:28.889  3615  9433 I monodroid-net: 	at com.android.okhttp.internal.http.StreamAllocation.findHealthyConnection(StreamAllocation.java:128)
+12-09 08:04:28.889  3615  9433 I monodroid-net: 	at com.android.okhttp.internal.http.StreamAllocation.newStream(StreamAllocation.java:97)
+12-09 08:04:28.889  3615  9433 I monodroid-net: 	at com.android.okhttp.internal.http.HttpEngine.connect(HttpEngine.java:289)
+12-09 08:04:28.889  3615  9433 I monodroid-net: 	at com.android.okhttp.internal.http.HttpEngine.sendRequest(HttpEngine.java:232)
+12-09 08:04:28.890  3615  9433 I monodroid-net: 	at com.android.okhttp.internal.huc.HttpURLConnectionImpl.execute(HttpURLConnectionImpl.java:465)
+12-09 08:04:28.890  3615  9433 I monodroid-net: 	at com.android.okhttp.internal.huc.HttpURLConnectionImpl.connect(HttpURLConnectionImpl.java:131)
+12-09 08:04:28.890  3615  9433 I monodroid-net: 	at com.android.okhttp.internal.huc.DelegatingHttpsURLConnection.connect(DelegatingHttpsURLConnection.java:90)
+12-09 08:04:28.890  3615  9433 I monodroid-net: 	at com.android.okhttp.internal.huc.HttpsURLConnectionImpl.connect(HttpsURLConnectionImpl.java:30)
+12-09 08:04:28.890  3615  9433 I monodroid-net: 
+12-09 08:04:29.167   338 10420 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-09 08:04:29.168   338 10422 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-09 08:04:29.168   338 10421 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-09 08:04:29.271  3615  3695 D EGL_emulation: app_time_stats: avg=249.83ms min=248.82ms max=250.45ms count=5
+12-09 08:04:29.448   338 10421 I resolv  : res_nsend: used send_dg 97 terrno: 0
+12-09 08:04:29.448   338 10421 I resolv  : doQuery: rcode=0, ancount=0, return value=97
+12-09 08:04:29.454   338 10422 I resolv  : res_nsend: used send_dg 49 terrno: 0
+12-09 08:04:29.454   338 10422 I resolv  : doQuery: rcode=0, ancount=1, return value=49
+12-09 08:04:29.455  3615  9886 D TrafficStats: tagSocket(104) with statsTag=0xffffffff, statsUid=-1
+12-09 08:04:30.250  3615  9886 D TrafficStats: tagSocket(109) with statsTag=0xffffffff, statsUid=-1
+12-09 08:04:30.538  3615  3695 D EGL_emulation: app_time_stats: avg=253.37ms min=249.09ms max=267.43ms count=5
+12-09 08:04:31.641   338 10423 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-09 08:04:31.641   338 10425 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-09 08:04:31.641   338 10424 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-09 08:04:31.698   338 10424 I resolv  : res_nsend: used send_dg 160 terrno: 0
+12-09 08:04:31.698   338 10424 I resolv  : doQuery: rcode=0, ancount=1, return value=160
+12-09 08:04:31.788  3615  3695 D EGL_emulation: app_time_stats: avg=249.91ms min=249.47ms max=250.62ms count=5
+12-09 08:04:31.903   338 10425 I resolv  : res_nsend: used send_dg 109 terrno: 0
+12-09 08:04:31.903   338 10425 I resolv  : doQuery: rcode=0, ancount=2, return value=109
+12-09 08:04:31.904  3615  9433 D TrafficStats: tagSocket(100) with statsTag=0xffffffff, statsUid=-1
+12-09 08:04:32.207     0     0 I logd    : logdr: UID=0 GID=0 PID=10426 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+12-09 08:04:33.038  3615  3695 D EGL_emulation: app_time_stats: avg=249.92ms min=249.16ms max=250.99ms count=5
+12-09 08:04:33.568   338 10429 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-09 08:04:33.569   338 10431 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-09 08:04:33.569   338 10430 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-09 08:04:33.776   338 10431 I resolv  : res_nsend: used send_dg 160 terrno: 0
+12-09 08:04:33.777   338 10431 I resolv  : doQuery: rcode=0, ancount=5, return value=160
+12-09 08:04:34.054   338 10430 I resolv  : res_nsend: used send_dg 148 terrno: 0
+12-09 08:04:34.054   338 10430 I resolv  : doQuery: rcode=0, ancount=1, return value=148
+12-09 08:04:34.055  3615  9433 D TrafficStats: tagSocket(118) with statsTag=0xffffffff, statsUid=-1
+12-09 08:04:34.055  3615  3695 D EGL_emulation: app_time_stats: avg=254.33ms min=249.37ms max=267.79ms count=4
+12-09 08:04:34.104   850   850 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-09 08:04:35.305  3615  3695 D EGL_emulation: app_time_stats: avg=249.81ms min=248.72ms max=250.29ms count=5
+12-09 08:04:36.691     0     0 W healthd : battery l=100 v=5000 t=25.0 h=2 st=2 c=900000 fc=3000000 cc=10 chg=a
+12-09 08:04:36.571  3615  3695 D EGL_emulation: app_time_stats: avg=253.30ms min=249.70ms max=266.95ms count=5
+12-09 08:04:37.229     0     0 I logd    : logdr: UID=0 GID=0 PID=10432 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns

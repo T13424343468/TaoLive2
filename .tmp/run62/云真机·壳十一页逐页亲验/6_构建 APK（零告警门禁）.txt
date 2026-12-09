@@ -1,0 +1,53 @@
+﻿2026-12-09T07:12:53.1103889Z ##[group]Run dotnet build src/TaoLive2.Shell/TaoLive2.Shell.csproj -c Debug \
+2026-12-09T07:12:53.1104668Z [36;1mdotnet build src/TaoLive2.Shell/TaoLive2.Shell.csproj -c Debug \[0m
+2026-12-09T07:12:53.1105395Z [36;1m  -p:AndroidSdkDirectory=$ANDROID_SDK_ROOT -p:JavaSdkDirectory=$JAVA_HOME \[0m
+2026-12-09T07:12:53.1106285Z [36;1m  -p:RuntimeIdentifier=android-x64 -p:RuntimeIdentifiers=android-x64 -p:EmbedAssembliesIntoApk=true[0m
+2026-12-09T07:12:53.1107277Z [36;1mtest -f src/TaoLive2.Shell/bin/Debug/net10.0-android36.0/android-x64/com.taotv.shell-Signed.apk[0m
+2026-12-09T07:12:53.1141988Z shell: /usr/bin/bash -e {0}
+2026-12-09T07:12:53.1142332Z env:
+2026-12-09T07:12:53.1142751Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+2026-12-09T07:12:53.1143470Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+2026-12-09T07:12:53.1144039Z   DOTNET_ROOT: /usr/share/dotnet
+2026-12-09T07:12:53.1144392Z ##[endgroup]
+2026-12-09T07:12:53.9205324Z   Determining projects to restore...
+2026-12-09T07:12:56.8991877Z   Restored /home/runner/work/TaoTV/TaoTV/src/TaoLive.Players/TaoLive.Players.csproj (in 1.44 sec).
+2026-12-09T07:12:56.9043209Z   Restored /home/runner/work/TaoTV/TaoTV/src/TaoLive2.Shell/TaoLive2.Shell.csproj (in 1.44 sec).
+2026-12-09T07:13:01.0881240Z   Restored /home/runner/work/TaoTV/TaoTV/src/TaoLive.Shim/TaoLive.Shim.csproj (in 4.18 sec).
+2026-12-09T07:13:01.0884902Z   Restored /home/runner/work/TaoTV/TaoTV/src/TaoLive.Playback/TaoLive.Playback.csproj (in 5.65 sec).
+2026-12-09T07:13:01.1042602Z   Restored /home/runner/work/TaoTV/TaoTV/src/TaoLive.Services/TaoLive.Services.csproj (in 5.66 sec).
+2026-12-09T07:13:01.1064291Z   Restored /home/runner/work/TaoTV/TaoTV/src/TaoLive.Session/TaoLive.Session.csproj (in 4.19 sec).
+2026-12-09T07:13:01.1132724Z   Restored /home/runner/work/TaoTV/TaoTV/src/TaoLive.Contracts/TaoLive.Contracts.csproj (in 3 ms).
+2026-12-09T07:13:01.1192491Z   Restored /home/runner/work/TaoTV/TaoTV/src/TaoLive.Data/TaoLive.Data.csproj (in 8 ms).
+2026-12-09T07:13:01.1375798Z   Restored /home/runner/work/TaoTV/TaoTV/src/TaoAura.Video/TaoAura.Video.csproj (in 8 ms).
+2026-12-09T07:13:01.1377245Z   Restored /home/runner/work/TaoTV/TaoTV/src/TaoLive.Kernel.Android/TaoLive.Kernel.Android.csproj (in 33 ms).
+2026-12-09T07:13:01.1433871Z   Restored /home/runner/work/TaoTV/TaoTV/src/TaoLive.App/TaoLive.App.csproj (in 17 ms).
+2026-12-09T07:13:01.1472031Z   Restored /home/runner/work/TaoTV/TaoTV/src/TaoLive.Phone/TaoLive.Phone.csproj (in 36 ms).
+2026-12-09T07:13:07.1078639Z   TaoLive.Contracts -> /home/runner/work/TaoTV/TaoTV/src/TaoLive.Contracts/bin/Debug/net10.0/android-x64/TaoLive.Contracts.dll
+2026-12-09T07:13:07.1899013Z   TaoLive.Shim -> /home/runner/work/TaoTV/TaoTV/src/TaoLive.Shim/bin/Debug/net10.0/android-x64/TaoLive.Shim.dll
+2026-12-09T07:13:08.3294524Z   TaoLive.Playback -> /home/runner/work/TaoTV/TaoTV/src/TaoLive.Playback/bin/Debug/net10.0/android-x64/TaoLive.Playback.dll
+2026-12-09T07:13:08.3657756Z   TaoLive.Data -> /home/runner/work/TaoTV/TaoTV/src/TaoLive.Data/bin/Debug/net10.0/android-x64/TaoLive.Data.dll
+2026-12-09T07:13:09.1694825Z   TaoLive.Services -> /home/runner/work/TaoTV/TaoTV/src/TaoLive.Services/bin/Debug/net10.0/android-x64/TaoLive.Services.dll
+2026-12-09T07:13:09.8763240Z   TaoLive.Session -> /home/runner/work/TaoTV/TaoTV/src/TaoLive.Session/bin/Debug/net10.0/android-x64/TaoLive.Session.dll
+2026-12-09T07:13:10.6666497Z   TaoLive.App -> /home/runner/work/TaoTV/TaoTV/src/TaoLive.App/bin/Debug/net10.0/android-x64/TaoLive.App.dll
+2026-12-09T07:13:13.3385400Z   TaoLive.Kernel.Android -> /home/runner/work/TaoTV/TaoTV/src/TaoLive.Kernel.Android/bin/Debug/net10.0-android36.0/android-x64/TaoLive.Kernel.Android.dll
+2026-12-09T07:13:14.4363473Z   TaoLive.Players -> /home/runner/work/TaoTV/TaoTV/src/TaoLive.Players/bin/Debug/net10.0-android36.0/android-x64/TaoLive.Players.dll
+2026-12-09T07:13:16.1273512Z   TaoAura.Video -> /home/runner/work/TaoTV/TaoTV/src/TaoAura.Video/bin/Debug/net10.0-android36.0/android-x64/TaoAura.Video.dll
+2026-12-09T07:13:23.9846840Z   TaoLive.Phone -> /home/runner/work/TaoTV/TaoTV/src/TaoLive.Phone/bin/Debug/net10.0-android36.0/android-x64/TaoLive.Phone.dll
+2026-12-09T07:13:35.3140319Z   TaoLive2.Shell -> /home/runner/work/TaoTV/TaoTV/src/TaoLive2.Shell/bin/Debug/net10.0-android36.0/android-x64/TaoLive2.Shell.dll
+2026-12-09T07:13:35.8252452Z   TaoLive.Shim -> /home/runner/work/TaoTV/TaoTV/src/TaoLive.Shim/bin/Debug/net10.0/android-x64/TaoLive.Shim.dll
+2026-12-09T07:13:35.8434233Z   TaoLive.Contracts -> /home/runner/work/TaoTV/TaoTV/src/TaoLive.Contracts/bin/Debug/net10.0/android-x64/TaoLive.Contracts.dll
+2026-12-09T07:13:36.0088035Z   TaoLive.Playback -> /home/runner/work/TaoTV/TaoTV/src/TaoLive.Playback/bin/Debug/net10.0/android-x64/TaoLive.Playback.dll
+2026-12-09T07:13:36.0090619Z   TaoLive.Data -> /home/runner/work/TaoTV/TaoTV/src/TaoLive.Data/bin/Debug/net10.0/android-x64/TaoLive.Data.dll
+2026-12-09T07:13:36.1043537Z   TaoLive.Kernel.Android -> /home/runner/work/TaoTV/TaoTV/src/TaoLive.Kernel.Android/bin/Debug/net10.0-android36.0/android-x64/TaoLive.Kernel.Android.dll
+2026-12-09T07:13:36.1287660Z   TaoLive.Services -> /home/runner/work/TaoTV/TaoTV/src/TaoLive.Services/bin/Debug/net10.0/android-x64/TaoLive.Services.dll
+2026-12-09T07:13:36.2104096Z   TaoLive.Session -> /home/runner/work/TaoTV/TaoTV/src/TaoLive.Session/bin/Debug/net10.0/android-x64/TaoLive.Session.dll
+2026-12-09T07:13:36.3283213Z   TaoLive.App -> /home/runner/work/TaoTV/TaoTV/src/TaoLive.App/bin/Debug/net10.0/android-x64/TaoLive.App.dll
+2026-12-09T07:13:36.3503044Z   TaoLive.Players -> /home/runner/work/TaoTV/TaoTV/src/TaoLive.Players/bin/Debug/net10.0-android36.0/android-x64/TaoLive.Players.dll
+2026-12-09T07:13:36.5343634Z   TaoAura.Video -> /home/runner/work/TaoTV/TaoTV/src/TaoAura.Video/bin/Debug/net10.0-android36.0/android-x64/TaoAura.Video.dll
+2026-12-09T07:13:36.6547209Z   TaoLive.Phone -> /home/runner/work/TaoTV/TaoTV/src/TaoLive.Phone/bin/Debug/net10.0-android36.0/android-x64/TaoLive.Phone.dll
+2026-12-09T07:14:34.2288935Z 
+2026-12-09T07:14:34.2303705Z Build succeeded.
+2026-12-09T07:14:34.2305152Z     0 Warning(s)
+2026-12-09T07:14:34.2311033Z     0 Error(s)
+2026-12-09T07:14:34.2321334Z 
+2026-12-09T07:14:34.2336036Z Time Elapsed 00:01:40.88
