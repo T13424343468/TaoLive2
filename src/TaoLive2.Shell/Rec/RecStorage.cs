@@ -149,6 +149,61 @@ public sealed class RecStorage
         else if (Directory.Exists(albumHandle)) Directory.Delete(albumHandle, true);
     }
 
+    /// <summary>
+    /// 删除录制（PRD 4.2 产物形态：m3u8 清单+分片=一个录制单元）。删清单连带删其引用分片；
+    /// 其余清单仍引用的共享分片保留；清单读不到时只删清单本身。返回连带删除的分片数。
+    /// </summary>
+    public int DeleteRecording(string albumHandle, string m3u8Handle)
+    {
+        var refs = ReadM3u8Refs(albumHandle, m3u8Handle);
+        var files = ListFiles(albumHandle).Where(f => !f.IsDir).ToList();
+        var kept = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var f in files)
+            if (f.Name.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(f.Handle, m3u8Handle, StringComparison.Ordinal))
+                foreach (var n in ReadM3u8Refs(albumHandle, f.Handle)) kept.Add(n);
+        int segs = 0;
+        foreach (var f in files)
+            if (refs.Contains(f.Name) && !kept.Contains(f.Name))
+            {
+                try { DeleteFile(f.Handle); segs++; } catch { /* 单分片失败不阻断，清单仍删 */ }
+            }
+        DeleteFile(m3u8Handle);
+        return segs;
+    }
+
+    /// <summary>读取 m3u8 清单引用的分片名（非 # 行去路径取文件名；绝对 URL/路径不属本合集不计）。</summary>
+    internal HashSet<string> ReadM3u8Refs(string albumHandle, string m3u8Handle)
+    {
+        var refs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            string text;
+            if (IsSaf)
+            {
+                if (Android.Net.Uri.Parse(m3u8Handle) is not { } uri) return refs;
+                using var stream = _ctx.ContentResolver!.OpenInputStream(uri);
+                if (stream is null) return refs;
+                using var reader = new StreamReader(stream);
+                text = reader.ReadToEnd();
+            }
+            else
+            {
+                if (!File.Exists(m3u8Handle)) return refs;
+                text = File.ReadAllText(m3u8Handle);
+            }
+            foreach (var raw in text.Split('\n', '\r'))
+            {
+                var line = raw.Trim();
+                if (line.Length == 0 || line.StartsWith("#")) continue;
+                if (line.Contains("://") || line.StartsWith("/")) continue;
+                refs.Add(Path.GetFileName(line));
+            }
+        }
+        catch { /* 清单读不到按无引用处理 */ }
+        return refs;
+    }
+
     /// <summary>删除录制文件。</summary>
     public void DeleteFile(string fileHandle)
     {

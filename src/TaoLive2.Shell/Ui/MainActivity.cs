@@ -1510,6 +1510,14 @@ public class MainActivity : Activity
         }
         catch { /* 目录读取失败按空合集呈现 */ }
         var playables = files.Where(f => f.Name.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase)).ToList();
+        // 孤儿分片（Run#90 打磨实锤：删清单后分片残留=界面上看不见、删不掉还占空间）：
+        // 未被任何清单引用的非清单文件，列出给管理入口，否则「0 个录制 · 512KB」语义矛盾。
+        var refNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var p in playables)
+            foreach (var n in storage.ReadM3u8Refs(a.Handle, p.Handle)) refNames.Add(n);
+        var orphans = files.Where(f => !f.IsDir
+            && !f.Name.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase)
+            && !refNames.Contains(f.Name)).ToList();
 
         var head = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         head.SetGravity(GravityFlags.CenterVertical);
@@ -1553,11 +1561,18 @@ public class MainActivity : Activity
             var del = IconView(Resource.Drawable.ic_trash, InkGlass.Ink3, 14, "🗑 删除");
             del.SetPadding((int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 6), (int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 6));
             del.Background = InkGlass.RippleOnly(this, 8);
-            del.Click += (_, _) => ShowSheet("删除录制文件", new[] { $"确认删除 · {f.Name}" }, _ =>
+            del.Click += (_, _) =>
             {
-                try { storage.DeleteFile(f.Handle); } catch (Exception ex) { ShowToast(this, "删除失败：" + ex.Message); }
-                RenderAlbums();
-            });
+                // PRD 4.2：清单+分片=一个录制单元，删清单连带删分片（确认层明示分片数）
+                int segs = 0;
+                try { segs = storage.ReadM3u8Refs(a.Handle, f.Handle).Count; } catch { }
+                var detail = segs > 0 ? $"（含 {segs} 个分片一并删除）" : "";
+                ShowSheet("删除录制文件", new[] { $"确认删除 · {f.Name}{detail}" }, _ =>
+                {
+                    try { storage.DeleteRecording(a.Handle, f.Handle); } catch (Exception ex) { ShowToast(this, "删除失败：" + ex.Message); }
+                    RenderAlbums();
+                });
+            };
             fr.AddView(del);
             var play = IconView(Resource.Drawable.ic_play, InkGlass.Azure, 16, "▶"); // 矢量图标（老板令「软件内图标」）
             play.SetPadding((int)InkGlass.Dp(this, 12), (int)InkGlass.Dp(this, 6), (int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 6));
@@ -1566,6 +1581,27 @@ public class MainActivity : Activity
             string albumHandle = a.Handle;
             play.Click += (_, _) => OpenRecFile(albumHandle, fileIndex);
             fr.AddView(play);
+            fileList.AddView(fr);
+        }
+        // 孤儿分片行：无播放钮（清单已不在，播不了），只给删除入口
+        foreach (var f in orphans)
+        {
+            var fr = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+            fr.SetGravity(GravityFlags.CenterVertical);
+            fr.SetPadding((int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 8), 0, 0);
+            var fi = new LinearLayout(this) { Orientation = Orientation.Vertical };
+            fi.AddView(Text(f.Name, 13, InkGlass.Ink2));
+            fi.AddView(Text($"未关联分片 · {FmtBytes(f.Bytes)}", 11, InkGlass.Ink3));
+            fr.AddView(fi, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
+            var del = IconView(Resource.Drawable.ic_trash, InkGlass.Ink3, 14, "🗑 删除");
+            del.SetPadding((int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 6), (int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 6));
+            del.Background = InkGlass.RippleOnly(this, 8);
+            del.Click += (_, _) => ShowSheet("删除孤儿分片", new[] { $"确认删除 · {f.Name}" }, _ =>
+            {
+                try { storage.DeleteFile(f.Handle); } catch (Exception ex) { ShowToast(this, "删除失败：" + ex.Message); }
+                RenderAlbums();
+            });
+            fr.AddView(del);
             fileList.AddView(fr);
         }
         card.AddView(fileList);
@@ -1593,6 +1629,7 @@ public class MainActivity : Activity
         if (index < 0 || index >= queue.Count) return;
         _recQueue = queue;
         _recIndex = index;
+        _recAlbum = albumHandle;
         Show("recplay");
         LoadRecFile();
     }
@@ -1613,6 +1650,7 @@ public class MainActivity : Activity
     private bool _muted;
     private List<RecEntry> _recQueue = [];
     private int _recIndex;
+    private string _recAlbum = "";          // 当前回放文件所属合集句柄（删录制连带分片用）
     private readonly Handler _tick = new(Looper.MainLooper!);
     private bool _ticking;
     private long _lastSavedBucket = -1;
@@ -1700,7 +1738,14 @@ public class MainActivity : Activity
                 if (_recName.Length == 0) { ShowToast(this, "先选一个文件"); return; }
                 ShowSheet("删除录制文件", new[] { $"确认删除 · {_recName}" }, _ =>
                 {
-                    try { RecStorage.Open(this)?.DeleteFile(_recHandle); } catch (Exception ex) { ShowToast(this, "删除失败：" + ex.Message); }
+                    try
+                    {
+                        var storage = RecStorage.Open(this);
+                        // 与合集页同口径：清单+分片=一个录制单元，删清单连带删分片
+                        if (storage is not null && _recAlbum.Length > 0) storage.DeleteRecording(_recAlbum, _recHandle);
+                        else storage?.DeleteFile(_recHandle);
+                    }
+                    catch (Exception ex) { ShowToast(this, "删除失败：" + ex.Message); }
                     ReleasePlayer();
                     _recName = "";
                     _recTitle!.Text = "未选择文件";
