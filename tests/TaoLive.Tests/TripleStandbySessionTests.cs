@@ -7,6 +7,7 @@ using L3PlaybackSession = l3session::TaoLive.Session.PlaybackSession;
 using L3TripleStandbyPool = l3session::TaoLive.Session.Standby.TripleStandbyPool;
 using L3StandbyWaterOptions = l3session::TaoLive.Session.Standby.StandbyWaterOptions;
 using L3SegmentFetcher = l3session::TaoLive.Session.Standby.SegmentFetcher;
+using L3ContentCertify = l3session::TaoLive.Session.Standby.ContentCertify;
 
 namespace TaoLive.Tests;
 
@@ -591,5 +592,70 @@ public class TripleStandbySessionTests
         await session.CheckProactiveFailoverAsync();
 
         Assert.Equal(7_500, session.BufferedStockMs);                   // 换屏窗口对齐吃最新读数
+    }
+
+    // ============ 21. 卡流沿热备优先（2026-12-09 老板令「热备一直不上岗，非要手动点一下源才秒出画」）：
+    // 帧停坐实沿原口径只知同源重连+顺序换线，热备攒着水永不上岗；修后先问热备（三备优先，铁律 1/8） ============
+
+    [Fact]
+    public async Task 卡流沿_就绪热备优先上岗不走同源重连()
+    {
+        var (session, kernel, _, _) = MakeSession(1, new FakeWatchStats(), Src(1, "a.example"), Src(2, "b.example"));
+        kernel.PreloadCapable = true;
+        await session.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => kernel.LoadCount >= 1 && session.State == PlaybackState.Playing);
+        var before = session.CurrentSource!.SourceId;
+        await WaitUntilAsync(() => session.Pool!.Routes.Any(r => r.IsReady && r.Source.SourceId != before));
+
+        await session.StallSilentRebuildAsync("卡流", CancellationToken.None);   // 帧停坐实沿（钩子未装配=终检放行）
+        await WaitUntilAsync(() => kernel.ActivateCount >= 1);
+
+        Assert.Equal(1, kernel.ActivateCount);                          // 热备原子切换上岗
+        Assert.Equal(1, kernel.LoadCount);                              // 不走同源重连（Load 不涨）
+        Assert.Equal(0, kernel.StopCount);                              // 不停旧实例（对帧切换）
+        Assert.NotEqual(before, session.CurrentSource!.SourceId);       // 已换到热备
+        Assert.Equal(1, session.FailoverCount);                         // 换屏计真实换线账
+    }
+
+    // ============ 22. 换屏终检对齐口径（2026-12-09 修「终检时点错位系统性误杀」）：
+    // 原口径拿源清单流头帧（落后在屏几十秒）比在屏帧，直播内容常变→终检系统性 false→热备换屏全被拒；
+    // 修后源帧按对准偏移取自热备本地水代理（窗口头≈在屏时刻），同刻才比得出同画 ============
+
+    [Fact]
+    public async Task 换屏终检_源帧按对准偏移取自热备本地水代理()
+    {
+        var (session, kernel, _, _) = MakeSession(1, new FakeWatchStats(), Src(1, "a.example"), Src(2, "b.example"));
+        kernel.PreloadCapable = true;
+        await session.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => kernel.LoadCount >= 1 && session.State == PlaybackState.Playing);
+        var before = session.CurrentSource!.SourceId;
+        await WaitUntilAsync(() => session.Pool!.Routes.Any(r => r.IsReady && r.Source.SourceId != before));
+
+        // 装配钩子：在屏帧与代理源帧同画（对齐口径放行）；origin URL 返回 null
+        // （入库认证取帧失败即放行，避开三帧两票 2 秒等待拖慢测试）
+        var frame = new L3ContentCertify.GrayFrame(8, 2, new int[16]);
+        var calls = new System.Collections.Concurrent.ConcurrentQueue<(string Url, long OffsetUs)>();
+        L3ContentCertify.CaptureOnScreen = () => frame;
+        L3ContentCertify.CaptureSource = (url, offsetUs) =>
+        {
+            calls.Enqueue((url, offsetUs));
+            return url.StartsWith("http://127.0.0.1:", StringComparison.Ordinal) ? frame : null;
+        };
+        try
+        {
+            kernel.Stats = new BufferStats { BufferedDurationMs = 0, HasReading = true };
+            await session.CheckProactiveFailoverAsync();
+            await WaitUntilAsync(() => kernel.ActivateCount >= 1);
+
+            Assert.Equal(1, kernel.ActivateCount);                      // 终检过闸换屏成功（不再系统性误杀）
+            Assert.NotEqual(before, session.CurrentSource!.SourceId);
+            Assert.Contains(calls, c => c.Url.StartsWith("http://127.0.0.1:", StringComparison.Ordinal)
+                && c.OffsetUs >= 0);                                    // 对齐口径：代理 URL + 偏移≥0
+        }
+        finally
+        {
+            L3ContentCertify.CaptureOnScreen = null;                    // 静态钩子还原（xUnit 并行防泄漏）
+            L3ContentCertify.CaptureSource = null;
+        }
     }
 }

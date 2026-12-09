@@ -23,8 +23,10 @@ public static class ContentCertify
     /// <summary>在屏取帧钩子（端壳装配：TextureView/Surface 取当前画面归一）；未装配=认证放行。</summary>
     public static Func<GrayFrame?>? CaptureOnScreen;
 
-    /// <summary>源取帧钩子（端壳装配：MediaMetadataRetriever 按源 URL 取帧归一）；未装配=认证放行。</summary>
-    public static Func<string, GrayFrame?>? CaptureSource;
+    /// <summary>源取帧钩子（端壳装配：MediaMetadataRetriever 按源 URL 取帧归一）；
+    /// offsetUs=-1 取流头（入库认证旧口径），≥0 取流内偏移时刻（换屏终检对齐口径）；
+    /// 未装配=认证放行。</summary>
+    public static Func<string, long, GrayFrame?>? CaptureSource;
 
     /// <summary>同画阈值：平均绝对差归一相似度 ≥0.90 算同画（老板令口径）。</summary>
     public const double SimilarityThreshold = 0.90;
@@ -76,7 +78,7 @@ public static class ContentCertify
                 catch { /* 等待异常按继续走 */ }
             }
             var onScreen = SafeCapture(CaptureOnScreen);
-            var sourceFrame = SafeCapture(CaptureSource, sourceUrl);
+            var sourceFrame = SafeCaptureSource(CaptureSource, sourceUrl, -1);
             if (onScreen is null || sourceFrame is null)
                 return true;   // 取帧失败：放行不挡播放（不记账不判死）
             if (IsSameContent(onScreen, sourceFrame)) votes++;
@@ -104,12 +106,15 @@ public static class ContentCertify
     }
 
     /// <summary>换屏终检（PlaybackSession.SwitchToStandbyAsync 调）：目标路单帧与在屏画面比对，
-    /// 同画 true；钩子未装配/取帧失败一律 true 放行（不挡换屏）。</summary>
-    public static bool VerifyFrame(string sourceUrl)
+    /// 同画 true；钩子未装配/取帧失败一律 true 放行（不挡换屏）。
+    /// 对齐口径（2026-12-09 老板令「热备一直不上岗」实锤修）：sourceUrl 传热备本地水代理地址、
+    /// offsetUs 传对准偏移（微秒）——取帧器把代理清单当点播从窗口头起播，偏移即对准到在屏时刻；
+    /// 原口径拿源清单流头帧（落后在屏几十秒）比在屏帧，直播内容常变，终检系统性误杀热备换屏。</summary>
+    public static bool VerifyFrame(string sourceUrl, long offsetUs = -1)
     {
         if (CaptureOnScreen is null || CaptureSource is null) return true;   // 未装配钩子：放行
         var onScreen = SafeCapture(CaptureOnScreen);
-        var sourceFrame = SafeCapture(CaptureSource, sourceUrl);
+        var sourceFrame = SafeCaptureSource(CaptureSource, sourceUrl, offsetUs);
         if (onScreen is null || sourceFrame is null) return true;            // 取帧失败：放行
         return IsSameContent(onScreen, sourceFrame);
     }
@@ -131,9 +136,9 @@ public static class ContentCertify
         catch { return null; }   // 取帧失败放行（认证是闸不是墙）
     }
 
-    private static GrayFrame? SafeCapture(Func<string, GrayFrame?> capture, string url)
+    private static GrayFrame? SafeCaptureSource(Func<string, long, GrayFrame?> capture, string url, long offsetUs)
     {
-        try { return capture(url); }
+        try { return capture(url, offsetUs); }
         catch { return null; }
     }
 

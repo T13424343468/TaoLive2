@@ -297,7 +297,8 @@ public sealed class PlaybackSession : IPlaybackSession
     private const int MaxStallSilentRebuilds = 2;
     private int _stallRebuildCount;                // 断流提前静默重连账（出画沿清零重计）
 
-    /// <summary>断流提前静默重连（老板 2026-12-08 令）：帧停坐实沿不等流死透，立即同源换票重连——
+    /// <summary>断流提前静默重连（老板 2026-12-08 令）：帧停坐实沿先问热备（三备优先，铁律 1/8，
+    /// 2026-12-09 修「热备一直不上岗」）——水最多的就绪热备零等待接棒；没有就绪热备才同源换票重连，
     /// 重连走既有装载路径，统一闸攒满 7 秒再上屏。单飞守卫与换线互斥；封顶 2 次后升级换线
     /// （交既有 ForceFailover 通道），防死源空转重建。</summary>
     internal async Task StallSilentRebuildAsync(string reason, CancellationToken ct)
@@ -306,6 +307,12 @@ public sealed class PlaybackSession : IPlaybackSession
         if (Interlocked.CompareExchange(ref _failoverInFlight, 1, 0) != 0) return;   // 单飞守卫：与换线/自救互斥
         try
         {
+            // 三备优先（铁律 1/8，与内核错误沿同口径；老板 2026-12-09 令「热备一直不上岗」实锤修）：
+            // 帧停坐实先问热备——水最多的就绪热备接棒零等待（对帧无感不黑屏），比同源重连
+            // （统一闸攒满 7 秒再上屏）快一个量级。原口径卡流沿只知同源重连+顺序换线，
+            // 热备攒着水永不上岗（手动点源=直接装载活源故秒出画）。
+            // 没有就绪热备才落回既有同源静默重连（老板 12-08 令口径保留为兜底）。
+            if (await SwitchToStandbyCoreAsync(reason, ct).ConfigureAwait(false)) return;
             var rebuild = Interlocked.Increment(ref _stallRebuildCount);
             if (rebuild > MaxStallSilentRebuilds)
             {
@@ -600,64 +607,76 @@ public sealed class PlaybackSession : IPlaybackSession
     {
         if (_stopped || _pool is null) return false;
         if (Interlocked.CompareExchange(ref _failoverInFlight, 1, 0) != 0) return false;
-        try
+        try { return await SwitchToStandbyCoreAsync(reason, ct).ConfigureAwait(false); }
+        finally { Interlocked.Exchange(ref _failoverInFlight, 0); }
+    }
+
+    /// <summary>换屏核心（调用方持单飞守卫）：弱灌/错误沿经 SwitchToStandbyAsync 进，
+    /// 卡流沿（StallSilentRebuild）已持守卫直进——帧停沿同样三备优先，不再绕过热备。</summary>
+    private async Task<bool> SwitchToStandbyCoreAsync(string reason, CancellationToken ct)
+    {
+        if (_stopped || _pool is null) return false;
+        var nowMs = _clock.GetTimestampMs();
+        var target = _pool.BestReadyStandby(_currentSource?.SourceId);
+        if (target is null) return false;   // 热备没出画不换（铁律 8）：弱灌继续观察，断流交错误沿兜底
+        // 喂水窗口对齐 + 对准准备先行（换屏终检对齐口径 2026-12-09）：终检源帧须与在屏同刻
+        // 才比得出同画——窗口先按旧播放深度收窄、PDT 锚点先裁头，取帧偏移据此推算
+        target.SetFeedWindowMs(Interlocked.Read(ref _bufferedStockMs));
+        var (alignOffsetMs, alignBackMs) = await PrepareAlignAsync(target, ct).ConfigureAwait(false);
+        // 换屏终检（老板 2026-12-06 令；对齐口径修 2026-12-09 老板令「热备一直不上岗」实锤）：
+        // 原口径拿取帧器流头帧（直播头-源清单窗口长，落后在屏几十秒）与在屏帧（直播头-播放深度）
+        // 比同画——同一直播两个时刻，直播内容常变，相似度不过线→终检系统性误杀，
+        // 弱灌/错误沿的热备换屏全被拒（手动点源不走此闸故秒出画）。
+        // 改对齐口径：源帧改从热备本地水代理取（喂水窗口=旧播放深度，窗口头≈在屏时刻），
+        // 取帧偏移=PDT 对准偏移；无锚点按窗口富余量推算。取帧失败仍放行（认证是闸不是墙，口径不变）。
+        var checkOffsetMs = alignOffsetMs > 0
+            ? alignOffsetMs
+            : Math.Max(0, target.WindowDurationMs - Interlocked.Read(ref _bufferedStockMs));
+        if (!ContentCertify.VerifyFrame(target.ProxyUrl ?? target.Source.Url, checkOffsetMs * 1000)) return false;
+        if (!TryTakeFailoverSlot(nowMs)) return false;   // 防快切闸：滑窗内换屏达上限按住不切
+        var from = _currentSource;
+        var newSource = target.Source;
+        var idx = _sources.FindIndex(s => s.SourceId == newSource.SourceId);
+        if (idx >= 0) _sourceIndex = idx;
+        _currentSource = newSource;
+        _retryCountOnCurrentSource = 0;
+        _reissueCount = 0;
+        _lastKernelErrorAtMs = 0;
+        _failoverCount++;
+        RaiseLineAdvanced(from, newSource, _failoverCount, reason);
+        // 喂水窗口对齐与对准准备已前置到终检前（对齐口径 2026-12-09）：alignOffsetMs/alignBackMs 直接沿用
+        var feedUrl = target.TakeFeedUrl() ?? newSource.Url;   // 本地水整包喂入；非 HLS 直连原址
+        var headers = BuildLoadHeaders(newSource, feedUrl);
+        // 对帧原子切换（拍板 A）：预热命中直接激活；未命中现场预装载——旧画面全程播到激活沿，零冻结。
+        // 先对后播（先对后播批 2026-12-09）：对准参数随入，寻位在激活沿之前挂账落预装实例
+        var (switched, _) = await TryAtomicSwitchAsync(target, feedUrl, headers, alignOffsetMs, alignBackMs).ConfigureAwait(false);
+        if (switched)
         {
-            var nowMs = _clock.GetTimestampMs();
-            var target = _pool.BestReadyStandby(_currentSource?.SourceId);
-            if (target is null) return false;   // 热备没出画不换（铁律 8）：弱灌继续观察，断流交错误沿兜底
-            // 换屏终检（老板 2026-12-06 令）：不同内容不换屏不占闸额度——单帧比对未过直接放弃
-            // 本次换屏（热备抓到的可能是广告位/彩条等异内容），防快切闸额度留给真换屏
-            if (!ContentCertify.VerifyFrame(target.Source.Url)) return false;
-            if (!TryTakeFailoverSlot(nowMs)) return false;   // 防快切闸：滑窗内换屏达上限按住不切
-            var from = _currentSource;
-            var newSource = target.Source;
-            var idx = _sources.FindIndex(s => s.SourceId == newSource.SourceId);
-            if (idx >= 0) _sourceIndex = idx;
-            _currentSource = newSource;
-            _retryCountOnCurrentSource = 0;
-            _reissueCount = 0;
-            _lastKernelErrorAtMs = 0;
-            _failoverCount++;
-            RaiseLineAdvanced(from, newSource, _failoverCount, reason);
-            // 喂水窗口对齐（拍板 B）：旧水位=落后直播头深度，新会话起播位置≈旧播放位置
-            target.SetFeedWindowMs(Interlocked.Read(ref _bufferedStockMs));
-            // 对帧对准（对帧精度批，老板 2026-12-04 令「进来对准，秒内」）：旧播放位置按 PDT 锚定——
-            // 喂水窗口头先裁到目标段，切换后按窗口偏移寻位；无 PDT 锚点回退水位回退口径
-            var (alignOffsetMs, alignBackMs) = await PrepareAlignAsync(target, ct).ConfigureAwait(false);
-            var feedUrl = target.TakeFeedUrl() ?? newSource.Url;   // 本地水整包喂入；非 HLS 直连原址
-            var headers = BuildLoadHeaders(newSource, feedUrl);
-            // 对帧原子切换（拍板 A）：预热命中直接激活；未命中现场预装载——旧画面全程播到激活沿，零冻结。
-            // 先对后播（先对后播批 2026-12-09）：对准参数随入，寻位在激活沿之前挂账落预装实例
-            var (switched, _) = await TryAtomicSwitchAsync(target, feedUrl, headers, alignOffsetMs, alignBackMs).ConfigureAwait(false);
-            if (switched)
-            {
-                _lastLoadedUrl = feedUrl;
-                _lastHeaders = headers;
-                _preloadedRoute = null;   // 预热实例已转正
-                _preDecodeActive = false;   // 按需解码账随清（预热路已弃）
-                _chasing = false;
-                // 先对后播：对准寻位已前置到激活沿之前（TryAtomicSwitchAsync 内），激活出画即对准位置，
-                // 此处不再补寻位（补=二次倒回）
-                if (from is not null) _pool.AdoptStandby(from);
-                return true;
-            }
-            // 降级：先停后建（内核不支持预装载或预装载/激活失败；Win 内核走此路）
-            await _kernel.StopAsync(CancellationToken.None).ConfigureAwait(false);
             _lastLoadedUrl = feedUrl;
             _lastHeaders = headers;
-            _preloadedRoute = null;
+            _preloadedRoute = null;   // 预热实例已转正
             _preDecodeActive = false;   // 按需解码账随清（预热路已弃）
             _chasing = false;
-            await _kernel.LoadAsync(_lastLoadedUrl, _lastHeaders, CancellationToken.None).ConfigureAwait(false);
-            // 先对后播（先对后播批 2026-12-09）：寻位挪到 Play 之前——挂账在 StateReady 沿落位
-            // （先于首帧渲染），画面在对准位置才出画；旧口径 Play 后寻位=先播直播头再倒回
-            await SeekAlignedAsync(alignOffsetMs, alignBackMs).ConfigureAwait(false);   // 降级路同口径寻位
-            await _kernel.PlayAsync(CancellationToken.None).ConfigureAwait(false);
-            // 旧源处置（铁律 9）：活着转热备继续攒水（已在池幂等不动），确认死了交池补位
+            // 先对后播：对准寻位已前置到激活沿之前（TryAtomicSwitchAsync 内），激活出画即对准位置，
+            // 此处不再补寻位（补=二次倒回）
             if (from is not null) _pool.AdoptStandby(from);
             return true;
         }
-        finally { Interlocked.Exchange(ref _failoverInFlight, 0); }
+        // 降级：先停后建（内核不支持预装载或预装载/激活失败；Win 内核走此路）
+        await _kernel.StopAsync(CancellationToken.None).ConfigureAwait(false);
+        _lastLoadedUrl = feedUrl;
+        _lastHeaders = headers;
+        _preloadedRoute = null;
+        _preDecodeActive = false;   // 按需解码账随清（预热路已弃）
+        _chasing = false;
+        await _kernel.LoadAsync(_lastLoadedUrl, _lastHeaders, CancellationToken.None).ConfigureAwait(false);
+        // 先对后播（先对后播批 2026-12-09）：寻位挪到 Play 之前——挂账在 StateReady 沿落位
+        // （先于首帧渲染），画面在对准位置才出画；旧口径 Play 后寻位=先播直播头再倒回
+        await SeekAlignedAsync(alignOffsetMs, alignBackMs).ConfigureAwait(false);   // 降级路同口径寻位
+        await _kernel.PlayAsync(CancellationToken.None).ConfigureAwait(false);
+        // 旧源处置（铁律 9）：活着转热备继续攒水（已在池幂等不动），确认死了交池补位
+        if (from is not null) _pool.AdoptStandby(from);
+        return true;
     }
 
     /// <summary>对帧对准准备（对帧精度批，老板 2026-12-04 令「进来对准，秒内」）：换屏前取旧播放位置
