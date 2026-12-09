@@ -1504,7 +1504,7 @@ public partial class MainActivity : Activity
         // vc119 老板令（2026-11-28「改小不是改这么小」）：字形钮（⟳✕ 字符跟字体度量，真机缩成一点沉底）
         // 整体退场，改 BarIconView 几何自绘（Refresh/Close），与控制条图标同风格同盒径 44dp，字形病根根除。
         Android.Graphics.Drawables.Drawable HeaderBtnBg() =>
-            InkTranslucency.OutlineBox(this, 10, InkTranslucency.FocusStrokeAlpha);
+            InkTranslucency.OutlineBox(this, 10, InkTranslucency.HairlineAlpha);
         var listRefresh = new BarIconView(this) { Kind = BarIconView.IconKind.Refresh, Clickable = true, ContentDescription = "刷新频道列表", BoxTextSize = UiScale.Title }; // vc120 肉眼对齐令：跟「频道列表」标题渲染高；vc151：补语义描述
         listRefresh.Background = new Android.Graphics.Drawables.InsetDrawable(HeaderBtnBg(), UiScale.Px(UiScale.BtnTouchPadDp)); // vc120：背景内缩对齐可见盒
         listRefresh.Click += (_, _) => RefreshChannelList();
@@ -1564,7 +1564,7 @@ public partial class MainActivity : Activity
         filterBox.SetTextColor(InkTranslucency.TextPrimary(this));
         filterBox.SetHintTextColor(Color.ParseColor(InkTranslucency.HintColor));
         filterBox.SetBackgroundResource(0); // 去系统下划线底
-        filterBox.Background = InkTranslucency.OutlineBox(this, 10, InkTranslucency.FocusStrokeAlpha); // vc116⑨：全透明+圆角线框（界面元素统一皮）
+        filterBox.Background = InkTranslucency.OutlineBox(this, 10, InkTranslucency.HairlineAlpha); // vc116⑨：全透明+圆角线框（界面元素统一皮）
         filterBox.SetPadding(UiScale.Px(8), UiScale.Px(12), UiScale.Px(8), UiScale.Px(12)); // vc117 令6：内距 8dp 呼吸边（框边 24dp 与全页边线对齐，vc119）
         filterBox.Gravity = GravityFlags.CenterVertical; // 加高后文字垂直居中
         // vc120 老板令（2026-11-28 真机截图拍板「高度对齐+间距放宽」）：筛选框最低高度=列表行高——
@@ -2413,7 +2413,7 @@ public partial class MainActivity : Activity
                 var pill = new GradientDrawable();
                 pill.SetCornerRadius(Dp(10));
                 pill.SetColor(Color.Transparent);
-                pill.SetStroke(Math.Max(1, UiScale.Px(1)), Color.Argb(selected ? 255 : InkTranslucency.FocusStrokeAlpha,
+                pill.SetStroke(Math.Max(1, UiScale.Px(1)), Color.Argb(selected ? 255 : InkTranslucency.HairlineAlpha,
                     InkTranslucency.StrokeR, InkTranslucency.StrokeG, InkTranslucency.StrokeB));
                 opt.Background = pill;
                 long? capVal = cap;

@@ -60,6 +60,8 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
     private global::Android.Views.Surface? _preSurface;
     private TaskCompletionSource<bool>? _preReadyTcs;   // 预装载就绪账：首帧=true / 失败=false
     private bool _preDecodeActive;   // 备路按需解码账（卡屏审查高危批）：预装实例是否在解（true=持续解码攒指纹）
+    private bool _preFirstFrameSeen; // 预装首帧实锤账（绿点接线修复 2026-12-09）：预装期首帧被 IsPreload 改道吃掉，
+                                     // ExoPlayer 对同一实例不再补发 onRenderedFirstFrame——激活转正后凭此账补发首帧沿
 
     // 源码率台阶探账（画质九级台阶批）：主实例轨道变化时收集视频轨实有码率（去重升序），
     // 端壳按此自适应锚点；空=未探得（单码率源/未就绪）。跨线程读走 Volatile 快照。
@@ -511,6 +513,7 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
             try
             {
                 ReleasePreload();   // 幂等：在途预装载先弃
+                _preFirstFrameSeen = false;   // 新装一单：首帧实锤账先清（激活补发只认本单实锤）
                 _preReadyTcs = tcs;
                 var forwarder = new Forwarder(this) { IsPreload = true };
                 _preForwarder = forwarder;
@@ -593,6 +596,12 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
                 _preFrameFp = null;
                 _forwarder = _preForwarder;
                 if (_preForwarder is { } f) f.IsPreload = false;   // 转正：事件恢复进会话
+                // 首帧补发（绿点接线修复 2026-12-09，老板令「出画闸的点出画就绿」）：预装期首帧被
+                // IsPreload 改道吃掉（OnPreloadFirstFrame 只记就绪账不进会话），且换屏 SetVideoSurface
+                // 在转正前——ExoPlayer 若沿换面重发首帧也仍被改道二次吃掉。激活前提=帧已到手
+                // （PreloadAsync 就绪账只认首帧），转正即出画实锤：显式补发首帧沿，
+                // 端壳开画闸圆点/挂面守卫凭此翻绿，不再滞留攒流灰
+                if (_preFirstFrameSeen) RaiseFirstFrame();
                 _prePlayer = null;
                 _preForwarder = null;
                 _preReadyTcs = null;
@@ -669,6 +678,7 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
     /// 进预警带前不空耗解码器（会话层进预警带再 Resume 攒指纹）。</summary>
     internal void OnPreloadFirstFrame()
     {
+        _preFirstFrameSeen = true;   // 首帧实锤（绿点接线修复 2026-12-09）：激活转正后凭此补发首帧沿
         _preReadyTcs?.TrySetResult(true);
         PausePreloadDecodeCore();
     }
@@ -795,6 +805,7 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
         _preForwarder = null;
         _preReadyTcs = null;
         _preDecodeActive = false;   // 弃装：按需解码账随清
+        _preFirstFrameSeen = false; // 弃装：首帧实锤账随清（补发只认在途预装实锤）
         _preFp = null;
         try { _preFrameFp?.Release(); } catch { }
         _preFrameFp = null;

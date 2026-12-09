@@ -1196,7 +1196,7 @@ public partial class MainActivity
             d.SetStroke(Math.Max(1, UiScale.Px(1)), Color.Argb(strokeAlpha, cr, cg, cb)); // vc134 统一换算令：细线也跟档
             return d;
         }
-        var idleBg = Skin(InkTranslucency.FocusStrokeAlpha); // 静默：透明底+细线框（与控制条按钮同口径）
+        var idleBg = Skin(InkTranslucency.HairlineAlpha); // 静默：透明底+细线框（与控制条按钮同口径）
         var focusBg = Skin(255); // 聚焦：强描边
         b.Focusable = true;
         b.Clickable = true;
@@ -1367,7 +1367,7 @@ public partial class MainActivity
     private View DiagHeadBtn(BarIconView.IconKind kind, string desc, Action onClick)
     {
         var icon = new BarIconView(this) { Kind = kind, Clickable = true, ContentDescription = desc, BoxTextSize = UiScale.Title };
-        var idle = InkTranslucency.OutlineBox(this, 10, InkTranslucency.FocusStrokeAlpha); // 静默：中心透明+细描边
+        var idle = InkTranslucency.OutlineBox(this, 10, InkTranslucency.HairlineAlpha); // 静默：中心透明+细描边
         var focus = InkTranslucency.OutlineBox(this, 10, 255); // 聚焦：强描边提亮（按压态同构口径）
         icon.Background = new Android.Graphics.Drawables.InsetDrawable(idle, UiScale.Px(UiScale.BtnTouchPadDp));
         icon.FocusChange += (_, ev) =>
@@ -1431,7 +1431,7 @@ public partial class MainActivity
         overlay.Click += (_, _) => CloseConfirmOverlay(); // 点遮罩=取消
 
         var card = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        card.Background = InkTranslucency.OutlineBox(this, 12, InkTranslucency.FocusStrokeAlpha); // 圆角 12 对齐浮层卡片口径
+        card.Background = InkTranslucency.OutlineBox(this, 12, InkTranslucency.HairlineAlpha); // 圆角 12 对齐浮层卡片口径
         int pad = Dp(24);
         card.SetPadding(pad, pad, pad, pad);
 
@@ -1946,7 +1946,7 @@ public partial class MainActivity
                 var pill = new GradientDrawable();
                 pill.SetCornerRadius(Dp(10));
                 pill.SetColor(Color.Transparent);
-                pill.SetStroke(Math.Max(1, UiScale.Px(1)), Color.Argb(selected ? 255 : InkTranslucency.FocusStrokeAlpha,
+                pill.SetStroke(Math.Max(1, UiScale.Px(1)), Color.Argb(selected ? 255 : InkTranslucency.HairlineAlpha,
                     InkTranslucency.StrokeR, InkTranslucency.StrokeG, InkTranslucency.StrokeB));
                 opt.Background = pill;
                 int val = step;
