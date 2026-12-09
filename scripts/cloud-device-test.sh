@@ -134,7 +134,7 @@ dump; AB=$(python3 scripts/tapfind.py "ALLOW" 2>/dev/null || true)
 if [ -n "$AB" ]; then adb shell input tap $AB; sleep 2; echo "TAP[S0]: ALLOW"; fi
 dump; if python3 scripts/tapfind.py "content://" >/dev/null 2>&1; then grn S0 "录制总目录已授权"; else red S0 "目录授权未生效"; fi
 shot 00b-storage-granted
-tap S0 "返回"
+adb shell input keyevent 4; sleep 2  # 返回钮已删（老板令），系统返回逐级回退
 
 # ---------- S1 主页：页签·收藏链路 ----------
 seg S1 "主页：页签·收藏链路"
@@ -198,7 +198,7 @@ adb shell mkdir -p /sdcard/Download/TaoTVRoot/CloudAlbum
 adb shell "printf '#EXTM3U\n#EXTINF:10,\nseg-001.ts\n' > /sdcard/Download/TaoTVRoot/CloudAlbum/playlist.m3u8"
 adb shell dd if=/dev/urandom of=/sdcard/Download/TaoTVRoot/CloudAlbum/seg-001.ts bs=1024 count=512 2>/dev/null
 # 重进合集页刷新实扫
-tap S3 "返回"; tap S3 "合集"
+adb shell input keyevent 4; sleep 2; tap S3 "合集"
 tapo S3 "CloudAlbum" 1
 wait_txt "playlist.m3u8" 5 && grn S3 "种子文件可见" || red S3 "种子文件不可见"
 shot 03-album-files
@@ -255,7 +255,7 @@ seg S4 "录制任务：空态"
 tap S4 "录制任务"
 shot 05-tasks
 find_txt "还没有录制任务" && grn S4 "任务空态" || red S4 "任务空态文案"
-tap S4 "返回"
+adb shell input keyevent 4; sleep 2
 
 # ---------- S5 设置与子页：开关·诊断·子页 ----------
 seg S5 "设置与子页：开关·诊断·子页"
@@ -272,7 +272,7 @@ shot 06a-settings-scrolled
 tapo S5 "运行统计"; shot 06b-stats
 # 运行统计真读验证（2026-12-09 收口：假数据退役——真聚合必含「统计范围」口径行）
 find_txt "统计范围" && grn S5 "运行统计真读" || red S5 "运行统计假数据残留"
-tap S5 "返回"
+adb shell input keyevent 4; sleep 2
 tapo S5 "诊断日志"; shot 06c-diag
 # 运行台账真读验证（同口径聚合文本）
 find_txt "统计范围" && grn S5 "运行台账真读" || red S5 "运行台账假数据残留"
@@ -287,17 +287,17 @@ else red S5 "自诊断网络行缺失"; fi
 find_txt "网络连通" && grn S5 "自诊断真查" || red S5 "自诊断假勾残留"
 tapo S5 "复制日志"
 tapo S5 "清空"; tapo S5 "确认清空"
-tap S5 "返回"
+adb shell input keyevent 4; sleep 2
 tapo S5 "进阶调优"; shot 06f-tune
 # 调优真旋钮验证（2026-12-09 收口：假旋钮退役——真旋钮必有「断流重试次数」行）
 find_txt "断流重试次数" && grn S5 "调优真旋钮" || red S5 "调优假旋钮残留"
-tap S5 "返回"
+adb shell input keyevent 4; sleep 2
 tapo S5 "关于·开源许可"; shot 06g-about
 # 关于页真实版本验证（2026-12-09 收口：不再写死「原型 v0.1」）
 find_txt "版本 " && grn S5 "关于真实版本" || red S5 "关于版本占位残留"
-tap S5 "返回"
+adb shell input keyevent 4; sleep 2
 swipe_down
-tap S5 "返回"
+adb shell input keyevent 4; sleep 2
 
 # ---------- S6 节目单：EPG·预约 ----------
 seg S6 "节目单：EPG·预约"
@@ -324,11 +324,11 @@ dump; BAT=$(python3 scripts/tapfind.py "ALLOW" 2>/dev/null || python3 scripts/ta
 if [ -n "$BAT" ]; then adb shell input tap $BAT; sleep 2; echo "TAPO[S6]: 电池白名单"; fi
 tapo S6 "已预约" 2; shot 07b-guide-booked
 # Run#48 实锤：「录制任务」入口在主页顶栏，当前停在节目单页 → MISS。先返回主页再进录制任务
-tap S6 "返回" 2
+adb shell input keyevent 4; sleep 2
 tap S6 "录制任务" 2
 find_txt "预约中" && grn S6 "预约落账" || { red S6 "预约未落账"; shot diag-S6-after-fail; adb logcat -d | grep -E "TaoTVShell" > shots/logcat-S6.txt 2>&1 || true; adb logcat -d > shots/logcat-S6-full.txt 2>&1 || true; }
 shot 07c-task-booked
-tap S6 "返回"
+adb shell input keyevent 4; sleep 2
 
 # ---------- S7 播放页：进台·真实拉流起播·退出·重复进台 ----------
 seg S7 "播放页：进台·真实拉流起播·退出·重复进台"
