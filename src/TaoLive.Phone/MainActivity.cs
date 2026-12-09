@@ -193,10 +193,6 @@ public partial class MainActivity : Activity
         // base.OnCreate 之后第一件事——启动早期（装配/采集/接线之前）的崩溃也要有网兜，不留无网窗口
         CrashNet.Install(); // 未捕获异常先落日志再放行（崩溃日志页可查可清）
 
-        // 双主题（2026-12-09 老板令「播放页也要都跟着统一，不要外面是白的里面是黑的」）：
-        // 与壳层同读一份主题账，先于 BuildRoot 装载——播放页建树取色即随主题（深=水墨白字/浅=瓷釉黑字）
-        InkTranslucency.LoadTheme(this);
-
         // 持久化设置（vc53 口径）：UI 缩放档 + 后台预热开关 + 进阶调优旋钮，启动装载
         //（缩放档须在 BuildRoot 前就位，全套令牌按档位重算）
         _prefs = GetSharedPreferences("taolive_prefs", FileCreationMode.Private)!;
@@ -1362,7 +1358,7 @@ public partial class MainActivity : Activity
         // 开机到首帧之间露底不再白屏，跟切台一样黑底+延迟亮牌 Loading，首帧出画自动撤；
         // 原「暖宣浅底不露黑」口径废止：真机白屏几秒实锤比黑更难看）
         _root = new FrameLayout(this);
-        _root.SetBackgroundColor(Color.ParseColor(InkTranslucency.RootBackdrop)); // 双主题随动（2026-12-09 老板令「播放页也要跟着统一」）
+        _root.SetBackgroundColor(Color.ParseColor("#2B333B"));
 
         _toastHide = new Java.Lang.Runnable(() =>
         {
@@ -1398,10 +1394,9 @@ public partial class MainActivity : Activity
         // 不渲染（列表开着换台画面黑的根因，vc53 LiveTextureView 优先同口径）；Surface 经
         // SurfaceTexture 自建，挂面仍走会话契约 AttachSurface(IntPtr of Surface)。
         _playerPage = new FrameLayout(this);
-        // 留边底随主题（2026-12-09 老板令「白色主题下播放页出画播放状态，废画面区还是黑色底」）：
-        // 深色保持纯黑与视频黑边融合（2026-11-27 截图令口径不变），浅色改瓷釉浅底不再垫黑；
-        // 常驻读数文字色随主题（TextPrimary），浅底深字可读；亮度条黑区（PositionHud）是另一码事不动
-        _playerPage.SetBackgroundColor(Color.ParseColor(InkTranslucency.PlayerBackdrop));
+        // 老板令 2026-11-27（截图令）：画面四边留边全黑——原透出水墨深底 #2B333B 发灰，
+        // 观感像「没铺满」；播放页垫纯黑，与视频黑边融为一体（根布局水墨底只管开机露底，不动）
+        _playerPage.SetBackgroundColor(Color.Black);
         _videoView = new TextureView(this);
         _playerPage.AddView(_videoView, new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
@@ -1529,7 +1524,7 @@ public partial class MainActivity : Activity
         // vc119 老板令（2026-11-28「改小不是改这么小」）：字形钮（⟳✕ 字符跟字体度量，真机缩成一点沉底）
         // 整体退场，改 BarIconView 几何自绘（Refresh/Close），与控制条图标同风格同盒径 44dp，字形病根根除。
         Android.Graphics.Drawables.Drawable HeaderBtnBg() =>
-            InkTranslucency.OutlineBox(this, 10, InkTranslucency.HairlineAlpha);
+            InkTranslucency.OutlineBox(this, 10, InkTranslucency.FocusStrokeAlpha);
         var listRefresh = new BarIconView(this) { Kind = BarIconView.IconKind.Refresh, Clickable = true, ContentDescription = "刷新频道列表", BoxTextSize = UiScale.Title }; // vc120 肉眼对齐令：跟「频道列表」标题渲染高；vc151：补语义描述
         listRefresh.Background = new Android.Graphics.Drawables.InsetDrawable(HeaderBtnBg(), UiScale.Px(UiScale.BtnTouchPadDp)); // vc120：背景内缩对齐可见盒
         listRefresh.Click += (_, _) => RefreshChannelList();
@@ -1587,9 +1582,9 @@ public partial class MainActivity : Activity
         };
         filterBox.SetSingleLine(true);
         filterBox.SetTextColor(InkTranslucency.TextPrimary(this));
-        filterBox.SetHintTextColor(Color.ParseColor(InkTranslucency.HintColor));
+        filterBox.SetHintTextColor(Color.ParseColor("#8894A0"));
         filterBox.SetBackgroundResource(0); // 去系统下划线底
-        filterBox.Background = InkTranslucency.OutlineBox(this, 10, InkTranslucency.HairlineAlpha); // vc116⑨：全透明+圆角线框（界面元素统一皮）
+        filterBox.Background = InkTranslucency.OutlineBox(this, 10, InkTranslucency.FocusStrokeAlpha); // vc116⑨：全透明+圆角线框（界面元素统一皮）
         filterBox.SetPadding(UiScale.Px(8), UiScale.Px(12), UiScale.Px(8), UiScale.Px(12)); // vc117 令6：内距 8dp 呼吸边（框边 24dp 与全页边线对齐，vc119）
         filterBox.Gravity = GravityFlags.CenterVertical; // 加高后文字垂直居中
         // vc120 老板令（2026-11-28 真机截图拍板「高度对齐+间距放宽」）：筛选框最低高度=列表行高——
@@ -2412,7 +2407,7 @@ public partial class MainActivity : Activity
                 sheet.AddView(lane, new LinearLayout.LayoutParams(-1, -2) { BottomMargin = Dp(2) });
             }
 
-            View OptLine() => new View(this) { Background = new Android.Graphics.Drawables.ColorDrawable(Color.ParseColor(InkTranslucency.LineColor)) };
+            View OptLine() => new View(this) { Background = new Android.Graphics.Drawables.ColorDrawable(Color.ParseColor("#3A444D")) };
             sheet.AddView(OptLine(), new LinearLayout.LayoutParams(-1, Dp(1)) { TopMargin = Dp(6) });
             // 2026-12-02 老板令「全部落实：高度不够滚动条自动出现」：选项区包进封顶滚动容器——
             // 横屏矮高度时选项可滚可达、滚动条溢出期间常驻；封顶 55% 屏高（进阶调优档位弹层同口径），
@@ -2438,8 +2433,8 @@ public partial class MainActivity : Activity
                 var pill = new GradientDrawable();
                 pill.SetCornerRadius(Dp(10));
                 pill.SetColor(Color.Transparent);
-                pill.SetStroke(Math.Max(1, UiScale.Px(1)), Color.Argb(selected ? 255 : InkTranslucency.HairlineAlpha,
-                    InkTranslucency.StrokeR, InkTranslucency.StrokeG, InkTranslucency.StrokeB));
+                pill.SetStroke(Math.Max(1, UiScale.Px(1)), Color.Argb(selected ? 255 : InkTranslucency.FocusStrokeAlpha,
+                    InkTranslucency.PaperR, InkTranslucency.PaperG, InkTranslucency.PaperB));
                 opt.Background = pill;
                 long? capVal = cap;
                 opt.Click += (_, _) =>
@@ -4144,8 +4139,6 @@ public partial class MainActivity : Activity
             _tabViews[i].SetBackgroundColor(active
                 ? Color.ParseColor("#8A3B34") // vc53 StyleTabs：朱砂底
                 : Color.Transparent);
-            // 2026-12-09 看得清令：激活页签朱砂底（深强调色）上白字两主题同口径——原 PaperToken
-            // 浅色取墨黑，黑字落朱砂底对比不足
             _tabViews[i].SetTextColor(Color.ParseColor(active ? "#F7F5EE" : InkTranslucency.TextSecondary));
         }
     }
@@ -5440,14 +5433,6 @@ public partial class MainActivity : Activity
             h.Line.AddView(h.Header);
 
             h.Logo = new ImageView(ctx);
-            // 白底可读衬底（2026-12-09 老板令「白色主题下看不清频道图标」）：播放页频道列表此前没垫衬底
-            //（壳层列表 7481be4 已垫），白底台标贴白瓷面板即糊——与壳层同口径垫水墨墨色小圆角衬底，
-            // 不换主题大方向，浅深两主题下都看得清（台标多为白底设计，深衬底双向可读）
-            var logoChip = new Android.Graphics.Drawables.GradientDrawable();
-            logoChip.SetShape(Android.Graphics.Drawables.ShapeType.Rectangle);
-            logoChip.SetColor(Color.Argb(235, 30, 34, 42)); // 与壳层 InkChip 同源：墨色 92%
-            logoChip.SetCornerRadius(UiScale.Dp(6));
-            h.Logo.Background = logoChip;
             // vc146 尺寸令（老板 2026-11-28 真机「台标尺寸小了点，肉眼应该跟字体一样大」）：
             // 台标高度=台名（UiScale.Item）实测线高（vc120 肉眼对齐口径），宽按 40:28 原比例放大——
             // 原 40×28 基准是裸像素口径（PxScale≈1 时仅 ≈14dp 物理高），比台名字号矮一截，肉眼偏小；
@@ -5460,7 +5445,7 @@ public partial class MainActivity : Activity
             h.Placeholder = new TextView(ctx);
             Style(h.Placeholder, InkTranslucency.TextSecondary, UiScale.Item);
             h.Placeholder.Gravity = GravityFlags.Center;
-            h.Placeholder.SetBackgroundColor(Color.ParseColor(InkTranslucency.PlaceholderColor));
+            h.Placeholder.SetBackgroundColor(Color.ParseColor("#3A4750"));
             h.Line.AddView(h.Placeholder, new LinearLayout.LayoutParams(logoW, logoH) // vc146：与台标同框（#61 尺寸令补漏口径不变）
             { RightMargin = UiScale.Px(16), Gravity = GravityFlags.CenterVertical });
 
@@ -5475,7 +5460,7 @@ public partial class MainActivity : Activity
             h.Line.AddView(h.Num, new LinearLayout.LayoutParams(-2, -2) { Gravity = GravityFlags.CenterVertical });
 
             h.Star = new TextView(ctx) { Gravity = GravityFlags.CenterVertical }; // vc117 令6：收藏点垂直居中
-            Style(h.Star, InkTranslucency.StarColor, UiScale.Item);
+            Style(h.Star, "#F0C563", UiScale.Item);
             InkTranslucency.ApplyReadabilityShadow(h.Star);
             h.Star.SetPadding(0, 0, UiScale.Px(24), 0);
             h.Line.AddView(h.Star, new LinearLayout.LayoutParams(-2, -2) { Gravity = GravityFlags.CenterVertical }); // vc120：布局重力修正（原误挂视图重力仍顶对齐）
@@ -5499,7 +5484,7 @@ public partial class MainActivity : Activity
             var pillBg = new Android.Graphics.Drawables.GradientDrawable();
             pillBg.SetShape(Android.Graphics.Drawables.ShapeType.Rectangle);
             pillBg.SetCornerRadius(UiScale.Px(10));
-            pillBg.SetColor(Color.ParseColor(InkTranslucency.PaperPillBg)); // 纸色 20% 透明底
+            pillBg.SetColor(Color.ParseColor("#33D8E2EC")); // 纸色 20% 透明底
             h.Pill.Background = pillBg;
             h.Pill.SetPadding(UiScale.Px(12), UiScale.Px(2), UiScale.Px(12), UiScale.Px(2));
             var pillLp = new LinearLayout.LayoutParams(-2, -2) { LeftMargin = UiScale.Px(12), Gravity = GravityFlags.CenterVertical };
@@ -5560,7 +5545,7 @@ public partial class MainActivity : Activity
             Style(cell.Name, InkTranslucency.TextSecondary, UiScale.Caption);
             cell.Name.Typeface = Typeface.Default!; // 复用件显式回置，防上一行粗体残留
             cell.Ord.Text = epCur ? $"正播 · 第 {ordinal} 路" : $"第 {ordinal} 路";
-            Style(cell.Ord, epCur ? InkTranslucency.StarColor : InkTranslucency.TextSecondary, UiScale.Caption);
+            Style(cell.Ord, epCur ? "#F0C563" : InkTranslucency.TextSecondary, UiScale.Caption);
             cell.Ord.Typeface = epCur ? Typeface.DefaultBold! : Typeface.Default!; // 复用件显式回置
             cell.Root.Background = null; // 在播不画格级描边（与选中效果分层，双端统一）
         }
@@ -5582,7 +5567,7 @@ public partial class MainActivity : Activity
             {
                 // 分组/空态行：只有标题（vc53 v22 第 15 项：空态行次色平铺，不作分组标题渲染）
                 bool isNote = row.IsNote;
-                Style(h.Header, isNote ? InkTranslucency.TextSecondary : InkTranslucency.IsDark ? "#A9CFEC" : "#3D6E9E", UiScale.Caption);
+                Style(h.Header, isNote ? InkTranslucency.TextSecondary : "#A9CFEC", UiScale.Caption);
                 h.Header.Text = row.Header;
                 h.Header.Visibility = ViewStates.Visible;
                 h.Logo.Visibility = ViewStates.Gone;
@@ -5653,7 +5638,7 @@ public partial class MainActivity : Activity
 
             var isCur = _currentId() == ch.Id;
             h.Name.Text = ch.Name;
-            Style(h.Name, isCur ? InkTranslucency.PaperToken : InkTranslucency.TextSecondary, UiScale.Item);
+            Style(h.Name, isCur ? "#FFFFFF" : InkTranslucency.TextSecondary, UiScale.Item);
             h.Name.Typeface = isCur ? Typeface.DefaultBold! : Typeface.Default!; // 复用件必须显式回置，防上一行粗体残留
             // vc115 D2：当前台改 deep #3D6E9E 描边（原型 .chan-row.current），去棕色 Accent 填充。
             // vc117 令6：描边内收与行内容同边线；vc121 老板拍板方案A（2026-11-28 真机「框线盖到台标」）：
@@ -5676,7 +5661,7 @@ public partial class MainActivity : Activity
             h.Meta.Visibility = ViewStates.Visible;
             // 行副标题（vc113 对照原型 02 节 chan-sub）：当前台「正在看」、其余「直播频道」
             h.Sub.Text = isCur ? "正在看" : "直播频道";
-            Style(h.Sub, isCur ? InkTranslucency.StarColor : InkTranslucency.TextSecondary, UiScale.Caption);
+            Style(h.Sub, isCur ? "#F0C563" : InkTranslucency.TextSecondary, UiScale.Caption);
 
             // 路源标（老板 2026-11-27 20:2x 拍板「元素肯定都要」；vc121 实数令 2026-11-28 05:4x 拍板）：
             // 显示该台实际可用源路数=主源+备援注册表候选+订阅同台源（与播放备援队列 FallbackQueueSource 同口径，
@@ -5691,9 +5676,9 @@ public partial class MainActivity : Activity
             {
                 ChannelHealth.Alive => ("●", "#7ED182"),
                 ChannelHealth.Dead => ("✕", "#E97F7F"),
-                ChannelHealth.Checking => ("●", InkTranslucency.DotIdleColor),
-                _ => ("●", InkTranslucency.DotIdleColor),
-            }; // 2026-12-09 看得清令：检测中/未探灰改主题随动（浅色白底浅灰点看不清）
+                ChannelHealth.Checking => ("●", "#B5C4D0"),
+                _ => ("●", "#A9B7C5"),
+            };
             h.Dot.Text = mark;
             Style(h.Dot, color, UiScale.Caption);
             h.Dot.Visibility = ViewStates.Visible;

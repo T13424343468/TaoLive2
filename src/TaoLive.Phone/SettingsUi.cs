@@ -263,7 +263,7 @@ public partial class MainActivity
             var t = _diagTabs[i];
             bool selected = i == tab;
             t.SetTextColor(selected
-                ? InkTranslucency.TextPrimary(this) // 2026-12-09 浅色白字修：选中页签无底填充，白字改主题随动（浅=墨黑）
+                ? Color.White
                 : Color.ParseColor(InkTranslucency.TextSecondary));
             t.Typeface = selected ? Typeface.DefaultBold! : Typeface.Default!; // vc137 老板令（「统一总列表页那种蓝色」）：选中态对齐总列表当前台口径=白粗体+深蓝指示条
             t.Background = t.HasFocus ? InkTranslucency.FocusDrawable() : new TabIndicatorDrawable(selected); // 选中态底部指示条；焦点高亮优先沿用全局口径
@@ -369,7 +369,7 @@ public partial class MainActivity
         try
         {
             var uri = Android.Net.Uri.Parse(
-                "content://com.android.externalstorage.documents/document/primary:Android/data/" + Application.Context!.PackageName + "/files");
+                "content://com.android.externalstorage.documents/document/primary:Android/data/com.taolive.phone/files");
             try
             {
                 StartActivity(new Intent(Intent.ActionView).SetData(uri).AddFlags(ActivityFlags.NewTask));
@@ -441,12 +441,11 @@ public partial class MainActivity
     // 台账行本身无级别字段，按内容关键词判级（启发式，判级偏保守只影响颜色不影响内容）。
 
     /// <summary>v26 原型级别色：I 信息=原型 azure、W 警告=原型 gold、E 错误=原型 cin。</summary>
-    // 2026-12-09 看得清令：级别色改主题随动令牌（浅色白底原浅蓝/浅金/浅橙看不清），深色原值不动
-    private static string LevelColorInfo => InkTranslucency.LogLevelInfo;
-    private static string LevelColorWarn => InkTranslucency.LogLevelWarn;
-    private static string LevelColorError => InkTranslucency.LogLevelError;
+    private const string LevelColorInfo = "#5E9EDE";
+    private const string LevelColorWarn = "#C9A86A";
+    private const string LevelColorError = "#E07856";
     /// <summary>时间戳灰（比正文 TextSecondary 淡一档，原型 ink3 口径）。</summary>
-    private static string TimestampColor => InkTranslucency.LogTimestampColor;
+    private const string TimestampColor = "#8A97A5";
 
     private static readonly string[] LevelErrorKeywords =
     {
@@ -694,7 +693,7 @@ public partial class MainActivity
             if (w <= 0 || h <= 0) return;
             float density = Resources!.DisplayMetrics!.Density * UiScale.Scale;
             float r = h / 2f;
-            _paint.Color = Checked ? Color.ParseColor("#6FBF8E") : Color.ParseColor(InkTranslucency.LineColor); // 原型 --bam / --line
+            _paint.Color = Checked ? Color.ParseColor("#6FBF8E") : Color.ParseColor("#3A444D"); // 原型 --bam / --line
             canvas.DrawRoundRect(0, 0, w, h, r, r, _paint);
             float inset = 3 * density; // 滑块内距 3dp
             float td = h - 2 * inset;
@@ -733,7 +732,7 @@ public partial class MainActivity
         }
 
         // vc119：分组横线（原型 --line 同色 1dp 全宽，替代原圆角描边框的上下边）
-        View CardLine() => new View(this) { Background = new Android.Graphics.Drawables.ColorDrawable(Color.ParseColor(InkTranslucency.LineColor)) };
+        View CardLine() => new View(this) { Background = new Android.Graphics.Drawables.ColorDrawable(Color.ParseColor("#3A444D")) };
 
         // 行按压反馈（原型 .set-row:active=card-2 底；焦点高亮沿用全局 FocusDrawable）
         void BindPressFeedback(View row)
@@ -759,7 +758,7 @@ public partial class MainActivity
         {
             if (!first)
             {
-                var divider = new View(this) { Background = new Android.Graphics.Drawables.ColorDrawable(Color.ParseColor(InkTranslucency.LineColor)) }; // 原型 --line
+                var divider = new View(this) { Background = new Android.Graphics.Drawables.ColorDrawable(Color.ParseColor("#3A444D")) }; // 原型 --line
                 card.AddView(divider, new LinearLayout.LayoutParams(-1, Dp(1)));
             }
             var row = new LinearLayout(this) { Orientation = Orientation.Horizontal };
@@ -1185,9 +1184,9 @@ public partial class MainActivity
     private void StyleOverlayButton(View b, bool accent = false)
     {
         // accent=改动性按钮（如一键还原默认）：线框与提亮走朱砂；普通按钮走纸白
-        byte cr = accent ? InkTranslucency.AccentR : InkTranslucency.StrokeR;
-        byte cg = accent ? InkTranslucency.AccentG : InkTranslucency.StrokeG;
-        byte cb = accent ? InkTranslucency.AccentB : InkTranslucency.StrokeB;
+        byte cr = accent ? InkTranslucency.AccentR : InkTranslucency.PaperR;
+        byte cg = accent ? InkTranslucency.AccentG : InkTranslucency.PaperG;
+        byte cb = accent ? InkTranslucency.AccentB : InkTranslucency.PaperB;
         GradientDrawable Skin(int strokeAlpha)
         {
             var d = new GradientDrawable();
@@ -1196,7 +1195,7 @@ public partial class MainActivity
             d.SetStroke(Math.Max(1, UiScale.Px(1)), Color.Argb(strokeAlpha, cr, cg, cb)); // vc134 统一换算令：细线也跟档
             return d;
         }
-        var idleBg = Skin(InkTranslucency.HairlineAlpha); // 静默：透明底+细线框（与控制条按钮同口径）
+        var idleBg = Skin(InkTranslucency.FocusStrokeAlpha); // 静默：透明底+细线框（与控制条按钮同口径）
         var focusBg = Skin(255); // 聚焦：强描边
         b.Focusable = true;
         b.Clickable = true;
@@ -1367,7 +1366,7 @@ public partial class MainActivity
     private View DiagHeadBtn(BarIconView.IconKind kind, string desc, Action onClick)
     {
         var icon = new BarIconView(this) { Kind = kind, Clickable = true, ContentDescription = desc, BoxTextSize = UiScale.Title };
-        var idle = InkTranslucency.OutlineBox(this, 10, InkTranslucency.HairlineAlpha); // 静默：中心透明+细描边
+        var idle = InkTranslucency.OutlineBox(this, 10, InkTranslucency.FocusStrokeAlpha); // 静默：中心透明+细描边
         var focus = InkTranslucency.OutlineBox(this, 10, 255); // 聚焦：强描边提亮（按压态同构口径）
         icon.Background = new Android.Graphics.Drawables.InsetDrawable(idle, UiScale.Px(UiScale.BtnTouchPadDp));
         icon.FocusChange += (_, ev) =>
@@ -1431,7 +1430,7 @@ public partial class MainActivity
         overlay.Click += (_, _) => CloseConfirmOverlay(); // 点遮罩=取消
 
         var card = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        card.Background = InkTranslucency.CardBox(this, 12, InkTranslucency.HairlineAlpha); // 实底卡片皮（2026-12-09 老板令「这个询问框好看吗」）：自成一体不透遮罩，圆角 12 对齐浮层卡片口径
+        card.Background = InkTranslucency.OutlineBox(this, 12, InkTranslucency.FocusStrokeAlpha); // 圆角 12 对齐浮层卡片口径
         int pad = Dp(24);
         card.SetPadding(pad, pad, pad, pad);
 
@@ -1735,7 +1734,7 @@ public partial class MainActivity
             {
                 // vc119 老板令（触发点令）：标题与说明整块可点——说明行同样挂弹层，点哪儿都触发
                 var row = new TextView(this) { TextSize = UiScale.Item };
-                row.SetTextColor(Color.ParseColor(InkTranslucency.PaperToken));
+                row.SetTextColor(Color.ParseColor("#F7F5EE"));
                 row.SetPadding(Dp(24), Dp(8), Dp(24), Dp(2)); // vc137 老板令（「每一行元素压缩一点 不要出现滚动条」）：行上下距 12/4→8/2
                 row.Focusable = true;
                 InkTranslucency.ApplyReadabilityShadow(row);
@@ -1751,7 +1750,7 @@ public partial class MainActivity
 
                 // vc120 老板令（2026-11-28「进阶调优那个选项页的横线」）：调优行间横线补回——
                 // vc119「只保留横线」令在此页同样执行走样成全去掉。档位弹层 OptLine 同款口径（#3A444D 1dp 全宽）
-                View TuningLine() => new View(this) { Background = new Android.Graphics.Drawables.ColorDrawable(Color.ParseColor(InkTranslucency.LineColor)) };
+                View TuningLine() => new View(this) { Background = new Android.Graphics.Drawables.ColorDrawable(Color.ParseColor("#3A444D")) };
                 body.AddView(TuningLine(), new LinearLayout.LayoutParams(-1, Dp(1)) { TopMargin = Dp(1) }); // vc137 老板令：横线上距 2→1
 
                 void Refresh() => row.Text = $"{valueText()} ›";
@@ -1765,16 +1764,6 @@ public partial class MainActivity
             // 旋钮⑥口径差修复（方案④，自决=改 UI 说明文案不动内核）：本旋钮实际只喂预防性换源
             // 触发线（弱灌线=min(7s, 档位×0.5s)），起播定位由内核按源窗口自动取最深、
             // 不随此档——原「播放落后」行名与说明误导口径，改「预防性换源灵敏度」如实告知。
-            // 分组（2026-12-09 老板令「同一块的单独成块」）：与壳层调优页同一种排法——断流与换源/后台供流/缓冲水位
-            void AddSection(string title)
-            {
-                var h = new TextView(this) { Text = title, TextSize = UiScale.Caption };
-                h.SetTextColor(Color.ParseColor(InkTranslucency.TextSecondary));
-                InkTranslucency.ApplyReadabilityShadow(h);
-                h.SetPadding(Dp(24), Dp(10), Dp(24), Dp(2));
-                body.AddView(h);
-            }
-            AddSection("断流与换源");
             AddTuningRow("换备线多勤快：越小越勤越抗卡",
                 AdvLagSecSteps,
                 () => $"预防换源灵敏度：{AdvancedTuning.LiveLagSec}",
@@ -1797,7 +1786,6 @@ public partial class MainActivity
                 () => AdvancedTuning.SelfHealFailGate, v => v == AdvancedTuning.DefaultFailGate);
             // 统一发令处饥饿阈值（老板 2026-12-02 拍板「60s/120s 同意且要加旋钮」）：
             // 后台四车道（取票＞探活＞预热＞订阅）排队超过阈值即提到最高后台道插队，防高道常满饿死低道
-            AddSection("后台供流");
             AddTuningRow("探活排队多久提到队头",
                 AdvStarveProbeSteps,
                 () => $"探活插队阈值：{AdvancedTuning.StarveProbeSec} 秒",
@@ -1811,7 +1799,6 @@ public partial class MainActivity
                 v => { AdvancedTuning.Apply(AdvancedTuning.SelfHealFailGate, AdvancedTuning.SelfHealReprobeMs, AdvancedTuning.ListCacheSec, AdvancedTuning.RetryBaseMs, AdvancedTuning.RetryMaxMs, AdvancedTuning.PrefetchWindowSec, AdvancedTuning.LiveLagSec, AdvancedTuning.FailoverCapPerMin, AdvancedTuning.StarveProbeSec, v); PushTuningToRuntime(); },
                 () => AdvancedTuning.StarvePreheatSec, v => v == AdvancedTuning.DefaultStarvePreheatSec);
             // 缓冲三档（老板 2026-12-02 定稿接旋钮）：下发走内核 SetBufferConfigAsync，出厂 7s/30s/120s（老板 12-04 令），上限档含不限制
-            AddSection("缓冲水位");
             AddTuningRow("缓冲攒几秒才出画面",
                 AdvBufStartSteps,
                 () => $"起播水位：{MsSecText(AdvancedTuning.StartWatermarkMs)} 秒",
@@ -1925,7 +1912,7 @@ public partial class MainActivity
             int curVal = cur();
             // vc120 老板令（2026-11-28 真机「选择项的横线被改没了」）：选项行横线补回——vc119「只保留横线」
             // 令在弹层执行成了全去掉，走样。按卡片同款横线口径（#3A444D 1dp 全宽）：组顶线+行间线+底横线收组
-            View OptLine() => new View(this) { Background = new Android.Graphics.Drawables.ColorDrawable(Color.ParseColor(InkTranslucency.LineColor)) };
+            View OptLine() => new View(this) { Background = new Android.Graphics.Drawables.ColorDrawable(Color.ParseColor("#3A444D")) };
             optsCol.AddView(OptLine(), new LinearLayout.LayoutParams(-1, Dp(1)) { TopMargin = Dp(6) }); // 组顶横线
             foreach (var step in steps)
             {
@@ -1946,8 +1933,8 @@ public partial class MainActivity
                 var pill = new GradientDrawable();
                 pill.SetCornerRadius(Dp(10));
                 pill.SetColor(Color.Transparent);
-                pill.SetStroke(Math.Max(1, UiScale.Px(1)), Color.Argb(selected ? 255 : InkTranslucency.HairlineAlpha,
-                    InkTranslucency.StrokeR, InkTranslucency.StrokeG, InkTranslucency.StrokeB));
+                pill.SetStroke(Math.Max(1, UiScale.Px(1)), Color.Argb(selected ? 255 : InkTranslucency.FocusStrokeAlpha,
+                    InkTranslucency.PaperR, InkTranslucency.PaperG, InkTranslucency.PaperB));
                 opt.Background = pill;
                 int val = step;
                 opt.Click += (_, _) =>
