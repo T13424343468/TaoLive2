@@ -424,7 +424,9 @@ public class DeviceIdentity
                 var path = Path.Combine(_dir, "device_guid.txt");
                 if (File.Exists(path)) return _guid = File.ReadAllText(path).Trim();
                 _guid = Guid.NewGuid().ToString("N");
-                File.WriteAllText(path, _guid);
+                // 编码规范整改红2（2026-12-09 老板令「全部整改」）：先写 .tmp 再原子替换，防写一半断电丢标识
+                File.WriteAllText(path + ".tmp", _guid);
+                File.Move(path + ".tmp", path, overwrite: true);
                 return _guid;
             }
         }

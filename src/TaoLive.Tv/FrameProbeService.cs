@@ -191,7 +191,9 @@ public static class FrameProbeService
     {
         try
         {
-            File.WriteAllText(_cachePath, System.Text.Json.JsonSerializer.Serialize(_cache));
+            // 编码规范整改红2（2026-12-09 老板令「全部整改」）：先写 .tmp 再原子替换，防写一半断电留截断账
+            File.WriteAllText(_cachePath + ".tmp", System.Text.Json.JsonSerializer.Serialize(_cache));
+            File.Move(_cachePath + ".tmp", _cachePath, overwrite: true);
         }
         catch { /* 写盘失败下轮再写 */ }
     }

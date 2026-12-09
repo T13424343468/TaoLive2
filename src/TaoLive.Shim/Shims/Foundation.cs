@@ -352,8 +352,10 @@ public class WatchTimeLedger
                 copy = new Dictionary<string, long>(_totals);
                 _dirty = false;
             }
-            File.WriteAllText(Path.Combine(_dir, "watch_time.json"),
-                System.Text.Json.JsonSerializer.Serialize(copy));
+            // 编码规范整改红2（2026-12-09 老板令「全部整改」）：先写 .tmp 再原子替换，防写一半断电留截断账
+            var tmpPath = Path.Combine(_dir, "watch_time.json.tmp");
+            File.WriteAllText(tmpPath, System.Text.Json.JsonSerializer.Serialize(copy));
+            File.Move(tmpPath, Path.Combine(_dir, "watch_time.json"), overwrite: true);
         }
         catch { /* 落盘失败下轮再试 */ }
     }
@@ -420,8 +422,10 @@ public class SwitchAffinityLedger
                 copy = new Dictionary<string, Dictionary<string, int>>(_edges);
                 _dirty = false;
             }
-            File.WriteAllText(Path.Combine(_dir, "switch_affinity.json"),
-                System.Text.Json.JsonSerializer.Serialize(copy));
+            // 编码规范整改红2（2026-12-09 老板令「全部整改」）：先写 .tmp 再原子替换，防写一半断电留截断账
+            var tmpPath = Path.Combine(_dir, "switch_affinity.json.tmp");
+            File.WriteAllText(tmpPath, System.Text.Json.JsonSerializer.Serialize(copy));
+            File.Move(tmpPath, Path.Combine(_dir, "switch_affinity.json"), overwrite: true);
         }
         catch { /* 落盘失败下轮再试 */ }
     }
