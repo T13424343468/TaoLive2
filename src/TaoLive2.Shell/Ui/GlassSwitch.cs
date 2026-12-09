@@ -81,8 +81,8 @@ public sealed class GlassSwitch : View
     {
         if (canvas is null) return;
         float r = _trackH / 2f;
-        // 轨道：开=品牌蓝，关=浅灰（与打磨二轮色板一致）
-        _track.Color = InkGlass.Col(_pos > 0.5f ? InkGlass.Azure : unchecked((int)0xFFD5DAE1));
+        // 轨道：开=品牌蓝，关=随主题（浅色浅灰 / 深色墨灰，双主题 2026-12-09 反馈批）
+        _track.Color = InkGlass.Col(_pos > 0.5f ? InkGlass.Azure : InkGlass.IsDark ? unchecked((int)0xFF3A3F46) : unchecked((int)0xFFD5DAE1));
         _track.SetStyle(Paint.Style.Fill);
         canvas.DrawRoundRect(0, 0, _trackW, _trackH, r, r, _track);
         // 圆钮：白瓷，轻投影，随 _pos 滑动

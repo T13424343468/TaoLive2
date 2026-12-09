@@ -85,6 +85,8 @@ public partial class MainActivity : Activity
     private bool _watchdogRunning;
     private bool _watchdogStopped;
     private long _lastVideoFrameAtMs;   // #75 音画同出兜底：最近一次视频帧单调时刻（0=尚未出过帧）
+    private bool _surfaceAttachConfirmed; // 挂面守卫：本台输出面已确认出画（帧节拍/首帧沿置真，换台/换面清零）
+    private long _surfaceGuardSinceMs = System.Environment.TickCount64; // 挂面守卫：起算时刻（换台/换面重置，满窗未见出画即补挂）
     private int _stallRebuildCount;     // #75：同源快速重建连续计数（有帧即清账，2 次封顶切线路）
     private int _silentReviveCount;     // 断流终态静默续命计数（老板令 2026-12-03：出画后有水断流内部代点「立即重试」；Playing/换台清账，封顶对齐「断流重试次数」旋钮）
     private static int SilentReviveCap => MainPlaybackManager.SelfHealMaxAttempts; // 与判据/提示同账：断流重试次数旋钮（默认不限制，哨兵 0=不封顶）
@@ -429,6 +431,7 @@ public partial class MainActivity : Activity
             {
                 if (_manager.Current is not { } c || !ReferenceEquals(c.Kernel, kernel)) return;
                 _gateDot = GateDotState.Opened;
+                _surfaceAttachConfirmed = true; // 挂面守卫：首帧真渲染=输出面在班实锤
             });
             kernel.ErrorOccurred += (_, _) => _main.Post(() =>
             {
@@ -473,6 +476,7 @@ public partial class MainActivity : Activity
                     return;
                 }
                 _lastVideoFrameAtMs = System.Environment.TickCount64; // #75 音画同出兜底：视频帧活着，账随帧走
+                _surfaceAttachConfirmed = true; // 挂面守卫：帧节拍在跳=输出面在班实锤（帧回调只认当前会话内核）
                 _zeroFrameSinceMs = null; // vc160 刀②⑤：帧活着，首帧宽限账清
                 _stallRebuildCount = 0; // vc178：真帧到达才清重建递进账（原在守卫窗口分支清，被「介入即重置」自清死锁，递进永远「第 1 次」）
                 // vc160 刀④：帧判器事件驱动记账（换台/换线清零在 SwitchToCurrent/换线钩子）
@@ -1856,6 +1860,8 @@ public partial class MainActivity : Activity
         var ch = _channels[_currentIndex];
         WatchSeal(); // 观看时长记账（刀三）：换台即封上一段账（账本口径=真实观看时长）
         _lastVideoFrameAtMs = System.Environment.TickCount64; // #75：换台即续账，防旧台陈帧误触只出声兜底
+        _surfaceAttachConfirmed = false; // 挂面守卫：换台清出画确认账，新台未见出画前守卫在班
+        _surfaceGuardSinceMs = System.Environment.TickCount64;
         _zeroFrameSinceMs = null; // vc160 刀②⑤：换台清首帧宽限账，新台重新起算
         _stallRebuildCount = 0;
         _silentReviveCount = 0; // 换台清静默续命账（新台重新起算，旧台续命账不带入）
@@ -1929,6 +1935,7 @@ public partial class MainActivity : Activity
             _loadingText.Visibility = ViewStates.Gone;
         }
         _loadingPanel.Visibility = ViewStates.Visible;
+        UpdateVeilSuppression(); // 浮层透字治理（2026-12-09 反馈批）：抽屉开着切台时遮罩立即让位
     }
 
     private void HideSwitchVeil()
@@ -1944,7 +1951,7 @@ public partial class MainActivity : Activity
         StopVeilCountdown();
         var runnable = new Java.Lang.Runnable(() =>
         {
-            if (_loadingPanel.Visibility != ViewStates.Visible) return; // 遮罩已撤：倒计时随亡
+            if (_loadingPanel.Visibility == ViewStates.Gone) return; // 遮罩已撤：倒计时随亡（让位隐形不撤账，倒计时照走）
             if (_veilAwaitingReveal)
             {
                 // #73 修：等待出画才刷倒计时；未到 Playing 前只续拍（字样保持「正在连接 X」不闪断）
@@ -2039,6 +2046,30 @@ public partial class MainActivity : Activity
         _scrim.Visibility = need ? ViewStates.Visible : ViewStates.Gone;
         UpdateEmptyPillSuppression(); // vc122 审查修（轻微）：有浮层在位时空态胶囊让位，不再透底压面板标题
         UpdatePersistentReadoutVisibility(); // vc153：列表/设置面板开关即重判常驻读数显隐
+        UpdateVeilSuppression(); // 浮层透字治理（2026-12-09 反馈批）：抽屉/面板开合即重判换台遮罩让位
+    }
+
+    /// <summary>浮层透字治理（2026-12-09 反馈批「遮罩文字透过抽屉成重影」）：换台遮罩底是不透明水墨，
+    /// 抽屉/设置面板是透光水墨（vc111 令）——遮罩亮着时开浮层，遮罩文字透过面板成重影。
+    /// 浮层在位即让遮罩让位（隐形不撤账、倒计时照走），全收后仍在待出画则回场；保 vc111 半透明观感不动底色。</summary>
+    private bool _veilSuppressed;
+    private void UpdateVeilSuppression()
+    {
+        if (_loadingPanel is null) return;
+        bool windowOpen = _listOpen || _settingsPanelOpen;
+        if (windowOpen)
+        {
+            if (_loadingPanel.Visibility == ViewStates.Visible)
+            {
+                _loadingPanel.Visibility = ViewStates.Invisible; // 让位不撤账：_veilAwaitingReveal 原样保留
+                _veilSuppressed = true;
+            }
+        }
+        else if (_veilSuppressed)
+        {
+            _veilSuppressed = false;
+            if (_veilAwaitingReveal) _loadingPanel.Visibility = ViewStates.Visible; // 仍在待出画：回场继续亮
+        }
     }
 
     /// <summary>空态胶囊让位（vc122 审查修）：面板/抽屉/子页是透底水墨，空态胶囊垫在下面会透出来
@@ -2135,6 +2166,8 @@ public partial class MainActivity : Activity
         _textureSurface?.Release();
         _textureSurface = new Surface(texture);
         _zeroFrameSinceMs = null; // vc160 刀②⑤：挂面清首帧宽限账（surface 重建宽限，出画重新起算）
+        _surfaceAttachConfirmed = false; // 挂面守卫：新面未见出画，重新起算
+        _surfaceGuardSinceMs = System.Environment.TickCount64;
         AttachSurfaceIfShown();
     }
 
@@ -2144,6 +2177,7 @@ public partial class MainActivity : Activity
         _manager.Current?.DetachSurface();
         _textureSurface?.Release();
         _textureSurface = null;
+        _surfaceAttachConfirmed = false; // 挂面守卫：面已不在，出画确认账清零
         return true;
     }
 
@@ -3346,6 +3380,7 @@ public partial class MainActivity : Activity
                 if (_watchdogStopped) return; // OnDestroy 后停泵（闪退镜黄⑦）：不泄漏 Activity
                 // 抽屉开着画面也在播：自救泵跟会话走，不跟面板键位走（vc53 画面常驻口径）
                 PumpAudioOnlyGuard(); // #75 音画同出兜底：播放中 5 秒零视频帧即介入（内核 READY 态看门狗覆盖不到）
+                PumpSurfaceGuard(); // 挂面守卫（2026-12-09 反馈批「出音不出画」自愈）：起播满窗未见出画即补挂输出面
                 PumpBitrateCap(); // 画质档位（接线4）：换源对账+智能档信号喂账（3 秒拍同口径）
                 Pump();
             }, 3000);
@@ -3359,6 +3394,25 @@ public partial class MainActivity : Activity
                 PumpWeakGuard();
             }, 1000);
         }
+    }
+
+    /// <summary>挂面守卫（2026-12-09 反馈批「出音不出画」自愈兜底，3 秒泵节拍内调）：
+    /// 会话在播、输出面在手、人在播放页，起播满 10 秒仍未见出画（帧节拍/首帧沿均未确认）→ 补挂输出面。
+    /// 两树渲染路径逐字节一致、静态对比无法定位根因——真机最可疑=挂面沿丢失（ShowPlayer/OnTextureAvailable
+    /// 两个挂面点抢在会话存在之前挂空后无人补）。补挂幂等（AttachSurface 重复调无害），自愈+台账落账双收；
+    /// 补挂后重新起算，仍未出画 10 秒后再补，不连发；真零帧断供仍交只出声兜底递进，本守卫不掺和。</summary>
+    private void PumpSurfaceGuard()
+    {
+        if (_surfaceAttachConfirmed) return;
+        if (_isBackgrounded) return;
+        if (!_onPlayerPage || _textureSurface is null) return;
+        if (_manager.Current is not { } cur
+            || cur.State is not (PlaybackState.Playing or PlaybackState.Buffering)
+            || cur.CurrentChannel is null) return;
+        if (System.Environment.TickCount64 - _surfaceGuardSinceMs < 10_000) return;
+        _surfaceGuardSinceMs = System.Environment.TickCount64;
+        CrashNet.Record("[挂面守卫] 起播未见出画，补挂输出面（出音不出画自愈）");
+        AttachSurfaceIfShown();
     }
 
     // —— 系统返回手势兜底（vc142 老板令「任何页面 系统的返回手势都应该可以回到上一级或者关闭」：

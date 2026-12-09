@@ -42,9 +42,10 @@ public sealed class HlsRecorder
     /// <summary>
     /// 录制主流程：连流（重试 3 次换源交调用方）→ 循环抓新分片落盘 → 到点停录 → 裁剪出产物。
     /// 返回（产物清单句柄, 实际码率 bps, 已录秒数）；取消/异常上抛交调度器记账。
+    /// onTrimStart：进裁剪沿回调（任务页「裁剪中」态亮出，2026-12-09 反馈批：停录到出产物之间不再黑箱）。
     /// </summary>
     public async Task<(string ManifestHandle, long BitrateBps, long RecordedSec)> RecordAsync(
-        string playlistUrl, long startEpoch, long endEpoch, CancellationToken ct)
+        string playlistUrl, long startEpoch, long endEpoch, CancellationToken ct, Action? onTrimStart = null)
     {
         var sessionTag = $"rec_{DateTime.Now:yyyyMMdd_HHmmss}";
         // 先连后录（PRD 4.2）：宁可早连多录——调用方在 st−提前量即进本流程
@@ -116,6 +117,7 @@ public sealed class HlsRecorder
 
         // 事后裁剪（PRD 4.4）：按 EPG [st, et] 截取分片区间重写清单；PDT 对齐优先，
         // 无 PDT 按分片落盘墙钟推算（±数秒误差，PRD 精度声明口径）
+        onTrimStart?.Invoke(); // 进裁剪沿：任务页「裁剪中」态亮出（反馈批：停录到出产物不再黑箱）
         var trimmed = TrimSegments(segs, startEpoch, endEpoch);
         var manifestName = $"{sessionTag}.m3u8";
         WriteManifest(manifestName, trimmed);

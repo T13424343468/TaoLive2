@@ -37,14 +37,15 @@ public class RecForegroundService : Service
     {
         try
         {
-            var rec = ledger.All.FirstOrDefault(t => t.State == RecTaskEntity.Recording);
+            var rec = ledger.All.FirstOrDefault(t => t.State == RecTaskEntity.Recording || t.State == RecTaskEntity.Trimming);
             var intent = new Intent(ctx, typeof(RecForegroundService));
             if (rec is null)
             {
                 ctx.StopService(intent);
                 return;
             }
-            intent.PutExtra(ExtraTitle, "正在录制：" + rec.Program);
+            bool trimming = rec.State == RecTaskEntity.Trimming; // 裁剪期前台服务保持在班（进程不能撤，撤了裁剪就断）
+            intent.PutExtra(ExtraTitle, (trimming ? "正在裁剪：" : "正在录制：") + rec.Program);
             intent.PutExtra(ExtraText, $"{rec.ChannelName} · 进度 {ProgressOf(rec)}%");
             if (OperatingSystem.IsAndroidVersionAtLeast(26))
                 ctx.StartForegroundService(intent);
@@ -52,7 +53,8 @@ public class RecForegroundService : Service
                 ctx.StartService(intent);
             // 通知内容刷新（服务已在班时经通知管理器直刷，不重入 StartForeground）
             var nm = ctx.GetSystemService(Context.NotificationService) as NotificationManager;
-            nm?.Notify(NotifyId, BuildNotification("正在录制：" + rec.Program, $"{rec.ChannelName} · 进度 {ProgressOf(rec)}%", ProgressOf(rec)));
+            nm?.Notify(NotifyId, BuildNotification((trimming ? "正在裁剪：" : "正在录制：") + rec.Program,
+                $"{rec.ChannelName} · 进度 {ProgressOf(rec)}%", ProgressOf(rec)));
         }
         catch { /* 通知失败不拖垮录制 */ }
     }

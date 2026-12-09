@@ -70,9 +70,11 @@ public static class Catalog
             "地方台" => ChannelCat.City,
             _ => ChannelCat.Overseas
         };
-        if (tab == "央视") // 央视页签含 CGTN 与 CCTV 开头专项台缀后（源码口径）
-                return DeadLast(all.Where(c => c.Cat == ChannelCat.Cctv || c.Cat == ChannelCat.Cgtn ||
-                    (c.Cat == ChannelCat.Special && c.Name.StartsWith("CCTV"))).ToList());
+        if (tab == "央视") // 央视页签=Cctv+Cgtn（常规版 2026-12-03 老板令口径：专项台全部归海外，不再按 CCTV 前缀拆）
+                return DeadLast(all.Where(c => c.Cat == ChannelCat.Cctv || c.Cat == ChannelCat.Cgtn).ToList());
+        if (tab == "海外") // 海外页签=Overseas+Special（常规版口径「海外可以加，专项也放进海外」：
+            // 专项台 CETV1/BBC One/NHK World/百视通 全部落此——此前只认 Overseas，专项台落空=主页海外空）
+                return DeadLast(all.Where(c => c.Cat == ChannelCat.Overseas || c.Cat == ChannelCat.Special).ToList());
         if (tab == "地方台") // 地方台含自有源（经济生活等）
                 return DeadLast(all.Where(c => c.Cat == ChannelCat.City ||
                     (c.Cat == ChannelCat.Provincial && !c.Name.EndsWith("卫视"))).ToList());

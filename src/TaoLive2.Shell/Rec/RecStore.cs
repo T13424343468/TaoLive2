@@ -15,7 +15,7 @@ public sealed class RecTaskEntity
     public long StartEpoch { get; set; }              // 节目开始（Unix 秒，EPG st）
     public long EndEpoch { get; set; }                // 节目结束（Unix 秒，EPG et）
     public string Album { get; set; } = "默认合集";    // 合集（=总目录下子目录名）
-    public string State { get; set; } = Booked;       // 预约中/录制中/已完成/已停止
+    public string State { get; set; } = Booked;       // 预约中/录制中/裁剪中/已完成/已停止
     public string FailReason { get; set; } = "";      // 失败/停止原因（PRD 4.7 逐字注明）
     public string FilePath { get; set; } = "";        // 产物（本地 m3u8 清单路径或 SAF 文档名）
     public bool FilePathIsSaf { get; set; }           // 产物落位方式（SAF tree URI / 直连路径）
@@ -25,6 +25,7 @@ public sealed class RecTaskEntity
 
     public const string Booked = "预约中";
     public const string Recording = "录制中";
+    public const string Trimming = "裁剪中";
     public const string Done = "已完成";
     public const string Stopped = "已停止";
 

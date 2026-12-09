@@ -65,6 +65,14 @@ public sealed class RecScheduler
                 t.State = RecTaskEntity.Booked;   // 进程被杀：会话已不在，回预约中待重调度
                 ledger.Persist();
             }
+            if (t.State == RecTaskEntity.Trimming)
+            {
+                // 进程被杀于裁剪期：原始分片全保留（裁剪无损），产物清单未写完=不可续裁，如实记账
+                t.State = RecTaskEntity.Stopped;
+                t.FailReason = "进程重启中断裁剪（原始分片保留）";
+                ledger.Persist();
+                Trace($"[录制] 重启恢复：裁剪中断 {t.Program}");
+            }
             if (t.State == RecTaskEntity.Booked && t.EndEpoch + RecPrefs.LagSec < now)
             {
                 t.State = RecTaskEntity.Stopped;
@@ -88,12 +96,13 @@ public sealed class RecScheduler
                 var now = DateTimeOffset.Now.ToUnixTimeSeconds();
                 var ledger = _ledger;
 
-                // 录制中任务推进（进度/到点停录由会话自身收口，这里只对账卡死会话）
-                foreach (var t in ledger.All.Where(t => t.State == RecTaskEntity.Recording))
+                // 录制中/裁剪中任务推进（进度/到点停录由会话自身收口，这里只对账卡死会话）
+                foreach (var t in ledger.All.Where(t => t.State == RecTaskEntity.Recording || t.State == RecTaskEntity.Trimming))
                 {
                     if (_active.ContainsKey(t.Id)) continue;
-                    // 会话账不在（进程重启恢复漏网）：回预约中
-                    t.State = RecTaskEntity.Booked;
+                    // 会话账不在（进程重启恢复漏网）：录制中回预约中；裁剪中不可续裁如实记账
+                    t.State = t.State == RecTaskEntity.Trimming ? RecTaskEntity.Stopped : RecTaskEntity.Booked;
+                    if (t.State == RecTaskEntity.Stopped) t.FailReason = "裁剪会话丢失（原始分片保留）";
                     ledger.Persist();
                 }
 
@@ -139,7 +148,13 @@ public sealed class RecScheduler
                 var storage = RecStorage.Open(_ctx) ?? throw new IOException("录制总目录未设置");
                 var albumHandle = storage.EnsureAlbum(t.Album);
                 var recorder = new HlsRecorder(storage, albumHandle, headers, Trace);
-                var (manifest, bitrate, recordedSec) = await recorder.RecordAsync(url, t.StartEpoch, t.EndEpoch, cts.Token).ConfigureAwait(false);
+                var (manifest, bitrate, recordedSec) = await recorder.RecordAsync(url, t.StartEpoch, t.EndEpoch, cts.Token,
+                    onTrimStart: () =>
+                    {
+                        // 进裁剪沿（2026-12-09 反馈批）：任务页「裁剪中」态亮出，停录到出产物不再黑箱
+                        t.State = RecTaskEntity.Trimming;
+                        ledger.Persist();
+                    }).ConfigureAwait(false);
                 t.State = RecTaskEntity.Done;
                 t.FilePath = manifest;
                 t.FilePathIsSaf = storage.IsSaf;

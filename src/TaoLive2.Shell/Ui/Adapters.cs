@@ -15,10 +15,11 @@ public sealed class ChannelAdapter : BaseAdapter<object>
 {
     private sealed class Holder : Java.Lang.Object
     {
-        public TextView Logo = default!, Num = default!, Star = default!, Name = default!, Sub = default!;
-        public ImageView LogoImg = default!;
+        public TextView Logo = default!, Num = default!, Name = default!, Sub = default!;
+        public ImageView LogoImg = default!, Star = default!; // 星标矢量图标（老板令「软件内图标」）
         public LinearLayout LiveBox = default!;
-        public TextView LiveDot = default!, LiveName = default!, GuideBtn = default!;
+        public TextView LiveDot = default!, LiveName = default!;
+        public ImageView GuideBtn = default!; // 节目单矢量图标钮
         public Channel? Ch;
         public int Pos;   // 当前绑定行号（视图复用，拖动拿行必须跟绑定走）
     }
@@ -62,7 +63,7 @@ public sealed class ChannelAdapter : BaseAdapter<object>
     public string EmptyText => _getTab() switch
     {
         "收藏" => "收藏夹是空的，长按频道可收藏",
-        "海外" => "「海外」页签暂无频道（源码分类已建，海外台待并源批接入；非 CCTV 开头的专项台归此页签）。",
+        "海外" => "「海外」页签暂无频道（专项台与海外台均归此页签，源库未灌入时不硬造）。",
         _ => "该分类暂无频道",
     };
 
@@ -167,8 +168,7 @@ public sealed class ChannelAdapter : BaseAdapter<object>
             ho.Logo.Text = dead ? "" : ch.Name[..1].ToString();
         }
         ho.Num.Text = ch.Num.ToString("D3");
-        ho.Star.Text = fav ? "★" : "☆";
-        ho.Star.SetTextColor(InkGlass.Col(fav ? InkGlass.Gold : InkGlass.Ink3));
+        SetStar(ho.Star, fav); // 矢量星标（老板令「软件内图标」）
         ho.Name.Text = ch.Name;
         ho.Sub.Text = dead ? "无信号" : $"{ch.Sources.Length}路";
         ho.LiveBox.Visibility = dead ? ViewStates.Gone : ViewStates.Visible;
@@ -260,11 +260,12 @@ public sealed class ChannelAdapter : BaseAdapter<object>
         numLp.MarginEnd = (int)InkGlass.Dp(_ctx, 6);
         row.AddView(holder.Num, numLp);
 
-        // 星标
-        holder.Star = new TextView(_ctx) { Text = "☆", TextSize = UiScale.Sp(16) };
-        holder.Star.SetTextColor(InkGlass.Col(InkGlass.Ink3));
-        holder.Star.SetPadding((int)InkGlass.Dp(_ctx, 2), 0, (int)InkGlass.Dp(_ctx, 8), 0);
-        row.AddView(holder.Star);
+        // 星标（矢量图标：实心=已收藏金色，空心=未收藏次色）
+        holder.Star = new ImageView(_ctx);
+        SetStar(holder.Star, false);
+        var starLp = new LinearLayout.LayoutParams((int)InkGlass.Dp(_ctx, 18), (int)InkGlass.Dp(_ctx, 18));
+        starLp.MarginEnd = (int)InkGlass.Dp(_ctx, 8);
+        row.AddView(holder.Star, starLp);
 
         // 台名块：台名 + N路副标题
         var cn = new LinearLayout(_ctx) { Orientation = Orientation.Vertical };
@@ -295,12 +296,23 @@ public sealed class ChannelAdapter : BaseAdapter<object>
         liveLp.MarginEnd = (int)InkGlass.Dp(_ctx, 6);
         row.AddView(holder.LiveBox, liveLp);
 
-        // 节目单图标钮（行尾双入口：点行=播放，行尾节目单=进节目单）
-        holder.GuideBtn = new TextView(_ctx) { Text = "☰", TextSize = UiScale.Sp(18), Gravity = GravityFlags.Center };
-        holder.GuideBtn.SetTextColor(InkGlass.Col(InkGlass.Azure));
+        // 节目单图标钮（行尾双入口：点行=播放，行尾节目单=进节目单；矢量图标）
+        holder.GuideBtn = new ImageView(_ctx);
+        var gd = _ctx.Resources!.GetDrawable(Resource.Drawable.ic_menu, _ctx.Theme)!.Mutate()!;
+        gd.SetTint(InkGlass.Col(InkGlass.Azure));
+        holder.GuideBtn.SetImageDrawable(gd);
+        holder.GuideBtn.SetScaleType(ImageView.ScaleType.FitCenter);
         var gLp = new LinearLayout.LayoutParams((int)InkGlass.Dp(_ctx, 34), (int)InkGlass.Dp(_ctx, 34));
         row.AddView(holder.GuideBtn, gLp);
         return row;
+    }
+
+    /// <summary>星标图标切换（矢量图标版）：实心=已收藏金色，空心=未收藏次色。</summary>
+    private void SetStar(ImageView iv, bool fav)
+    {
+        var d = _ctx.Resources!.GetDrawable(fav ? Resource.Drawable.ic_star_filled : Resource.Drawable.ic_star_outline, _ctx.Theme)!.Mutate()!;
+        d.SetTint(InkGlass.Col(fav ? InkGlass.Gold : InkGlass.Ink3));
+        iv.SetImageDrawable(d);
     }
 }
 
@@ -382,8 +394,8 @@ public sealed class GuideAdapter : BaseAdapter<Epg.Item>
             h.Range.SetPadding(0, (int)InkGlass.Dp(_ctx, 2), 0, 0);
 
             h.Btns = new LinearLayout(_ctx) { Orientation = Orientation.Horizontal };
-            h.Play = MakeBtn("▶ 立即播放");
-            h.Book = MakeBtn("⏰ 预约录制");
+            h.Play = MakeBtn(Resource.Drawable.ic_play, "立即播放"); // 矢量图标（老板令「软件内图标」）
+            h.Book = MakeBtn(Resource.Drawable.ic_rec, "预约录制");
             h.Btns.AddView(h.Play);
             h.Btns.AddView(h.Book);
 
@@ -406,17 +418,23 @@ public sealed class GuideAdapter : BaseAdapter<Epg.Item>
         h.Play.Visibility = showPlay ? ViewStates.Visible : ViewStates.Gone;
         h.Book.Visibility = showBook ? ViewStates.Visible : ViewStates.Gone;
         bool booked = _isBooked(it);
-        h.Book.Text = booked ? "已预约" : "⏰ 预约录制";
+        h.Book.Text = booked ? "已预约" : "预约录制";
         return row;
     }
 
     /// <summary>节目卡操作钮（老板令「看看还有没有类似的问题」：系统老式 Button 退场——默认阴影/最小尺寸与玻璃胶囊不搭，
-    /// 改 TextView 玻璃胶囊，与壳 Pill 同一套材质）。</summary>
-    private TextView MakeBtn(string text)
+    /// 改 TextView 玻璃胶囊，与壳 Pill 同一套材质；矢量图标前缀随文字色）。</summary>
+    private TextView MakeBtn(int iconRes, string text)
     {
         var b = new TextView(_ctx) { Text = text };
         b.SetTextSize(Android.Util.ComplexUnitType.Sp, UiScale.Sp(12));
         b.SetTextColor(InkGlass.Col(InkGlass.Azure));
+        var d = _ctx.Resources!.GetDrawable(iconRes, _ctx.Theme)!.Mutate()!;
+        d.SetTint(InkGlass.Col(InkGlass.Azure));
+        int s = (int)InkGlass.Dp(_ctx, 13);
+        d.SetBounds(0, 0, s, s);
+        b.SetCompoundDrawables(d, null, null, null);
+        b.CompoundDrawablePadding = (int)InkGlass.Dp(_ctx, 4);
         b.Background = InkGlass.Rippled(_ctx, InkGlass.GlassPill(_ctx, 8), 8);
         b.SetPadding((int)InkGlass.Dp(_ctx, 12), (int)InkGlass.Dp(_ctx, 4), (int)InkGlass.Dp(_ctx, 12), (int)InkGlass.Dp(_ctx, 4));
         var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent);

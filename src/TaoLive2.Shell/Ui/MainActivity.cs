@@ -54,6 +54,8 @@ public class MainActivity : Activity
         base.OnCreate(savedInstanceState);
         // 老板令「尺寸不能写死，按设备屏幕尺寸换算」：首启装载屏幕比例项（常规版 UiScale vc117 口径），先于一切界面构建
         UiScale.EnsureLoaded(this);
+        // 双主题（2026-12-09 老板令）：先装载主题账再建树——页面建树取色即随主题（深=水墨白字/浅=瓷釉黑字）
+        InkGlass.LoadTheme(this);
         _channels = Catalog.Build();
         ChannelLogos.Init(this);
         // 收藏两套账合并（老板令）：与播放页同一 SharedPreferences「favorites」，favorites.json 旧账一次性迁移
@@ -72,11 +74,11 @@ public class MainActivity : Activity
         InkGlass.ApplyPorcelainBackdrop(_root);
         SetContentView(_root, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
 
-        // 状态栏融入瓷底（界面打磨 2026-12-08）：浅瓷色+深色图标；35+ 系统强制边到边，透明栏自然透出瓷底
+        // 状态栏融入主题底（双主题 2026-12-09 老板令）：浅瓷色+深色图标 / 水墨深底+浅色图标；35+ 系统强制边到边，透明栏自然透出主题底
         // 注意：InsetsController 依赖 DecorView，须在 SetContentView 之后取（Run#18 崩溃实锤）
         if (!OperatingSystem.IsAndroidVersionAtLeast(35))
-            Window!.SetStatusBarColor(InkGlass.Col(unchecked((int)0xFFF2F1ED)));
-        if (OperatingSystem.IsAndroidVersionAtLeast(30))
+            Window!.SetStatusBarColor(InkGlass.Col(InkGlass.IsDark ? unchecked((int)0xFF17191D) : unchecked((int)0xFFF2F1ED)));
+        if (OperatingSystem.IsAndroidVersionAtLeast(30) && !InkGlass.IsDark)
             Window!.InsetsController!.SetSystemBarsAppearance(
                 (int)Android.Views.WindowInsetsControllerAppearance.LightStatusBars,
                 (int)Android.Views.WindowInsetsControllerAppearance.LightStatusBars);
@@ -261,9 +263,9 @@ public class MainActivity : Activity
     }
 
     /// <summary>图标钮（老板令「统一用图标按钮」）：图标+文字横排玻璃胶囊，同 Pill 材质；色随调用方（破坏性操作朱红）。</summary>
-    private TextView IconPill(string icon, string label, Action onClick, int color)
+    private TextView IconPill(int iconRes, string label, Action onClick, int color)
     {
-        var b = Text(icon + " " + label, 12, color);
+        var b = IconLabel(iconRes, label, 12, color);
         b.SetPadding((int)InkGlass.Dp(this, 10), (int)InkGlass.Dp(this, 6), (int)InkGlass.Dp(this, 10), (int)InkGlass.Dp(this, 6));
         b.Background = InkGlass.Rippled(this, InkGlass.GlassPill(this, 10), 10);
         var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent);
@@ -271,6 +273,44 @@ public class MainActivity : Activity
         b.LayoutParameters = lp;
         b.Click += (_, _) => onClick();
         return b;
+    }
+
+    /// <summary>纯图标钮（老板令「软件内图标」：字符图标全退役）：走带钮等无文字场景，同 Pill 材质。</summary>
+    private TextView IconOnlyPill(int iconRes, Action onClick)
+    {
+        var b = IconLabel(iconRes, "", 12, InkGlass.Ink2);
+        b.SetPadding((int)InkGlass.Dp(this, 10), (int)InkGlass.Dp(this, 6), (int)InkGlass.Dp(this, 10), (int)InkGlass.Dp(this, 6));
+        b.Background = InkGlass.Rippled(this, InkGlass.GlassPill(this, 10), 10);
+        var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent);
+        lp.MarginEnd = (int)InkGlass.Dp(this, 8);
+        b.LayoutParameters = lp;
+        b.Click += (_, _) => onClick();
+        return b;
+    }
+
+    /// <summary>矢量图标视图（老板令「软件内图标」：字符图标全退役）：tint 随调用方，尺寸随 dp。</summary>
+    private ImageView IconView(int iconRes, int color, float dpSize)
+    {
+        var iv = new ImageView(this);
+        var d = Resources!.GetDrawable(iconRes, Theme)!.Mutate()!;
+        d.SetTint(InkGlass.Col(color));
+        iv.SetImageDrawable(d);
+        int s = (int)InkGlass.Dp(this, dpSize);
+        iv.LayoutParameters = new LinearLayout.LayoutParams(s, s) { Gravity = GravityFlags.CenterVertical };
+        return iv;
+    }
+
+    /// <summary>图标+文字（矢量图标版）：图标随文字色，替代字符前缀。</summary>
+    private TextView IconLabel(int iconRes, string label, float sizeSp, int color, bool bold = false)
+    {
+        var tv = Text(label, sizeSp, color, bold: bold);
+        var d = Resources!.GetDrawable(iconRes, Theme)!.Mutate()!;
+        d.SetTint(InkGlass.Col(color));
+        int s = (int)InkGlass.Dp(this, sizeSp <= 13 ? 13 : 15);
+        d.SetBounds(0, 0, s, s);
+        tv.SetCompoundDrawables(d, null, null, null);
+        tv.CompoundDrawablePadding = (int)InkGlass.Dp(this, 4);
+        return tv;
     }
 
     private LinearLayout GlassCard()
@@ -312,13 +352,27 @@ public class MainActivity : Activity
         top.SetGravity(GravityFlags.CenterVertical);
         top.SetPadding((int)InkGlass.Dp(this, 14), (int)InkGlass.Dp(this, 10), (int)InkGlass.Dp(this, 14), (int)InkGlass.Dp(this, 8));
         top.Background = InkGlass.GlassBar(this);
-        top.AddView(Text("TaoTV", 19, InkGlass.Ink, bold: true));
-        top.AddView(Text(" 2.0", 19, InkGlass.Azure, bold: true));
+        // 双主题切换入口（2026-12-09 老板拍板「主题直接用图标和软件名切换」）：顶栏 TaoTV 名字+图标即开关，
+        // 点一下切主题——深色软件名白字、浅色软件名黑字（随 InkGlass 主题随动色自动换色）；落盘后整体重建换装
+        var brand = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        brand.SetGravity(GravityFlags.CenterVertical);
+        brand.SetPadding(0, (int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 4));
+        brand.Background = InkGlass.RippleOnly(this, 8);
+        brand.AddView(Text("TaoTV", 19, InkGlass.Ink, bold: true));
+        brand.AddView(Text(" 2.0", 19, InkGlass.Azure, bold: true));
+        brand.Click += (_, _) =>
+        {
+            bool toDark = !InkGlass.IsDark;
+            InkGlass.SetDark(this, toDark);
+            ShowToast(this, toDark ? "已切换深色主题" : "已切换浅色主题");
+            Recreate(); // 页面建树时取色：整体重建即全套换装（播放页深色水墨不动）
+        };
+        top.AddView(brand);
         var space = new View(this);
         top.AddView(space, new LinearLayout.LayoutParams(0, 1, 1f));
-        top.AddView(FuncEntry("⏺", "录制任务", () => Show("tasks")));
-        top.AddView(FuncEntry("▤", "合集", () => Show("albums")));
-        top.AddView(FuncEntry("⚙", "设置", () => Show("settings")));
+        top.AddView(FuncEntry(Resource.Drawable.ic_rec, "录制任务", () => Show("tasks")));
+        top.AddView(FuncEntry(Resource.Drawable.ic_albums, "合集", () => Show("albums")));
+        top.AddView(FuncEntry(Resource.Drawable.ic_settings, "设置", () => Show("settings")));
         page.AddView(top, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
         RegisterSafeBar(top, 10, 14, 14); // 孔区避让：顶栏让开状态栏/挖孔（2026-12-09 老板令）
         RegisterSafeBottom(page);
@@ -328,10 +382,10 @@ public class MainActivity : Activity
         tabsRow.SetPadding((int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 6), (int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 6));
         tabsRow.Background = InkGlass.GlassBar(this);
         var tabViews = new List<TextView>();
-        var icons = new Dictionary<string, string> { ["全部"] = "☰", ["收藏"] = "★", ["央视"] = "▣", ["卫视"] = "▦", ["地方台"] = "◈", ["海外"] = "✦" };
+        var tabIcons = new Dictionary<string, int> { ["全部"] = Resource.Drawable.ic_menu, ["收藏"] = Resource.Drawable.ic_star_filled, ["央视"] = Resource.Drawable.ic_tv, ["卫视"] = Resource.Drawable.ic_live_tv, ["地方台"] = Resource.Drawable.ic_place, ["海外"] = Resource.Drawable.ic_globe };
         foreach (var t in new[] { "全部", "收藏", "央视", "卫视", "地方台", "海外" })
         {
-            var tv = Text(icons[t] + " " + t, 13, InkGlass.Ink2);
+            var tv = IconLabel(tabIcons[t], t, 13, InkGlass.Ink2);
             tv.Gravity = GravityFlags.Center;
             tv.SetPadding(0, (int)InkGlass.Dp(this, 8), 0, (int)InkGlass.Dp(this, 8));
             string tabName = t;
@@ -379,13 +433,13 @@ public class MainActivity : Activity
     }
 
     /// <summary>功能入口（老板令改横排：图标左文字右，一行铺开不再上下叠；录制任务角标=账本真实待办数，账变即刷）。</summary>
-    private View FuncEntry(string icon, string label, Action onClick)
+    private View FuncEntry(int iconRes, string label, Action onClick)
     {
         var box = new FrameLayout(this);
         var inner = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         inner.SetGravity(GravityFlags.Center);
         inner.SetPadding((int)InkGlass.Dp(this, 10), (int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 10), (int)InkGlass.Dp(this, 4));
-        inner.AddView(Text(icon, 14, InkGlass.Azure, bold: true));
+        inner.AddView(IconView(iconRes, InkGlass.Azure, 15));
         inner.AddView(Text(label, 12, InkGlass.Ink2));
         inner.Background = InkGlass.RippleOnly(this, 12);
         inner.Click += (_, _) => onClick();
@@ -417,7 +471,7 @@ public class MainActivity : Activity
     private void UpdateBadge()
     {
         if (!_badges.TryGetValue("录制任务", out var bd)) return;
-        int n = _ledger.All.Count(t => t.State is RecTaskEntity.Booked or RecTaskEntity.Recording);
+        int n = _ledger.All.Count(t => t.State is RecTaskEntity.Booked or RecTaskEntity.Recording or RecTaskEntity.Trimming);
         bd.Text = n.ToString();
         bd.Visibility = n > 0 ? ViewStates.Visible : ViewStates.Gone;
     }
@@ -429,6 +483,9 @@ public class MainActivity : Activity
             bool on = tv.Text!.EndsWith(_tab);
             tv.SetTextColor(InkGlass.Col(on ? InkGlass.Azure : InkGlass.Ink2));
             tv.Paint!.FakeBoldText = on;
+            // 图标随选中态同色（矢量图标随文字色，老板令「软件内图标」）
+            var dd = tv.GetCompoundDrawables()[0];
+            dd?.SetTint(InkGlass.Col(on ? InkGlass.Azure : InkGlass.Ink2));
             // 界面打磨：选中页签玻璃胶囊底（未选中透明）
             tv.Background = on ? InkGlass.Rippled(this, InkGlass.GlassPill(this, 999f), 999f) : null;
         }
@@ -490,6 +547,10 @@ public class MainActivity : Activity
         _guideSub!.Text = sub;
         _guideEmpty!.Visibility = ViewStates.Gone;
         ((GuideAdapter)_guideList!.Adapter!).SetItems(items);
+        // 进页默认定位到正播条目（2026-12-09 反馈批：进节目单要手动划半天才能找到正播行）——
+        // 条目自带 IsLive 标记，定位首个正播行；缓存路径先灌后显，Post 一拍等布局落地再滚
+        int liveIdx = items.FindIndex(i => i.IsLive);
+        if (liveIdx > 0) _guideList!.Post(() => _guideList.SmoothScrollToPosition(liveIdx));
     }
 
     private View BuildGuide()
@@ -1024,9 +1085,9 @@ public class MainActivity : Activity
         {
             var btns = new LinearLayout(this) { Orientation = Orientation.Horizontal };
             // 图标钮统一（老板令「统一用图标按钮」）：拷贝/文件夹/垃圾桶，玻璃胶囊同材质；清空破坏性操作用朱红区分
-            btns.AddView(IconPill("⧉", "复制日志", CopyLog, InkGlass.Azure));
-            btns.AddView(IconPill("▤", "打开目录", () => ShowToast(this, "日志目录：" + Application.Context!.FilesDir!.AbsolutePath), InkGlass.Azure));
-            btns.AddView(IconPill("🗑︎", "清空", ClearLog, unchecked((int)0xFFB03A2E)));
+            btns.AddView(IconPill(Resource.Drawable.ic_copy, "复制日志", CopyLog, InkGlass.Azure));
+            btns.AddView(IconPill(Resource.Drawable.ic_folder, "打开目录", () => ShowToast(this, "日志目录：" + Application.Context!.FilesDir!.AbsolutePath), InkGlass.Azure));
+            btns.AddView(IconPill(Resource.Drawable.ic_trash, "清空", ClearLog, unchecked((int)0xFFB03A2E)));
             body.AddView(btns);
             body.AddView(Gap(8));
 
@@ -1136,7 +1197,7 @@ public class MainActivity : Activity
             int booked = 0, rec = 0, done = 0;
             foreach (var t in all)
             {
-                if (t.State == RecTaskEntity.Booked || t.State == RecTaskEntity.Recording) booked++;
+                if (t.State == RecTaskEntity.Booked || t.State == RecTaskEntity.Recording || t.State == RecTaskEntity.Trimming) booked++;
                 if (t.State == RecTaskEntity.Recording) rec++;
                 if (t.State == RecTaskEntity.Done) done++;
             }
@@ -1218,7 +1279,7 @@ public class MainActivity : Activity
 
     private View BuildTasks()
     {
-        return PageShell("录制任务", "预约中 / 录制中 / 已完成 / 已停止", body =>
+        return PageShell("录制任务", "预约中 / 录制中 / 裁剪中 / 已完成 / 已停止", body =>
         {
             _tasksBody = body;
             RenderTasks();
@@ -1231,7 +1292,8 @@ public class MainActivity : Activity
         if (body is null) return;
         body.RemoveAllViews();
         var ordered = _ledger.All
-            .OrderBy(t => t.State == RecTaskEntity.Recording ? 0 : t.State == RecTaskEntity.Booked ? 1 : t.State == RecTaskEntity.Done ? 2 : 3)
+            .OrderBy(t => t.State == RecTaskEntity.Recording ? 0 : t.State == RecTaskEntity.Trimming ? 1
+                : t.State == RecTaskEntity.Booked ? 2 : t.State == RecTaskEntity.Done ? 3 : 4)
             .ThenBy(t => t.State == RecTaskEntity.Booked ? t.StartEpoch : 0)
             .ThenByDescending(t => t.EndEpoch)
             .ToList();
@@ -1245,7 +1307,7 @@ public class MainActivity : Activity
             body.AddView(TaskCard(t));
             body.AddView(Gap());
         }
-        body.AddView(Text("四态齐全；失败原因逐字注明（如空间不足）；即将录制的任务置顶。", 12, InkGlass.Ink3));
+        body.AddView(Text("五态齐全；失败原因逐字注明（如空间不足）；即将录制/正在裁剪的任务置顶。", 12, InkGlass.Ink3));
     }
 
     private LinearLayout TaskCard(RecTaskEntity t)
@@ -1258,6 +1320,7 @@ public class MainActivity : Activity
         int stColor = t.State switch
         {
             RecTaskEntity.Recording => unchecked((int)0xFF2E7D32),
+            RecTaskEntity.Trimming => unchecked((int)0xFF0A6CFF),
             RecTaskEntity.Booked => unchecked((int)0xFFB7791F),
             RecTaskEntity.Done => unchecked((int)0xFF0A6CFF),
             _ => unchecked((int)0xFF767676),
@@ -1265,8 +1328,9 @@ public class MainActivity : Activity
         r1.AddView(Text(t.State, 12, stColor, bold: true));
         card.AddView(r1);
         card.AddView(Text($"{t.ChannelName} · {st:MM-dd HH:mm}-{et:HH:mm} · 预计 {FmtBytes(t.EstimateBytes())}", 12, InkGlass.Ink2));
-        if (t.State == RecTaskEntity.Recording)
+        if (t.State is RecTaskEntity.Recording or RecTaskEntity.Trimming)
         {
+            // 进度口径：已录时长÷节目时长（裁剪中冻结在停录进度，附「正在裁剪」说明，不再黑箱）
             int pct = (int)Math.Clamp(100.0 * t.RecordedSec / Math.Max(1, t.EndEpoch - t.StartEpoch), 0, 100);
             var barBg = new LinearLayout(this) { Orientation = Orientation.Horizontal, Background = InkGlass.GlassPill(this, 4) };
             var fill = new View(this) { Background = InkGlass.PrimaryPill(this, 4) };
@@ -1276,7 +1340,9 @@ public class MainActivity : Activity
             barLp.TopMargin = (int)InkGlass.Dp(this, 8);
             card.AddView(barBg, barLp);
             long free = RecStorage.Open(this)?.FreeBytes() ?? 0;
-            card.AddView(Text($"已录 {t.RecordedSec / 60} 分钟 · 剩余空间 {FmtBytes(free)}", 12, InkGlass.Ink3));
+            card.AddView(Text(t.State == RecTaskEntity.Trimming
+                ? $"已录 {t.RecordedSec / 60} 分钟 · 正在裁剪产物…（按节目时段截取，原始分片保留）"
+                : $"已录 {t.RecordedSec / 60} 分钟 · 剩余空间 {FmtBytes(free)}", 12, InkGlass.Ink3));
         }
         if (t.State == RecTaskEntity.Done && t.FilePath.Length > 0)
             card.AddView(Text($"{t.Album} · {Path.GetFileName(t.FilePath)}", 12, InkGlass.Ink3));
@@ -1297,6 +1363,7 @@ public class MainActivity : Activity
             RecTaskEntity.Recording => Pill("停止录制", () => ShowSheet("停止录制",
                 new[] { $"确认停止 · {t.Program}（已录部分保留）" },
                 _ => { RecScheduler.I.StopTask(t.Id); AfterLedgerChange(); })),
+            RecTaskEntity.Trimming => null, // 裁剪中秒级收口：无操作钮（停止/删除都等终态）
             RecTaskEntity.Done => Pill("查看文件", () => Show("albums")),
             _ => Pill("删除任务单", () => ShowSheet("删除任务单",
                 new[] { "确认删除（录制文件保留原位）" },
@@ -1385,7 +1452,7 @@ public class MainActivity : Activity
         var head = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         head.SetGravity(GravityFlags.CenterVertical);
         head.Background = InkGlass.RippleOnly(this, 12); // 界面打磨：合集头按压涟漪（点=展开/收起）
-        head.AddView(Text("▤", 18, InkGlass.Azure), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent) { RightMargin = (int)InkGlass.Dp(this, 10) });
+        head.AddView(IconView(Resource.Drawable.ic_albums, InkGlass.Azure, 18), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent) { RightMargin = (int)InkGlass.Dp(this, 10) });
         var lb = new LinearLayout(this) { Orientation = Orientation.Vertical };
         lb.AddView(Text(a.Name, 16, InkGlass.Ink, bold: true));
         lb.AddView(Text($"{playables.Count} 个录制 · {FmtBytes(bytes)}", 12, InkGlass.Ink3));
@@ -1421,7 +1488,7 @@ public class MainActivity : Activity
             fi.AddView(Text(f.Name, 13, InkGlass.Ink));
             fi.AddView(Text(FmtBytes(f.Bytes), 11, InkGlass.Ink3));
             fr.AddView(fi, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
-            var del = Text("🗑", 13, InkGlass.Ink3);
+            var del = IconView(Resource.Drawable.ic_trash, InkGlass.Ink3, 14);
             del.SetPadding((int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 6), (int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 6));
             del.Background = InkGlass.RippleOnly(this, 8);
             del.Click += (_, _) => ShowSheet("删除录制文件", new[] { $"确认删除 · {f.Name}" }, _ =>
@@ -1430,7 +1497,7 @@ public class MainActivity : Activity
                 RenderAlbums();
             });
             fr.AddView(del);
-            var play = Text("▶", 14, InkGlass.Azure, bold: true);
+            var play = IconView(Resource.Drawable.ic_play, InkGlass.Azure, 16); // 矢量图标（老板令「软件内图标」）
             play.SetPadding((int)InkGlass.Dp(this, 12), (int)InkGlass.Dp(this, 6), (int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 6));
             play.Background = InkGlass.RippleOnly(this, 8);
             int fileIndex = idx;
@@ -1472,7 +1539,7 @@ public class MainActivity : Activity
     private IExoPlayer? _player;
     private TextureView? _video;
     private FrameLayout? _screen;
-    private TextView? _bigPlay;
+    private ImageView? _bigPlay;
     private TextView? _posLabel;
     private TextView? _speedLabel;
     private TextView? _recTitle;
@@ -1501,8 +1568,7 @@ public class MainActivity : Activity
             _video = new TextureView(this);
             _video.Visibility = ViewStates.Gone;
             _screen.AddView(_video, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
-            _bigPlay = Text("▶", 30, InkGlass.Paper, bold: true);
-            _bigPlay.Gravity = GravityFlags.Center;
+            _bigPlay = IconView(Resource.Drawable.ic_play, InkGlass.Paper, 44); // 矢量图标（老板令「软件内图标」）
             _bigPlay.Click += (_, _) => TogglePlay();
             _screen.AddView(_bigPlay, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Center));
             body.AddView(_screen, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, (int)InkGlass.Dp(this, 200)));
@@ -1511,9 +1577,9 @@ public class MainActivity : Activity
             var ctrl = new LinearLayout(this) { Orientation = Orientation.Horizontal };
             ctrl.SetGravity(GravityFlags.CenterVertical);
             ctrl.SetPadding(0, (int)InkGlass.Dp(this, 8), 0, 0);
-            ctrl.AddView(Pill("⏮", () => StepFile(-1)));
-            ctrl.AddView(Pill("⏪", () => Seek(-10)));
-            ctrl.AddView(Pill("⏩", () => Seek(10)));
+            ctrl.AddView(IconOnlyPill(Resource.Drawable.ic_skip_prev, () => StepFile(-1))); // 矢量图标（老板令「软件内图标」）
+            ctrl.AddView(IconOnlyPill(Resource.Drawable.ic_rewind, () => Seek(-10)));
+            ctrl.AddView(IconOnlyPill(Resource.Drawable.ic_forward, () => Seek(10)));
             _posLabel = Text("0:00:00", 12, InkGlass.Ink2);
             ctrl.AddView(_posLabel);
             var bar = new LinearLayout(this) { Orientation = Orientation.Horizontal, Background = InkGlass.GlassPill(this, 3) };
@@ -1547,12 +1613,12 @@ public class MainActivity : Activity
             var info = GlassCard();
             _recTitle = Text("未选择文件", 14, InkGlass.Ink, bold: true);
             info.AddView(_recTitle);
-            _recSub = Text("到「合集」页点录制文件的 ▶ 播放", 12, InkGlass.Ink3);
+            _recSub = Text("到「合集」页点录制文件的播放钮播放", 12, InkGlass.Ink3);
             info.AddView(_recSub);
             body.AddView(info);
             body.AddView(Gap(8));
             var acts = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-            acts.AddView(Pill("✎ 重命名", () => { if (_recName.Length == 0) { ShowToast(this, "先选一个文件"); return; } PromptText("重命名文件", _recName, name =>
+            acts.AddView(IconPill(Resource.Drawable.ic_edit, "重命名", () => { if (_recName.Length == 0) { ShowToast(this, "先选一个文件"); return; } PromptText("重命名文件", _recName, name =>
             {
                 try
                 {
@@ -1566,8 +1632,8 @@ public class MainActivity : Activity
                     RenderAlbums();
                 }
                 catch (Exception ex) { ShowToast(this, "重命名失败：" + ex.Message); }
-            }); }));
-            acts.AddView(Pill("🗑 删除", () =>
+            }); }, InkGlass.Azure));
+            acts.AddView(IconPill(Resource.Drawable.ic_trash, "删除", () =>
             {
                 if (_recName.Length == 0) { ShowToast(this, "先选一个文件"); return; }
                 ShowSheet("删除录制文件", new[] { $"确认删除 · {_recName}" }, _ =>
@@ -1576,10 +1642,10 @@ public class MainActivity : Activity
                     ReleasePlayer();
                     _recName = "";
                     _recTitle!.Text = "未选择文件";
-                    _recSub!.Text = "到「合集」页点录制文件的 ▶ 播放";
+                    _recSub!.Text = "到「合集」页点录制文件的播放钮播放";
                     RenderAlbums();
                 });
-            }));
+            }, unchecked((int)0xFFB03A2E))); // 破坏性操作朱红区分
             body.AddView(acts);
             body.AddView(Gap(8));
             body.AddView(Text("全屏态手势：左半屏上下滑=亮度 · 右半屏上下滑=音量 · 横滑=快进快退 · 单击=控制栏 · 双击=播放/暂停 · 长按=3倍速", 12, InkGlass.Ink3));
@@ -1626,7 +1692,7 @@ public class MainActivity : Activity
             p.Volume = _muted ? 0f : 1f;
             _player = p;
             _video!.Visibility = ViewStates.Visible;
-            _bigPlay!.Text = "⏸";
+            SetBigPlayIcon(true);
             StartTick();
             // 续播（真实记忆：rec_resume 按文件名落位置）
             var prefs = GetSharedPreferences("rec_resume", FileCreationMode.Private)!;
@@ -1645,11 +1711,20 @@ public class MainActivity : Activity
         }
     }
 
+    /// <summary>大钮图标切换（矢量图标版）：playing=true 显暂停，否则显播放。</summary>
+    private void SetBigPlayIcon(bool playing)
+    {
+        if (_bigPlay is null) return;
+        var d = Resources!.GetDrawable(playing ? Resource.Drawable.ic_pause : Resource.Drawable.ic_play, Theme)!.Mutate()!;
+        d.SetTint(InkGlass.Col(InkGlass.Paper));
+        _bigPlay.SetImageDrawable(d);
+    }
+
     private void TogglePlay()
     {
-        if (_player is null) { ShowToast(this, "到「合集」页点录制文件的 ▶ 播放"); return; }
-        if (_player.IsPlaying) { _player.Pause(); _bigPlay!.Text = "▶"; }
-        else { _player.Play(); _bigPlay!.Text = "⏸"; }
+        if (_player is null) { ShowToast(this, "到「合集」页点录制文件的播放钮播放"); return; }
+        if (_player.IsPlaying) { _player.Pause(); SetBigPlayIcon(false); }
+        else { _player.Play(); SetBigPlayIcon(true); }
     }
 
     private void ReleasePlayer()
@@ -1657,12 +1732,12 @@ public class MainActivity : Activity
         if (_player is null) return;
         try { _player.Release(); } catch { /* 释放失败不挡壳 */ }
         _player = null;
-        if (_bigPlay is not null) _bigPlay.Text = "▶";
+        SetBigPlayIcon(false);
     }
 
     private void StepFile(int delta)
     {
-        if (_recQueue.Count == 0) { ShowToast(this, "到「合集」页点录制文件的 ▶ 播放"); return; }
+        if (_recQueue.Count == 0) { ShowToast(this, "到「合集」页点录制文件的播放钮播放"); return; }
         int next = (_recIndex + delta + _recQueue.Count) % _recQueue.Count;
         _recIndex = next;
         LoadRecFile();
