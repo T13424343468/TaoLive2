@@ -360,9 +360,17 @@ public sealed class ChannelAdapter : BaseAdapter<object>
             // 布局坐标原点在视图内边距之后：视图系基线=PaddingTop+行基线（主题带内边距时漏加即整体偏高）
             float baseline = text.PaddingTop + layout.GetLineBaseline(0); // 首行真实基线（视图顶为原点，含内边距与字面顶留白）
             var glyph = new Android.Graphics.Rect();
+            // 代表字量心（2026-12-09 老板令「绿点和其右侧元素没有对齐」）：整串并集墨迹框会被回退字体
+            // 字符（如 ⟳）抬高中心——圆点对的是正文汉字的视觉中心，不是混排并集。取文案首个 CJK 字
+            // 实测（EPG 未同步提示「⟳ 节目单…」跳过 ⟳ 取「节」），无 CJK 退「节」兜底，量心不随
+            // 文案字符集漂移（纯西文节目名同口径）。
             var probe = text.Text;
             if (string.IsNullOrEmpty(probe)) probe = "节";
-            text.Paint.GetTextBounds(probe, 0, probe.Length, glyph); // 实测实际文案字面框（相对基线）
+            int cjk = -1;
+            for (int i = 0; i < probe.Length; i++)
+                if (probe[i] >= 0x4E00 && probe[i] <= 0x9FFF) { cjk = i; break; }
+            var probeChar = cjk >= 0 ? probe[cjk].ToString() : "节";
+            text.Paint.GetTextBounds(probeChar, 0, probeChar.Length, glyph); // 代表字字面框（相对基线）
             float opticalCenter = baseline + (glyph.Top + glyph.Bottom) / 2f;
             dot.TranslationY = opticalCenter - text.Height / 2f;
         }

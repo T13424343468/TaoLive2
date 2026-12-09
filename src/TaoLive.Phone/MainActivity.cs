@@ -466,12 +466,20 @@ public partial class MainActivity : Activity
             kernel.FrameTick += (_, _) => _main.Post(() =>
             {
                 if (_manager.Current is not { } c || !ReferenceEquals(c.Kernel, kernel)) return;
-                if (_gateDot != GateDotState.Faulted) return;
-                if (++_gateDotRecoverStreak >= 3)
+                if (_gateDot == GateDotState.Faulted)
                 {
-                    _gateDot = GateDotState.Opened; // 画面恢复连续出帧，自动翻回绿（六条拍板令）
-                    _gateDotRecoverStreak = 0;
+                    if (++_gateDotRecoverStreak >= 3)
+                    {
+                        _gateDot = GateDotState.Opened; // 画面恢复连续出帧，自动翻回绿（六条拍板令）
+                        _gateDotRecoverStreak = 0;
+                    }
+                    return;
                 }
+                // 帧节拍在跳=真出画实锤（与遮罩撤牌 VeilFrameTick 同一事实源），攒流灰即翻绿——
+                // 2026-12-09 老板令「播放页的点没绿」实锤：首帧沿与纹理沿在个别真机全哑而帧节拍活着，
+                // 画面已出、水位25秒、圆点滞灰；攒流灰不再只等首帧沿。
+                _gateDot = GateDotState.Opened;
+                _gateDotRecoverStreak = 0;
             });
         }
 
@@ -3340,6 +3348,7 @@ public partial class MainActivity : Activity
                     if (!_listOpen) UpdateEpgClock(); // 控制条节目名行秒级跟刷（2026-11-27 第10条：底部节目单条已拆）
                     PumpStandbyWater(); // vc160 刀③：热备 1 秒拍读数（状态变化才打点）
                     PumpCellularAssist(); // 多源叠加加速：蜂窝辅助按水位档出手/退下（定稿条 3，手机专属）
+                    ProbeGateDot(); // 出画像素探针：三条沿全哑的最后事实源（2026-12-09 老板令「播放页的点没绿」）
                 }
                 PumpWater();
             }, 250);
@@ -3347,6 +3356,57 @@ public partial class MainActivity : Activity
     }
 
     private long _waterPumpBeats; // vc160 刀③：水位泵拍计数（%4=1 秒节流拍）
+
+    // —— 出画像素探针（2026-12-09 老板令「播放页的点没绿」）——————————————————
+    // 首帧沿/纹理沿/帧节拍沿在个别真机上可能全哑而画面在走（22:52 实锤：画面已出、水位25秒、圆点滞灰）。
+    // 探针是端上最终事实源：闸未开（攒流灰）期间每秒取一帧在屏位图降采样签名，连续两拍内容不同=
+    // 帧在流=真出画，圆点翻绿停探；遮罩待撤一并撤牌（与 VeilFrameTick 同口径）。画面冻结不误翻：
+    // 内容不变签名相同，攒流灰保持，交给守卫/失败终态接管。取帧失败放行（探针是兜底不是闸）。
+    private long? _probeLastSig;
+    private int _probeDiffStreak;
+
+    private void ProbeGateDot()
+    {
+        if (_gateDot != GateDotState.Accumulating) { _probeLastSig = null; _probeDiffStreak = 0; return; }
+        long? sig = SampleScreenSignature();
+        if (sig is null) return;
+        bool changed = _probeLastSig is { } prev && prev != sig;
+        _probeDiffStreak = changed ? _probeDiffStreak + 1 : 0;
+        _probeLastSig = sig;
+        if (_probeDiffStreak < 2) return;
+        _gateDot = GateDotState.Opened; // 连续两拍画面在变=帧在流=真出画实锤
+        _probeLastSig = null;
+        _probeDiffStreak = 0;
+        if (!_veilAwaitingReveal) return;
+        _veilAwaitingReveal = false;
+        var elapsedMs = System.Environment.TickCount64 - _switchAtMs;
+        if (elapsedMs is > 200 and < 60_000)
+            RevealEtaMs = RevealEtaMs * 0.7 + elapsedMs * 0.3; // 指数均值自校准（与 VeilFrameTick 同口径）
+        HideSwitchVeil();
+    }
+
+    /// <summary>在屏帧签名（探针用）：取 TextureView 当前帧缩到 16×16 逐像素折 FNV 签名
+    /// （ContentCertify 在屏取帧同款像素访问）。空图/异常返回 null 放行。</summary>
+    private long? SampleScreenSignature()
+    {
+        try
+        {
+            using var bmp = _videoView.Bitmap;
+            if (bmp is null || bmp.Width <= 0 || bmp.Height <= 0) return null;
+            using var small = Android.Graphics.Bitmap.CreateScaledBitmap(bmp, 16, 16, false);
+            if (small is null) return null;
+            var pixels = new int[256];
+            small.GetPixels(pixels, 0, 16, 0, 0, 16, 16);
+            long h = 1469598103934665603L;
+            foreach (var p in pixels)
+            {
+                int gray = (((p >> 16) & 0xFF) * 299 + ((p >> 8) & 0xFF) * 587 + (p & 0xFF) * 114) / 1000;
+                h = (h ^ gray) * 1099511628211L;
+            }
+            return h;
+        }
+        catch { return null; }
+    }
 
     /// <summary>蜂窝辅助泵（多源叠加加速定稿条 3，手机专属）：水位秒泵同一拍喂水位账，
     /// 按「供水不足出手 / WiFi 缓过来退下」滞回口径驱动。无蜂窝能力整条链路旁路（兼容性）。</summary>
