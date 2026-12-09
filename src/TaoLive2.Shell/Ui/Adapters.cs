@@ -18,7 +18,8 @@ public sealed class ChannelAdapter : BaseAdapter<object>
         public TextView Logo = default!, Num = default!, Name = default!, Sub = default!;
         public ImageView LogoImg = default!, Star = default!; // 星标矢量图标（老板令「软件内图标」）
         public LinearLayout LiveBox = default!;
-        public TextView LiveDot = default!, LiveName = default!;
+        public View LiveDot = default!; // 绿点改固定尺寸圆点控件（2026-12-09 老板令「绿点和右侧文字还是没对齐」）
+        public TextView LiveName = default!;
         public ImageView GuideBtn = default!; // 节目单矢量图标钮
         public Channel? Ch;
         public int Pos;   // 当前绑定行号（视图复用，拖动拿行必须跟绑定走）
@@ -291,14 +292,21 @@ public sealed class ChannelAdapter : BaseAdapter<object>
         holder.LiveBox = new LinearLayout(_ctx) { Orientation = Orientation.Horizontal };
         holder.LiveBox.SetGravity(GravityFlags.CenterVertical);
         holder.LiveBox.BaselineAligned = false;
-        holder.LiveDot = new TextView(_ctx) { Text = "●", TextSize = UiScale.Sp(9) };
-        holder.LiveDot.SetTextColor(InkGlass.Col(unchecked((int)0xFF2E7D32)));
-        holder.LiveDot.SetPadding(0, 0, (int)InkGlass.Dp(_ctx, 4), 0);
+        // 对齐修（2026-12-09 老板令「绿点和右侧文字还是没对齐」）：字符点「●」的视觉中心跟字体度量走
+        // （9sp 行框里字符偏上半格），怎么设对齐都有半拍误差——改固定尺寸圆形色块控件，随 LiveBox
+        // 垂直居中物理对中，与节目名、行尾节目单钮同一水平线，任何字体主题下都不漂
+        holder.LiveDot = new View(_ctx);
+        var dotBg = new Android.Graphics.Drawables.GradientDrawable();
+        dotBg.SetShape(Android.Graphics.Drawables.ShapeType.Oval);
+        dotBg.SetColor(Android.Graphics.Color.ParseColor("#2E7D32"));
+        holder.LiveDot.Background = dotBg;
+        var dotLp = new LinearLayout.LayoutParams((int)InkGlass.Dp(_ctx, 7), (int)InkGlass.Dp(_ctx, 7));
+        dotLp.MarginEnd = (int)InkGlass.Dp(_ctx, 5);
+        holder.LiveBox.AddView(holder.LiveDot, dotLp);
         holder.LiveName = new TextView(_ctx) { TextSize = UiScale.Sp(13) };
         holder.LiveName.SetTextColor(InkGlass.Col(InkGlass.Ink2));
         holder.LiveName.SetSingleLine(true);
         holder.LiveName.Ellipsize = Android.Text.TextUtils.TruncateAt.End;
-        holder.LiveBox.AddView(holder.LiveDot);
         holder.LiveBox.AddView(holder.LiveName);
         var liveLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1.2f);
         liveLp.MarginEnd = (int)InkGlass.Dp(_ctx, 6);
