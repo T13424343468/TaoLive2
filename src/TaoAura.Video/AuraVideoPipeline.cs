@@ -301,7 +301,8 @@ internal sealed class AuraVideoPipeline : IAuraVideoSink
     {
         if (_disposed) return;
         lock (_faceLock) { _pendingTarget = target; _pendingDirty = true; }
-        _frameEvent.Set(); // 唤醒渲染线程应用换面
+        try { _frameEvent.Set(); } // 唤醒渲染线程应用换面（释放竞态兜底，同 FrameListener 收口）
+        catch (ObjectDisposedException) { }
     }
 
     private static int CreateOesTexture() => 0; // 兼容占位（构造内联生成）
@@ -310,13 +311,18 @@ internal sealed class AuraVideoPipeline : IAuraVideoSink
     {
         public void OnFrameAvailable(SurfaceTexture? texture)
         {
+            // 闪退收口（2026-12-09 真机实锤：出音一秒即闪退回桌面）：断流静默重连释放旧管线时，
+            // SurfaceTexture 帧回调仍在途——回调线程 Set() 撞上已释放句柄=ObjectDisposedException
+            // 未捕获即进程死。释放沿后退场不碰资源；Set() 竞态窗口再兜一层
+            if (owner._disposed) return;
             if (!owner._firstFrameSeenLogged)
             {
                 owner._firstFrameSeenLogged = true;
                 AuraLog.Sink?.Invoke("[Aura] 引擎收到首帧（解码器有出帧）"); // v24 探针：切分解码器喂没喂
             }
             owner._realFramePending = true; // 真帧账（2026-12-08 老板令）：解码器真出新帧，水印时间线唯一锚点
-            owner._frameEvent.Set();
+            try { owner._frameEvent.Set(); }
+            catch (ObjectDisposedException) { } // 释放竞态兜底：回调在途时句柄恰好被释放，帧账已无主，静默退场
         }
     }
 
@@ -2160,6 +2166,8 @@ internal sealed class AuraVideoPipeline : IAuraVideoSink
 
     private void CleanupManaged()
     {
+        // 摘帧监听先行（2026-12-09 闪退收口）：先摘回调再放纹理，缩掉「纹理已放、回调在途」的竞态窗
+        try { _texture.SetOnFrameAvailableListener(null); } catch { }
         try { _inputSurface.Release(); _inputSurface.Dispose(); } catch { }
         try { _texture.Release(); _texture.Dispose(); } catch { }
     }

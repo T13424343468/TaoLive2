@@ -157,7 +157,7 @@ public sealed class ChannelAdapter : BaseAdapter<object>
         if (bmp is not null)
         {
             ho.LogoImg.Visibility = ViewStates.Visible;
-            ho.Logo.Visibility = ViewStates.Invisible;
+            ho.Logo.Visibility = ViewStates.Gone; // Gone 不占位：占位块与真台标同宽同位，行头不错位（真机 025/026 vs 028/029 错位实锤）
             ho.LogoImg.SetImageBitmap(bmp);
         }
         else

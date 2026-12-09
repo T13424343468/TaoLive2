@@ -205,7 +205,7 @@ public class MainActivity : Activity
         return true;
     }
 
-    private LinearLayout PageShell(string title, string subtitle, Action<LinearLayout> buildBody, bool withBack = true, bool scrollBody = false)
+    private LinearLayout PageShell(string title, string subtitle, Action<LinearLayout> buildBody, bool scrollBody = false)
     {
         var page = new LinearLayout(this) { Orientation = Orientation.Vertical };
         page.SetPadding(0, 0, 0, 0);
@@ -214,14 +214,8 @@ public class MainActivity : Activity
         head.SetGravity(GravityFlags.CenterVertical);
         head.SetPadding((int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 14), (int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 12));
         head.Background = InkGlass.GlassBar(this);
-        if (withBack)
-        {
-            var back = Text("‹ 返回", 14, InkGlass.Azure);
-            back.SetPadding((int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 10), (int)InkGlass.Dp(this, 4));
-            back.Background = InkGlass.RippleOnly(this, 8);
-            back.Click += (_, _) => GoBack();
-            head.AddView(back);
-        }
+        // 页头「‹ 返回」钮全删（2026-12-09 老板令「手势操作还留着这个丑到爆的返回按钮干什么」）：
+        // 手势/三键系统返回已逐级回退（GoBack 口径不变），页头不再留返回钮
         var tt = new LinearLayout(this) { Orientation = Orientation.Vertical };
         tt.AddView(Text(title, 20, InkGlass.Ink, bold: true));
         tt.AddView(Text(subtitle, 13, InkGlass.Ink3));
@@ -262,6 +256,19 @@ public class MainActivity : Activity
         var b = Text(label, sizeSp, InkGlass.Azure);
         b.SetPadding((int)InkGlass.Dp(this, 10), (int)InkGlass.Dp(this, 6), (int)InkGlass.Dp(this, 10), (int)InkGlass.Dp(this, 6));
         b.Background = InkGlass.Rippled(this, InkGlass.GlassPill(this, 10), 10);
+        b.Click += (_, _) => onClick();
+        return b;
+    }
+
+    /// <summary>图标钮（老板令「统一用图标按钮」）：图标+文字横排玻璃胶囊，同 Pill 材质；色随调用方（破坏性操作朱红）。</summary>
+    private TextView IconPill(string icon, string label, Action onClick, int color)
+    {
+        var b = Text(icon + " " + label, 12, color);
+        b.SetPadding((int)InkGlass.Dp(this, 10), (int)InkGlass.Dp(this, 6), (int)InkGlass.Dp(this, 10), (int)InkGlass.Dp(this, 6));
+        b.Background = InkGlass.Rippled(this, InkGlass.GlassPill(this, 10), 10);
+        var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent);
+        lp.MarginEnd = (int)InkGlass.Dp(this, 8); // 钮间距（真机实锤：连塞无间距挤成一坨）
+        b.LayoutParameters = lp;
         b.Click += (_, _) => onClick();
         return b;
     }
@@ -350,11 +357,10 @@ public class MainActivity : Activity
         _list.Adapter = ad;
         _list.OnDragMove = y => ad.DragMove(y);
         _list.OnDragEnd = () => ad.DragEnd();
-        // 空态（界面打磨：大图标+文案；初始隐藏，RefillMain 按页签状态显隐）
+        // 空态（初始隐藏，RefillMain 按页签状态显隐；装饰「⌕」删除——无功能纯误导，老板令）
         _emptyBox = new LinearLayout(this) { Orientation = Orientation.Vertical };
         _emptyBox.Visibility = ViewStates.Gone;
         _emptyBox.SetPadding((int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 24), (int)InkGlass.Dp(this, 16), 0);
-        _emptyBox.AddView(Text("⌕", 34, InkGlass.Line, bold: true));
         var emptyTip = Text("", 13, InkGlass.Ink3);
         _emptyBox.AddView(emptyTip);
         page.AddView(_emptyBox, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
@@ -372,15 +378,15 @@ public class MainActivity : Activity
         if (empty) ((TextView)_emptyBox!.GetChildAt(1)!).Text = ad.EmptyText;
     }
 
-    /// <summary>功能入口（图标+文字竖排；录制任务角标=账本真实待办数，账变即刷）。</summary>
+    /// <summary>功能入口（老板令改横排：图标左文字右，一行铺开不再上下叠；录制任务角标=账本真实待办数，账变即刷）。</summary>
     private View FuncEntry(string icon, string label, Action onClick)
     {
         var box = new FrameLayout(this);
-        var inner = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        var inner = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         inner.SetGravity(GravityFlags.Center);
         inner.SetPadding((int)InkGlass.Dp(this, 10), (int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 10), (int)InkGlass.Dp(this, 4));
-        inner.AddView(Text(icon, 16, InkGlass.Azure, bold: true));
-        inner.AddView(Text(label, 11, InkGlass.Ink2));
+        inner.AddView(Text(icon, 14, InkGlass.Azure, bold: true));
+        inner.AddView(Text(label, 12, InkGlass.Ink2));
         inner.Background = InkGlass.RippleOnly(this, 12);
         inner.Click += (_, _) => onClick();
         box.AddView(inner);
@@ -493,11 +499,7 @@ public class MainActivity : Activity
         head.SetGravity(GravityFlags.CenterVertical);
         head.SetPadding((int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 14), (int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 12));
         head.Background = InkGlass.GlassBar(this);
-        var back = Text("‹ 返回", 14, InkGlass.Azure);
-        back.SetPadding((int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 10), (int)InkGlass.Dp(this, 4));
-        back.Background = InkGlass.RippleOnly(this, 8);
-        back.Click += (_, _) => GoBack();
-        head.AddView(back);
+        // 页头「‹ 返回」钮全删（2026-12-09 老板令，同 PageShell 口径）：系统返回逐级回退
         var tt = new LinearLayout(this) { Orientation = Orientation.Vertical };
         _guideTitle = Text("频道节目单 · CCTV-1 综合", 18, InkGlass.Ink, bold: true);
         _guideSub = Text("", 12, InkGlass.Ink3);
@@ -748,7 +750,7 @@ public class MainActivity : Activity
             AddEntryRow(c3, "进阶调优", "内核开关与阈值", () => Show("tune"));
             AddEntryRow(c3, "关于·开源许可", "版本信息 · 开源组件致谢", () => Show("about"));
             body.AddView(c3);
-        }, withBack: true, scrollBody: true);
+        }, scrollBody: true);
     }
 
     private void AddSwitchRow(LinearLayout card, string a, string b, bool init = true, Action<bool>? onChange = null)
@@ -1021,9 +1023,10 @@ public class MainActivity : Activity
         return PageShell("诊断日志", "运行台账 · 崩溃日志 · 自诊断", body =>
         {
             var btns = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-            btns.AddView(Pill("复制日志", CopyLog));
-            btns.AddView(Pill("打开目录", () => ShowToast(this, "日志目录：" + Application.Context!.FilesDir!.AbsolutePath)));
-            btns.AddView(Pill("清空", ClearLog));
+            // 图标钮统一（老板令「统一用图标按钮」）：拷贝/文件夹/垃圾桶，玻璃胶囊同材质；清空破坏性操作用朱红区分
+            btns.AddView(IconPill("⧉", "复制日志", CopyLog, InkGlass.Azure));
+            btns.AddView(IconPill("▤", "打开目录", () => ShowToast(this, "日志目录：" + Application.Context!.FilesDir!.AbsolutePath), InkGlass.Azure));
+            btns.AddView(IconPill("🗑︎", "清空", ClearLog, unchecked((int)0xFFB03A2E)));
             body.AddView(btns);
             body.AddView(Gap(8));
 
