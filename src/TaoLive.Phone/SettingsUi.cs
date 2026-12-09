@@ -1731,30 +1731,40 @@ public partial class MainActivity
 
             // vc111 老板令（v10 原型）：加减号旋钮改底部档位弹层——每项一行「名称：当前值 ›」+ 下挂说明行，
             // 点行弹底部档位选择（单选、当前档高亮、点选即生效、点遮罩收层）。
-            void AddTuningRow(string desc, int[] steps, Func<string> valueText, Func<int, string> gearLabel, Action<int> set, Func<int> cur, Func<int, bool>? isDefault = null)
+            // 排列对齐壳首页进阶调优（2026-12-09 老板令「播放页进阶调优 改成和首页进阶调优一样的排列」）：
+            // 每行=左侧行名（粗）+说明（小字）、右侧当前值+›，整行大热区（vc119 触发点令口径不变，点哪儿都触发）；
+            // 分组标题加粗成块，行间横线随壳口径退役（壳卡片内无横线）。旋钮账/档位表/弹层行为不动。
+            void AddTuningRow(string name, string desc, int[] steps, Func<int, string> fmt, Func<int, string> gearLabel, Action<int> set, Func<int> cur, Func<int, bool>? isDefault = null)
             {
-                // vc119 老板令（触发点令）：标题与说明整块可点——说明行同样挂弹层，点哪儿都触发
-                var row = new TextView(this) { TextSize = UiScale.Item };
-                row.SetTextColor(Color.ParseColor(InkTranslucency.PaperToken));
-                row.SetPadding(Dp(24), Dp(8), Dp(24), Dp(2)); // vc137 老板令（「每一行元素压缩一点 不要出现滚动条」）：行上下距 12/4→8/2
+                var row = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+                row.SetGravity(GravityFlags.CenterVertical);
+                row.SetPadding(Dp(24), Dp(10), Dp(24), Dp(2));
                 row.Focusable = true;
-                InkTranslucency.ApplyReadabilityShadow(row);
-                row.Click += (_, _) => ShowGearSheet(valueText(), steps, gearLabel, set, cur, isDefault);
-                body.AddView(row);
-
+                var lb = new LinearLayout(this) { Orientation = Orientation.Vertical };
+                var nameTv = new TextView(this) { Text = name, TextSize = UiScale.Item };
+                nameTv.SetTextColor(InkTranslucency.TextPrimary(this));
+                nameTv.Typeface = Typeface.DefaultBold!;
+                InkTranslucency.ApplyReadabilityShadow(nameTv);
+                lb.AddView(nameTv);
                 var sub = new TextView(this) { Text = desc, TextSize = UiScale.Caption };
                 sub.SetTextColor(Color.ParseColor(InkTranslucency.TextSecondary));
                 InkTranslucency.ApplyReadabilityShadow(sub);
-                sub.SetPadding(Dp(24), 0, Dp(24), Dp(6)); // vc137 老板令：说明底距 10→6，滚动能力保留
-                sub.Click += (_, _) => ShowGearSheet(valueText(), steps, gearLabel, set, cur, isDefault); // vc119：说明也可点
-                body.AddView(sub);
+                lb.AddView(sub);
+                row.AddView(lb, new LinearLayout.LayoutParams(0, -2, 1f));
+                int idx = Array.IndexOf(steps, cur());
+                if (idx < 0) { idx = 0; for (int i = 0; i < steps.Length; i++) if (Math.Abs(steps[i] - cur()) < Math.Abs(steps[idx] - cur())) idx = i; } // 档外值就近吸附（与壳层同口径）
+                var vLabel = new TextView(this) { Text = fmt(steps[idx]), TextSize = UiScale.Item };
+                vLabel.SetTextColor(InkTranslucency.TextPrimary(this));
+                InkTranslucency.ApplyReadabilityShadow(vLabel);
+                row.AddView(vLabel);
+                var chev = new TextView(this) { Text = "›", TextSize = UiScale.Item };
+                chev.SetTextColor(Color.ParseColor(InkTranslucency.TextSecondary));
+                InkTranslucency.ApplyReadabilityShadow(chev);
+                row.AddView(chev);
+                row.Click += (_, _) => ShowGearSheet(name, steps, gearLabel, set, cur, isDefault);
+                body.AddView(row);
 
-                // vc120 老板令（2026-11-28「进阶调优那个选项页的横线」）：调优行间横线补回——
-                // vc119「只保留横线」令在此页同样执行走样成全去掉。档位弹层 OptLine 同款口径（#3A444D 1dp 全宽）
-                View TuningLine() => new View(this) { Background = new Android.Graphics.Drawables.ColorDrawable(Color.ParseColor(InkTranslucency.LineColor)) };
-                body.AddView(TuningLine(), new LinearLayout.LayoutParams(-1, Dp(1)) { TopMargin = Dp(1) }); // vc137 老板令：横线上距 2→1
-
-                void Refresh() => row.Text = $"{valueText()} ›";
+                void Refresh() => vLabel.Text = fmt(steps[idx]);
                 refreshers.Add(Refresh);
                 Refresh();
             }
@@ -1768,65 +1778,66 @@ public partial class MainActivity
             // 分组（2026-12-09 老板令「同一块的单独成块」）：与壳层调优页同一种排法——断流与换源/后台供流/缓冲水位
             void AddSection(string title)
             {
-                var h = new TextView(this) { Text = title, TextSize = UiScale.Caption };
-                h.SetTextColor(Color.ParseColor(InkTranslucency.TextSecondary));
+                var h = new TextView(this) { Text = title, TextSize = UiScale.Item }; // 排列对齐壳首页：分组标题加粗成块
+                h.SetTextColor(InkTranslucency.TextPrimary(this));
+                h.Typeface = Typeface.DefaultBold!;
                 InkTranslucency.ApplyReadabilityShadow(h);
-                h.SetPadding(Dp(24), Dp(10), Dp(24), Dp(2));
+                h.SetPadding(Dp(24), Dp(12), Dp(24), Dp(4));
                 body.AddView(h);
             }
             AddSection("断流与换源");
-            AddTuningRow("换备线多勤快：越小越勤越抗卡",
+            AddTuningRow("预防换源灵敏度", "换备线多勤快：越小越勤越抗卡",
                 AdvLagSecSteps,
-                () => $"预防换源灵敏度：{AdvancedTuning.LiveLagSec}",
+                v => $"{v}",
                 v => $"预防换源灵敏度：{v}",
                 v => { AdvancedTuning.Apply(AdvancedTuning.SelfHealFailGate, AdvancedTuning.SelfHealReprobeMs, AdvancedTuning.ListCacheSec, AdvancedTuning.RetryBaseMs, AdvancedTuning.RetryMaxMs, AdvancedTuning.PrefetchWindowSec, v, AdvancedTuning.FailoverCapPerMin); PushTuningToRuntime(); },
                 () => AdvancedTuning.LiveLagSec, v => v == AdvancedTuning.DefaultLiveLagSec);
-            AddTuningRow("每分钟换源上限，防连环快切",
+            AddTuningRow("防快切闸", "每分钟换源上限，防连环快切",
                 AdvFailoverCapSteps,
-                () => $"防快切闸：{AdvancedTuning.FailoverCapPerMin} 次/分钟",
+                v => $"{v} 次/分钟",
                 v => $"防快切闸：{v} 次/分钟",
                 v => { AdvancedTuning.Apply(AdvancedTuning.SelfHealFailGate, AdvancedTuning.SelfHealReprobeMs, AdvancedTuning.ListCacheSec, AdvancedTuning.RetryBaseMs, AdvancedTuning.RetryMaxMs, AdvancedTuning.PrefetchWindowSec, AdvancedTuning.LiveLagSec, v); PushTuningToRuntime(); },
                 () => AdvancedTuning.FailoverCapPerMin, v => v == AdvancedTuning.DefaultFailoverCapPerMin);
             // 断流重试次数（老板 12-03 令接回旋钮）：出画后连续致命错误判死档——判据（会话层停止重试收口）
             // 与提示（空态「自动重试中（X/N）」分母）同吃这一个真实设置变量，不写死（vc12 拆的是死旋钮，本行有现役消费点）。
-            AddTuningRow("断流救几次才判死换台",
+            AddTuningRow("断流重试次数", "断流救几次才判死换台",
                 AdvFailGateSteps,
-                () => $"断流重试次数：{FailGateText(AdvancedTuning.SelfHealFailGate)}",
+                FailGateText,
                 v => $"断流重试次数：{FailGateText(v)}",
                 v => { AdvancedTuning.Apply(v, AdvancedTuning.SelfHealReprobeMs, AdvancedTuning.ListCacheSec, AdvancedTuning.RetryBaseMs, AdvancedTuning.RetryMaxMs, AdvancedTuning.PrefetchWindowSec, AdvancedTuning.LiveLagSec, AdvancedTuning.FailoverCapPerMin, AdvancedTuning.StarveProbeSec, AdvancedTuning.StarvePreheatSec); PushTuningToRuntime(); },
                 () => AdvancedTuning.SelfHealFailGate, v => v == AdvancedTuning.DefaultFailGate);
             // 统一发令处饥饿阈值（老板 2026-12-02 拍板「60s/120s 同意且要加旋钮」）：
             // 后台四车道（取票＞探活＞预热＞订阅）排队超过阈值即提到最高后台道插队，防高道常满饿死低道
             AddSection("后台供流");
-            AddTuningRow("探活排队多久提到队头",
+            AddTuningRow("探活插队阈值", "探活排队多久提到队头",
                 AdvStarveProbeSteps,
-                () => $"探活插队阈值：{AdvancedTuning.StarveProbeSec} 秒",
+                v => $"{v} 秒",
                 v => $"探活插队阈值：{v} 秒",
                 v => { AdvancedTuning.Apply(AdvancedTuning.SelfHealFailGate, AdvancedTuning.SelfHealReprobeMs, AdvancedTuning.ListCacheSec, AdvancedTuning.RetryBaseMs, AdvancedTuning.RetryMaxMs, AdvancedTuning.PrefetchWindowSec, AdvancedTuning.LiveLagSec, AdvancedTuning.FailoverCapPerMin, v, AdvancedTuning.StarvePreheatSec); PushTuningToRuntime(); },
                 () => AdvancedTuning.StarveProbeSec, v => v == AdvancedTuning.DefaultStarveProbeSec);
-            AddTuningRow("预热订阅排队多久插队",
+            AddTuningRow("预热订阅插队阈值", "预热订阅排队多久插队",
                 AdvStarvePreheatSteps,
-                () => $"预热订阅插队阈值：{AdvancedTuning.StarvePreheatSec} 秒",
+                v => $"{v} 秒",
                 v => $"预热订阅插队阈值：{v} 秒",
                 v => { AdvancedTuning.Apply(AdvancedTuning.SelfHealFailGate, AdvancedTuning.SelfHealReprobeMs, AdvancedTuning.ListCacheSec, AdvancedTuning.RetryBaseMs, AdvancedTuning.RetryMaxMs, AdvancedTuning.PrefetchWindowSec, AdvancedTuning.LiveLagSec, AdvancedTuning.FailoverCapPerMin, AdvancedTuning.StarveProbeSec, v); PushTuningToRuntime(); },
                 () => AdvancedTuning.StarvePreheatSec, v => v == AdvancedTuning.DefaultStarvePreheatSec);
             // 缓冲三档（老板 2026-12-02 定稿接旋钮）：下发走内核 SetBufferConfigAsync，出厂 7s/30s/120s（老板 12-04 令），上限档含不限制
             AddSection("缓冲水位");
-            AddTuningRow("缓冲攒几秒才出画面",
+            AddTuningRow("起播水位", "缓冲攒几秒才出画面",
                 AdvBufStartSteps,
-                () => $"起播水位：{MsSecText(AdvancedTuning.StartWatermarkMs)} 秒",
+                v => $"{MsSecText(v)} 秒",
                 v => $"起播水位：{MsSecText(v)} 秒",
                 v => { AdvancedTuning.ApplyBuffer(v, AdvancedTuning.OngoingWatermarkMs, AdvancedTuning.MaxBufferMs); PushBufferToKernel(); },
                 () => (int)AdvancedTuning.StartWatermarkMs, v => v == AdvancedTuning.DefaultStartWatermarkMs);
-            AddTuningRow("播放中存量跌破就继续攒",
+            AddTuningRow("播放中水位", "播放中存量跌破就继续攒",
                 AdvBufOngoingSteps,
-                () => $"播放中水位：{MsSecText(AdvancedTuning.OngoingWatermarkMs)} 秒",
+                v => $"{MsSecText(v)} 秒",
                 v => $"播放中水位：{MsSecText(v)} 秒",
                 v => { AdvancedTuning.ApplyBuffer(AdvancedTuning.StartWatermarkMs, v, AdvancedTuning.MaxBufferMs); PushBufferToKernel(); },
                 () => (int)AdvancedTuning.OngoingWatermarkMs, v => v == AdvancedTuning.DefaultOngoingWatermarkMs);
-            AddTuningRow("最多囤多少存量，防吃内存",
+            AddTuningRow("缓冲上限", "最多囤多少存量，防吃内存",
                 AdvBufMaxSteps,
-                () => $"缓冲上限：{MaxBufText(AdvancedTuning.MaxBufferMs)}",
+                v => MaxBufText(v),
                 v => $"缓冲上限：{MaxBufText(v)}",
                 v => { AdvancedTuning.ApplyBuffer(AdvancedTuning.StartWatermarkMs, AdvancedTuning.OngoingWatermarkMs, v); PushBufferToKernel(); },
                 () => (int)AdvancedTuning.MaxBufferMs, v => v == AdvancedTuning.DefaultMaxBufferMs);

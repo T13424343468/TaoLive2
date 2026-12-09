@@ -339,20 +339,23 @@ public sealed class ChannelAdapter : BaseAdapter<object>
     }
 
     /// <summary>绿点中心点对齐（2026-12-09 老板令「中心点对齐明白吗」）：按字体度量算节目名首行
-    /// 视觉中心点——基线位置减字面高一半（字面高用实测字面框，CJK 字面贴满 em 主体），
-    /// 圆点中心平移到该点；行框几何中心因下延留白偏低，直接居中会看着沉。文本/字号变化随
-    /// LayoutChange 重算，异常不外溢（对齐是打磨不是功能，失败退回几何居中）。</summary>
+    /// 视觉中心点，圆点中心平移到该点。四轮修（2026-12-09 老板令「我的视觉还是差一点」）：
+    /// 原基线用 -fm.Ascent 推算，漏掉 TextView 默认字面顶留白（includeFontPadding，首行基线实为
+    /// -fm.Top）——圆点整体偏高几像素=「还差一点」实锤；改读布局真实首行基线（GetLineBaseline，
+    /// 含内边距与字面顶留白），字面框改量实际文案（混合中英时取并集视觉中心，空文案退「节」）。
+    /// 文本/字号变化随 LayoutChange 重算，异常不外溢（对齐是打磨不是功能，失败退回几何居中）。</summary>
     private static void AlignDotToTextCenter(View? dot, TextView? text)
     {
         try
         {
             if (dot is null || text is null || text.Height <= 0 || text.Paint is null) return;
-            var fm = new Android.Graphics.Paint.FontMetrics();
-            text.Paint.GetFontMetrics(fm);
-            if (fm.Ascent >= 0 || fm.Descent <= fm.Ascent) return;
-            float baseline = -fm.Ascent; // 单行首行基线（行框顶为原点）
+            var layout = text.Layout;
+            if (layout is null || layout.LineCount <= 0) return;
+            float baseline = layout.GetLineBaseline(0); // 首行真实基线（行框顶为原点，含字面顶留白）
             var glyph = new Android.Graphics.Rect();
-            text.Paint.GetTextBounds("节", 0, 1, glyph); // 实测 CJK 字面框（相对基线）
+            var probe = text.Text;
+            if (string.IsNullOrEmpty(probe)) probe = "节";
+            text.Paint.GetTextBounds(probe, 0, probe.Length, glyph); // 实测实际文案字面框（相对基线）
             float opticalCenter = baseline + (glyph.Top + glyph.Bottom) / 2f;
             dot.TranslationY = opticalCenter - text.Height / 2f;
         }
