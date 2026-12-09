@@ -1,4 +1,4 @@
-namespace TaoLive.Contracts;
+﻿namespace TaoLive.Contracts;
 
 // ============ L1 内核接口（最小公共能力集 + 缓冲控制） ============
 // 主契约只含三端公共能力；ExoPlayer 与 Win 内核能力差异全部走 IPlayerKernelExtensions。

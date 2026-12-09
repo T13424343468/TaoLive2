@@ -1,4 +1,4 @@
-using Android.Media;
+﻿using Android.Media;
 using Android.Views;
 using Java.Lang;
 using TaoLive.Contracts;

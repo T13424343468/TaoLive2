@@ -1,4 +1,4 @@
-namespace TaoLive.Contracts;
+﻿namespace TaoLive.Contracts;
 
 // ============ 数据实体（设计书第二部分 13 张表，逐字段对应） ============
 // 约定：时间字段统一 ISO8601 文本（带 UTC 偏移）；布尔统一 0/1 整数，实体层用 bool。

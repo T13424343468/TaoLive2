@@ -1,4 +1,4 @@
-namespace TaoLive.Contracts;
+﻿namespace TaoLive.Contracts;
 
 /// <summary>
 /// 指纹比对（对帧对音主特性，老板 2026-12-06 终版口径；会话层激活前调用）：

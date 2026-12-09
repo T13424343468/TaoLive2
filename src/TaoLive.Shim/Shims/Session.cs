@@ -1,4 +1,4 @@
-// 适配层（新写，2026-12-01 加速令）：旧会话契约 → 新底层。
+﻿// 适配层（新写，2026-12-01 加速令）：旧会话契约 → 新底层。
 // 会话状态机按 vc183 五态矩阵重写（Idle/Buffering/Playing/Reconnecting/Failed），
 // 内核经 IPlayer 适配口（Phone 班 KernelAdapter → 新 IPlayerKernel）；
 // 自救口径：错误沿换线 → 备源 → 全灭报 ALL_SOURCES_FAILED，与设计书 4.2 一致。
