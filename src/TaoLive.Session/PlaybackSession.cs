@@ -228,14 +228,27 @@ public sealed class PlaybackSession : IPlaybackSession
             _currentSource = source;
             SetState(PlaybackState.Loading, "race_winner");
             _watchStartMs = _clock.GetTimestampMs();
-            _lastLoadedUrl = route.TakeFeedUrl() ?? source.Url;   // 本地水整包喂入；非 HLS 直连原址
+            // 取票闸（云测 48278880284 实锤）：冠军无本地水（非 HLS 直出）且为票种源时，先换真实流
+            // 地址再喂内核——非 HLS 票种源的探活只证明取票 API 活着（JSON 200 也算探活成功），
+            // 原始 API 地址直喂内核=UnrecognizedInputFormatException 根因。换不到票按装载失败走：
+            // 回退装载账退池冠军账（catch），放行其余就绪路（直连活源）重新竞选。
+            var takeFeed = route.TakeFeedUrl();
+            var feedUrl = takeFeed ?? source.Url;
+            if (takeFeed is null && !IsDirectSource && _tickets is not null)
+            {
+                var resolved = await _tickets.ResolveAsync(source, ChannelId, CancellationToken.None).ConfigureAwait(false);
+                if (string.IsNullOrEmpty(resolved))
+                    throw new InvalidOperationException($"竞速冠军取票失败：{source.Url}");
+                feedUrl = resolved;
+            }
+            _lastLoadedUrl = feedUrl;   // 本地水整包喂入；非 HLS 直连原址/票种源换票址
             _lastHeaders = BuildLoadHeaders(source, _lastLoadedUrl);
             _reissueCount = 0;
             _lastKernelErrorAtMs = 0;
             _preloadedRoute = null;   // 新装载即弃预热账（内核 Load 已释放预装载实例）
             _preDecodeActive = false;   // 按需解码账随清（预热路已弃）
             _chasing = false;
-            await _kernel.LoadAsync(_lastLoadedUrl, _lastHeaders, CancellationToken.None).ConfigureAwait(false);
+            await _kernel.LoadAsync(feedUrl, _lastHeaders, CancellationToken.None).ConfigureAwait(false);
             await _kernel.PlayAsync(CancellationToken.None).ConfigureAwait(false);
             _pool?.ConfirmWinnerLoaded();   // 装载确认账：竞速超时看护据此判已出画（起播竞争上岗修复）
         }
@@ -851,16 +864,25 @@ public sealed class PlaybackSession : IPlaybackSession
     {
         if (_stopped || _currentSource is null) return;
         _retryCountOnCurrentSource = 0;
-        var alignBackMs = CaptureAlignBackMs();
-        await _kernel.StopAsync(CancellationToken.None).ConfigureAwait(false);
-        SetState(PlaybackState.Loading, "manual_retry");
-        // 取票闸：同源重连也先换新票（死票重装同撞）；换不到按原地址走（直连源原样重连）
+        // 取票闸前置（云测 48278880284 实锤）：先换新票再动内核——票种源换不到票绝不停机后把原始
+        // API 地址喂内核（UnrecognizedInputFormatException 根因），也不原地空转：交换线推进下一源
+        //（直连活源要有机会上）。ForceFailover 自带单飞守卫，与静默重连/自救调用方互斥不交叉。
         var url = _currentSource.Url;
         if (_tickets is not null)
         {
             var resolved = await _tickets.ResolveAsync(_currentSource, ChannelId, ct).ConfigureAwait(false);
-            if (!string.IsNullOrEmpty(resolved)) url = resolved;
+            if (!string.IsNullOrEmpty(resolved))
+                url = resolved;
+            else if (!IsDirectSource)
+            {
+                SessionTrace.Emit("[会话] 同源重连取票失败（票种源），不喂原始取票地址，交换线推进下一源");
+                await ForceFailoverAsync("rebuild_ticket_failed", ct).ConfigureAwait(false);
+                return;
+            }
         }
+        var alignBackMs = CaptureAlignBackMs();
+        await _kernel.StopAsync(CancellationToken.None).ConfigureAwait(false);
+        SetState(PlaybackState.Loading, "manual_retry");
         _lastLoadedUrl = url;
         _lastHeaders = BuildLoadHeaders(_currentSource, url);
         _reissueCount = 0;
