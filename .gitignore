@@ -9,3 +9,4 @@ dist/
 **/bin/
 **/obj/
 __pycache__/
+.tmp/
