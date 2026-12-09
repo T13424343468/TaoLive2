@@ -227,6 +227,9 @@ internal sealed class AuraVideoPipeline : IAuraVideoSink
     private volatile bool _presetDirty = true;
     private int _frameCount;
     private volatile bool _realFramePending; // 真帧账（2026-12-08 老板令）：解码回调置位，渲染路径消费——水印时间线唯一锚点
+    // 帧沿/首帧沿外报（2026-12-09 病根修复）：内核帧记账与首帧出画账改吃引擎沿（IAuraVideoSink 契约）
+    public event Action? FrameArrived;
+    public event Action? FirstFrameOut;
     private bool _firstFrameSeenLogged; // v24 探针：解码器首次出帧落账（切分「解码器喂没喂」）
     private bool _firstOutLogged; // v24 探针：引擎首次真帧出画落账（切分「画没画、走的哪条路」）
     private bool _pixelAbAutoArmed; // v24 探针：起播期自动武装逐像素 A/B 前 3 帧（老板 2026-12-08 令）
@@ -321,6 +324,7 @@ internal sealed class AuraVideoPipeline : IAuraVideoSink
                 AuraLog.Sink?.Invoke("[Aura] 引擎收到首帧（解码器有出帧）"); // v24 探针：切分解码器喂没喂
             }
             owner._realFramePending = true; // 真帧账（2026-12-08 老板令）：解码器真出新帧，水印时间线唯一锚点
+            owner.FrameArrived?.Invoke(); // 帧到达沿（2026-12-09 病根修复）：内核帧记账改吃本沿，引擎路径不再失明
             try { owner._frameEvent.Set(); }
             catch (ObjectDisposedException) { } // 释放竞态兜底：回调在途时句柄恰好被释放，帧账已无主，静默退场
         }
@@ -1293,6 +1297,7 @@ internal sealed class AuraVideoPipeline : IAuraVideoSink
             // v24 探针：首帧出画落账——切分「画没画、走的哪条路」（fxFrame=全链加工，blendFrame=合成中间帧，否则直出）
             string path = fxFrame ? "全链" : blendFrame ? "合成中间帧" : "直出";
             AuraLog.Sink?.Invoke($"[Aura] 首帧出画（路径={path}）");
+            FirstFrameOut?.Invoke(); // 首帧出画沿（2026-12-09 病根修复）：内核进出画账、壳层撤遮罩改吃本沿
             if (!_pixelAbAutoArmed)
             {
                 _pixelAbAutoArmed = true;

@@ -41,12 +41,12 @@ public static class InkTranslucency
     public static byte StrokeG => _dark ? PaperG : (byte)0x1A;
     public static byte StrokeB => _dark ? PaperB : (byte)0x1A;
 
-    /// <summary>面板/列表底色透明度：vc119 老板令（真机「透出太强」）76→208——压深保文字干净，
-    /// 仍留一档水墨透光；低亮度 Boost 再加深。</summary>
-    public const int PanelAlpha = 208;
+    /// <summary>面板/列表底色透明度：2026-12-09 老板令播放页高透（「越透明越好」）208→120，
+    /// 两主题同口径；低亮度 Boost 再加深兜可读。</summary>
+    public const int PanelAlpha = 120;
 
-    /// <summary>进阶调优页底色：加深一档，不跟画面亮度走（vc41 口径；vc119 老板令 120→232 压深保可读）。</summary>
-    public const int PanelDeepAlpha = 232;
+    /// <summary>进阶调优页底色：加深一档，不跟画面亮度走（vc41 口径；2026-12-09 高透令 232→170）。</summary>
+    public const int PanelDeepAlpha = 170;
 
     /// <summary>焦点/确认效果层底色透明度：v1.0.9 第③项加深（40→64），高亮更醒目。</summary>
     public const int FocusFillAlpha = 64;
@@ -60,8 +60,8 @@ public static class InkTranslucency
     public const int InfoAlphaBright = 152;
     public const int InfoAlphaDark = 88;
 
-    /// <summary>起播亮牌底色透明度。</summary>
-    public const int LoadingAlpha = 216;
+    /// <summary>起播亮牌底色透明度：2026-12-09 高透令 216→140。</summary>
+    public const int LoadingAlpha = 140;
 
     /// <summary>当前台高亮底色透明度：v1.0.9 第③项新增，强调色半透明底，一眼认出正在看的台。</summary>
     public const int CurrentFillAlpha = 76;
@@ -185,9 +185,9 @@ public static class InkTranslucency
         return Porcelainify(d, new float[] { 0f, 0f, 0f, 0f, bottomRadiusPx, bottomRadiusPx, bottomRadiusPx, bottomRadiusPx });
     }
 
-    /// <summary>近实色水墨面板底（手机版整改令 2026-11-27）：抽屉/设置面板在手机亮画面（台标）上
-    /// 半透明 76 必叠字不可读，改 232 近实色，保留水墨色调。</summary>
-    public static Color PanelSolidColor(Context ctx) => Color.Argb(232, PanelR, PanelG, PanelB);
+    /// <summary>抽屉/设置面板底（2026-12-09 高透令）：原 232 近实色改 160 高透，两主题同口径，
+    /// 文字可读性由令牌字色与描边兜底。</summary>
+    public static Color PanelSolidColor(Context ctx) => Color.Argb(160, PanelR, PanelG, PanelB);
 
     /// <summary>#66 提示底自适应透明度：按系统亮度 0–255 连续插值——亮屏取 InfoAlphaBright（亮画面上
     /// 白字需深底托住），暗房取 InfoAlphaDark（高透），中间线性过渡；钳制 64–200。</summary>

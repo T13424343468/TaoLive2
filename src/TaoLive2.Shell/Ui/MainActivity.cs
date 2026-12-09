@@ -548,9 +548,11 @@ public class MainActivity : Activity
         _guideEmpty!.Visibility = ViewStates.Gone;
         ((GuideAdapter)_guideList!.Adapter!).SetItems(items);
         // 进页默认定位到正播条目（2026-12-09 反馈批：进节目单要手动划半天才能找到正播行）——
-        // 条目自带 IsLive 标记，定位首个正播行；缓存路径先灌后显，Post 一拍等布局落地再滚
+        // 条目自带 IsLive 标记，定位首个正播行；老板令「正播要在屏幕节目单列表的第一行」：
+        // SmoothScrollToPosition 只保证看得见（常落屏底/屏中），改 SetSelectionFromTop 顶到列表首行；
+        // 缓存路径先灌后显，Post 一拍等布局落地再滚
         int liveIdx = items.FindIndex(i => i.IsLive);
-        if (liveIdx > 0) _guideList!.Post(() => _guideList.SmoothScrollToPosition(liveIdx));
+        if (liveIdx > 0) _guideList!.Post(() => _guideList.SetSelectionFromTop(liveIdx, 0));
     }
 
     private View BuildGuide()
@@ -796,9 +798,9 @@ public class MainActivity : Activity
             dirRow.AddView(Pill("更改录制目录", PickRoot));
             c2.AddView(dirRow);
             AddStepperRow(c2, "开录提前量", "节目开始前提前开录，60–120 秒 · 15 秒步进",
-                RecPrefs.LeadSec, v => { RecPrefs.LeadSec = v; return $"{v} 秒"; }, RecPrefs.LeadMin, RecPrefs.LeadMax);
+                RecPrefs.LeadSec, v => $"{v} 秒", RecPrefs.LeadMin, RecPrefs.LeadMax, persist: v => RecPrefs.LeadSec = v);
             AddStepperRow(c2, "结束滞后量", "节目结束后延迟停录，30–60 秒 · 15 秒步进",
-                RecPrefs.LagSec, v => { RecPrefs.LagSec = v; return $"{v} 秒"; }, RecPrefs.LagMin, RecPrefs.LagMax);
+                RecPrefs.LagSec, v => $"{v} 秒", RecPrefs.LagMin, RecPrefs.LagMax, persist: v => RecPrefs.LagSec = v);
             AddSwitchRow(c2, "录制完成通知", "录制结束后系统通知提醒", RecPrefs.NotifyOnDone, v => RecPrefs.NotifyOnDone = v);
             AddSwitchRow(c2, "始终最高码率录制", "按频道最高清晰度录制（PRD 4.4）", RecPrefs.MaxBitrate, v => RecPrefs.MaxBitrate = v);
             body.AddView(c2);
@@ -831,31 +833,14 @@ public class MainActivity : Activity
         card.AddView(row);
     }
 
-    private void AddStepperRow(LinearLayout card, string a, string b, int init, Func<int, string> fmt, int min, int max, int step = 15)
+    /// <summary>录制档位行（与 AddStepRow 同口径，2026-12-09 老板令「改成和播放页内一样的下拉」）：
+    /// 等差区间展开成档位表后走同一底部档位弹层，加减号旋钮退役。存档走 persist 独立通道，
+    /// 文案函数必须纯（弹层展开会对全档位取文案，带副作用的文案=偏好被刷成末档）。</summary>
+    private void AddStepperRow(LinearLayout card, string a, string b, int init, Func<int, string> fmt, int min, int max, Action<int>? persist = null, int step = 15)
     {
-        var row = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        row.SetGravity(GravityFlags.CenterVertical);
-        row.SetPadding(0, (int)InkGlass.Dp(this, 10), 0, 0);
-        var lb = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        lb.AddView(Text(a, 15, InkGlass.Ink, bold: true));
-        lb.AddView(Text(b, 12, InkGlass.Ink3));
-        row.AddView(lb, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
-        int val = init;
-        var vLabel = Text(fmt(val), 13, InkGlass.Ink);
-        vLabel.Gravity = GravityFlags.Center;
-        vLabel.SetPadding((int)InkGlass.Dp(this, 10), 0, (int)InkGlass.Dp(this, 10), 0);
-        var minus = Text("−", 16, InkGlass.Azure, bold: true);
-        minus.SetPadding((int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 4));
-        minus.Background = InkGlass.RippleOnly(this, 8);
-        minus.Click += (_, _) => { if (val - step >= min) { val -= step; vLabel.Text = fmt(val); } };
-        var plus = Text("＋", 16, InkGlass.Azure, bold: true);
-        plus.SetPadding((int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 4));
-        plus.Background = InkGlass.RippleOnly(this, 8);
-        plus.Click += (_, _) => { if (val + step <= max) { val += step; vLabel.Text = fmt(val); } };
-        row.AddView(minus);
-        row.AddView(vLabel);
-        row.AddView(plus);
-        card.AddView(row);
+        var steps = new List<int>();
+        for (int v = min; v <= max; v += step) steps.Add(v);
+        AddStepRow(card, a, b, init, steps.ToArray(), fmt, v => persist?.Invoke(v));
     }
 
     private void AddEntryRow(LinearLayout card, string a, string? b, Action onClick)
@@ -989,13 +974,14 @@ public class MainActivity : Activity
     /// <summary>毫秒→秒文案（与播放页 MsSecText 同口径）：整秒不带小数，非整秒保留一位。</summary>
     private static string MsSecText(int ms) => ms % 1000 == 0 ? $"{ms / 1000} 秒" : $"{ms / 1000.0:0.#} 秒";
 
-    /// <summary>档位步进行（2026-12-09 全量审查收口）：内核旋钮是档位表不是等差区间——
-    /// ±在档位表上左右挪，改档即落盘。此前假旋钮只改本地变量不落盘=「改动即时生效并落盘」是假话。</summary>
+    /// <summary>档位选择行（2026-12-09 老板令「改成和播放页内一样的下拉」）：加减号旋钮退役，
+    /// 与播放页进阶调优同口径——整行大热区，点行弹底部档位弹层（单选、当前档高亮、点选即生效、点遮罩收层）。</summary>
     private void AddStepRow(LinearLayout card, string a, string b, int init, int[] steps, Func<int, string> fmt, Action<int> persist)
     {
         var row = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         row.SetGravity(GravityFlags.CenterVertical);
         row.SetPadding(0, (int)InkGlass.Dp(this, 10), 0, 0);
+        row.Background = InkGlass.RippleOnly(this, 8); // 整行涟漪：点哪儿都触发（与播放页 vc119 同口径）
         var lb = new LinearLayout(this) { Orientation = Orientation.Vertical };
         lb.AddView(Text(a, 15, InkGlass.Ink, bold: true));
         lb.AddView(Text(b, 12, InkGlass.Ink3));
@@ -1003,19 +989,20 @@ public class MainActivity : Activity
         int idx = Array.IndexOf(steps, init);
         if (idx < 0) { idx = 0; for (int i = 0; i < steps.Length; i++) if (Math.Abs(steps[i] - init) < Math.Abs(steps[idx] - init)) idx = i; } // 档外值就近吸附
         var vLabel = Text(fmt(steps[idx]), 13, InkGlass.Ink);
-        vLabel.Gravity = GravityFlags.Center;
-        vLabel.SetPadding((int)InkGlass.Dp(this, 10), 0, (int)InkGlass.Dp(this, 10), 0);
-        var minus = Text("−", 16, InkGlass.Azure, bold: true);
-        minus.SetPadding((int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 4));
-        minus.Background = InkGlass.RippleOnly(this, 8);
-        minus.Click += (_, _) => { if (idx > 0) { idx--; vLabel.Text = fmt(steps[idx]); persist(steps[idx]); } };
-        var plus = Text("＋", 16, InkGlass.Azure, bold: true);
-        plus.SetPadding((int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 4));
-        plus.Background = InkGlass.RippleOnly(this, 8);
-        plus.Click += (_, _) => { if (idx < steps.Length - 1) { idx++; vLabel.Text = fmt(steps[idx]); persist(steps[idx]); } };
-        row.AddView(minus);
         row.AddView(vLabel);
-        row.AddView(plus);
+        row.AddView(Text("›", 18, InkGlass.Ink3));
+        row.Click += (_, _) =>
+        {
+            var labels = steps.Select(fmt).ToArray();
+            ShowSheet(a, labels, opt =>
+            {
+                int pick = Array.IndexOf(labels, opt);
+                if (pick < 0) return;
+                idx = pick;
+                vLabel.Text = fmt(steps[idx]);
+                persist(steps[idx]);
+            }, idx);
+        };
         card.AddView(row);
     }
 
@@ -1869,7 +1856,7 @@ public class MainActivity : Activity
 
     /// <summary>水玻璃弹层（v3.1 弹层口径）：暗幕 + 玻璃卡 + 选项列；选中回调后收层。
     /// 界面打磨三轮：暗幕淡入 + 卡片上滑入场；返回键先收弹层。</summary>
-    private void ShowSheet(string title, IReadOnlyList<string> options, Action<string>? onPick)
+    private void ShowSheet(string title, IReadOnlyList<string> options, Action<string>? onPick, int? highlight = null)
     {
         var dim = new FrameLayout(this) { Background = new ColorDrawable(Color.ParseColor("#66000000")) };
         dim.Click += (_, _) => CloseSheet();
@@ -1877,14 +1864,17 @@ public class MainActivity : Activity
         card.SetPadding((int)InkGlass.Dp(this, 18), (int)InkGlass.Dp(this, 14), (int)InkGlass.Dp(this, 18), (int)InkGlass.Dp(this, 14));
         card.AddView(Text(title, 16, InkGlass.Ink, bold: true));
         card.AddView(Gap(6));
-        foreach (var opt in options)
+        for (int i = 0; i < options.Count; i++)
         {
-            var row = Text(opt, 14, InkGlass.Ink2);
+            var opt = options[i];
+            // 档位弹层当前档高亮（与播放页进阶调优同口径）：当前档打勾标蓝，其余素色
+            var row = Text(i == highlight ? $"✓  {opt}" : opt, 14, i == highlight ? InkGlass.Azure : InkGlass.Ink2, bold: i == highlight);
             row.SetPadding((int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 10), 0, (int)InkGlass.Dp(this, 10));
             row.Background = InkGlass.RippleOnly(this, 8); // 界面打磨：弹层选项按压涟漪
+            var captured = opt;
             row.Click += (_, _) =>
             {
-                onPick?.Invoke(opt);
+                onPick?.Invoke(captured);
                 CloseSheet();
             };
             card.AddView(row);

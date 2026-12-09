@@ -263,7 +263,7 @@ public partial class MainActivity
             var t = _diagTabs[i];
             bool selected = i == tab;
             t.SetTextColor(selected
-                ? Color.White
+                ? InkTranslucency.TextPrimary(this) // 2026-12-09 浅色白字修：选中页签无底填充，白字改主题随动（浅=墨黑）
                 : Color.ParseColor(InkTranslucency.TextSecondary));
             t.Typeface = selected ? Typeface.DefaultBold! : Typeface.Default!; // vc137 老板令（「统一总列表页那种蓝色」）：选中态对齐总列表当前台口径=白粗体+深蓝指示条
             t.Background = t.HasFocus ? InkTranslucency.FocusDrawable() : new TabIndicatorDrawable(selected); // 选中态底部指示条；焦点高亮优先沿用全局口径

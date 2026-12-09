@@ -70,14 +70,16 @@ public static class Catalog
             "地方台" => ChannelCat.City,
             _ => ChannelCat.Overseas
         };
-        if (tab == "央视") // 央视页签=Cctv+Cgtn（常规版 2026-12-03 老板令口径：专项台全部归海外，不再按 CCTV 前缀拆）
-                return DeadLast(all.Where(c => c.Cat == ChannelCat.Cctv || c.Cat == ChannelCat.Cgtn).ToList());
-        if (tab == "海外") // 海外页签=Overseas+Special（常规版口径「海外可以加，专项也放进海外」：
-            // 专项台 CETV1/BBC One/NHK World/百视通 全部落此——此前只认 Overseas，专项台落空=主页海外空）
-                return DeadLast(all.Where(c => c.Cat == ChannelCat.Overseas || c.Cat == ChannelCat.Special).ToList());
-        if (tab == "地方台") // 地方台含自有源（经济生活等）
-                return DeadLast(all.Where(c => c.Cat == ChannelCat.City ||
-                    (c.Cat == ChannelCat.Provincial && !c.Name.EndsWith("卫视"))).ToList());
+        if (tab == "央视") // 央视页签=Cctv+Cgtn+CCTV 开头专项台（与播放页 ListTabs.Filter 逐字对齐：央视专版归央视）
+                return DeadLast(all.Where(c => c.Cat == ChannelCat.Cctv || c.Cat == ChannelCat.Cgtn
+                    || (c.Cat == ChannelCat.Special && c.Name.StartsWith("CCTV", StringComparison.OrdinalIgnoreCase))).ToList());
+        if (tab == "海外") // 海外页签=Overseas+非 CCTV 专项台（与播放页口径一致：CCTV 开头的央视专版归央视；
+            // 真海外台排最上、专项台缀后组间不混排——此前壳层把 CCTV 专版也算进海外=两边对不上）
+                return DeadLast(all.Where(c => c.Cat == ChannelCat.Overseas)
+                    .Concat(all.Where(c => c.Cat == ChannelCat.Special
+                        && !c.Name.StartsWith("CCTV", StringComparison.OrdinalIgnoreCase))).ToList());
+        if (tab == "地方台") // 地方台=城市台+自有源（与播放页 ListTabs.Filter 对齐：自有源映射已归 City，
+                return DeadLast(all.Where(c => c.Cat == ChannelCat.City).ToList()); // 省台非卫视不再兜进地方台，两边列表一致）
         return DeadLast(all.Where(c => c.Cat == cat).ToList());
     }
 

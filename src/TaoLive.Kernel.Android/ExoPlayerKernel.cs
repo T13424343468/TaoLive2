@@ -1087,6 +1087,10 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
             _engineSink = created;
             EngineSinkAttached = true; // 在班镜像置真（音频闸门直出放行判据）
             _engineSinkTarget = target;
+            // 帧记账接线（2026-12-09 病根修复）：引擎在班时 Media3 帧元数据回调失明（真机实锤：帧判每秒
+            // 误判停帧→静默重连→渲染引擎每秒重建=卡顿+遮罩不退），帧活账与首帧出画账改吃引擎沿
+            created.FrameArrived += OnEngineFrameArrived;
+            created.FirstFrameOut += OnEngineFirstFrameOut;
             player.SetVideoSurface(created.InputSurface);
             Trace("[引擎挂点] 在班（解码经引擎）"); // 挂点在班账（v24 探针批）：挂没挂上，日志流直接读
             EnsureEngineProbe(); // 挂点在班即起探针（B15/R1：失活或心跳超时摘引擎回直出）
@@ -1100,10 +1104,26 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
         }
     }
 
+    /// <summary>引擎帧沿入账（2026-12-09 病根修复）：引擎在班时 Media3 帧元数据回调失明，
+    /// 帧活账改吃引擎沿——复用 HandleFrameAboutToBeRendered 的全量帧计数与 10Hz 节流口径（线程安全）。</summary>
+    private void OnEngineFrameArrived()
+    {
+        HandleFrameAboutToBeRendered(null); // 引擎沿不带格式帧率，源帧率账仍由 Media3 回调补
+    }
+
+    /// <summary>引擎首帧出画沿（2026-12-09 病根修复）：首帧账改吃引擎沿，遮罩退场不再等失明的 Media3 回调。</summary>
+    private void OnEngineFirstFrameOut()
+    {
+        Trace("[首帧] 引擎出画沿");
+        RaiseFirstFrame();
+    }
+
     /// <summary>摘引擎挂点回直出：挂点自释放（GL 线程退场，后台线程做防主线程卡顿），解码器输出面由调用方重配。重复调无害。</summary>
     private void RetireEngineSink(string reason)
     {
         if (_engineSink is not { } sink) return;
+        sink.FrameArrived -= OnEngineFrameArrived; // 退订先于置空（2026-12-09 病根修复）：防退场挂点残沿误入账
+        sink.FirstFrameOut -= OnEngineFirstFrameOut;
         _lastDetachReason = reason; // 摘因落账（诊断读数，老板 2026-12-04 拍板口径）
         _engineSink = null;
         EngineSinkAttached = false; // 在班镜像置假（音频闸门直出放行判据）
