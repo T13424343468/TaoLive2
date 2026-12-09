@@ -322,44 +322,55 @@ public partial class MainActivity : Activity
         // 端壳埋点（帧节拍/故障/尺寸/取片/圆点/平稳）随工厂一次性挂上，会话层经 L3 驱动同一内核。
         // vc3 真机修 2026-12-02（与 TV 同口径）：原 fire-and-forget 裸调，建库/灌种子/清退任何异常被
         // 静默吞——Initialized 永假、L3 永不接线、换台静默丢失。包可诊断兜底落崩溃日志（不吞异常事实）
+        // 内核埋点接线收口（2026-12-09 卡死批根因修复）：接线从工厂挪到就绪任务（WireKernel，
+        // L3 就绪接线处统一调用）。根因：壳层录制调度器（RecScheduler.RecoverAsync）自带一份
+        // AppHost.InitAsync（裸内核工厂），壳 OnCreate 即点火、先于播放页——谁先过 Initialized
+        // 闸谁赢，播放页这份带接线的工厂从此永不被调（InitAsync 幂等直返），会话拿到的是
+        // 裸内核：帧节拍/首帧/故障/尺寸/取片/圆点全部无人订阅，壳层帧账失明→只出声兜底每
+        // 20 秒重建、挂面守卫每 12 秒补挂=老板「出画有水仍卡死」。改内核诞生处（就绪任务解析
+        // SessionManager 时）统一接线，与初始化竞速谁赢无关；工厂只管造内核。
         _ = InitAppHostSafe(
-            () =>
-            {
-                var kernel = new TaoLive.Kernel.Android.ExoPlayerKernel(ApplicationContext!);
-                // 缓冲三档下发（老板令 2026-12-01 拍板接线）：契约线接通——出厂 1.2s/30s/120s，进阶调优可调；
-                // 内核装载（LoadCore）建播放器时读配置，首播前落值即全程生效
-                kernel.SetBufferConfigAsync(new TaoLive.Contracts.BufferConfig
-                {
-                    StartPlaybackWatermarkMs = AdvancedTuning.StartWatermarkMs,
-                    OngoingWatermarkMs = AdvancedTuning.OngoingWatermarkMs,
-                    MaxBufferMs = AdvancedTuning.MaxBufferMs,
-                }, System.Threading.CancellationToken.None);
-                _processKernel = kernel; // 进程级内核引用：端壳守卫凭 ReferenceEquals 判当前会话内核
-                WireFramePulse(kernel); // 画面平稳埋点（方案书 v76/v20：帧回调 10Hz → 滑窗 P95 断言）
-                WireVeilReveal(kernel); // 换台遮罩真实出画撤除（真机反馈批#11 续修 2026-11-15）
-                WireVideoFault(kernel); // vc66 审查修正：内核错误信号→零帧账判过期（根因上屏）
-                WireVideoSize(kernel); // 视频真实宽高接线（老板 2026-12-02 令）：内核探得即重算画面比例
-                WireGateDot(kernel); // 开画闸三色圆点接线（老板 2026-12-02 定稿）：首帧绿/报错红
-                WireSegmentPulse(kernel); // 逐片爬升接线（老板 2026-12-02 令）：取片脉冲过智能闸升档
-                // 音轨诊断打点（老板 2026-12-03 23:3x 令「部分源出画不出音找软件自身问题」）：
-                // 内核音轨盘点落日志，真机复现时按「声明/选中」归因（源无音轨/解码器不支持/软件正常）
-                kernel.AudioTrackDiag += msg => Android.Util.Log.Info("TaoLiveAudio", msg);
-                // 内核错误码镜像进诊断日志流（老板 2026-12-06 令「先全落常规版」）：
-                // 内核 OnPlayerError 错误码经静态出口镜像进 CrashNet 诊断流，真机日志可查内核侧归因
-                TaoLive.Kernel.Android.ExoPlayerKernel.DiagSink = msg => CrashNet.Record(msg);
-                // 正播让路接线（老板 2026-12-06 令「正播不判死」）：探活前查源 URL 是否属正播台，
-                // 命中让路重排队缓判——正播实测即真相，探活不抢判死
-                TaoLive.Services.ProbeScheduler.PlayingChannelUrlGuard = url =>
-                {
-                    var ch = _manager?.Current?.CurrentChannel;
-                    if (ch is null) return false;
-                    foreach (var s in ch.Sources)
-                        if (string.Equals(s.Url, url, StringComparison.Ordinal)) return true;
-                    return false;
-                };
-                return kernel;
-            },
+            () => new TaoLive.Kernel.Android.ExoPlayerKernel(ApplicationContext!),
             FilesDir!.AbsolutePath);
+
+        // 内核埋点统一接线（进程级一次）：缓冲三档+帧节拍/遮罩/故障/尺寸/取片/圆点+诊断镜像。
+        // 调用点在就绪任务：解析出会话管理器（内核随之诞生）后、AttachL3/Ready 放行播放前——
+        // 首帧/帧节拍等沿只可能发生在播放开始后，晚订阅不丢沿。
+        void WireKernel(TaoLive.Kernel.Android.ExoPlayerKernel kernel)
+        {
+            // 缓冲三档下发（老板令 2026-12-01 拍板接线）：契约线接通——出厂 1.2s/30s/120s，进阶调优可调；
+            // 内核装载（LoadCore）建播放器时读配置，首播前落值即全程生效
+            kernel.SetBufferConfigAsync(new TaoLive.Contracts.BufferConfig
+            {
+                StartPlaybackWatermarkMs = AdvancedTuning.StartWatermarkMs,
+                OngoingWatermarkMs = AdvancedTuning.OngoingWatermarkMs,
+                MaxBufferMs = AdvancedTuning.MaxBufferMs,
+            }, System.Threading.CancellationToken.None);
+            _processKernel = kernel; // 进程级内核引用：端壳守卫凭 ReferenceEquals 判当前会话内核
+            WireFramePulse(kernel); // 画面平稳埋点（方案书 v76/v20：帧回调 10Hz → 滑窗 P95 断言）
+            WireVeilReveal(kernel); // 换台遮罩真实出画撤除（真机反馈批#11 续修 2026-11-15）
+            WireVideoFault(kernel); // vc66 审查修正：内核错误信号→零帧账判过期（根因上屏）
+            WireVideoSize(kernel); // 视频真实宽高接线（老板 2026-12-02 令）：内核探得即重算画面比例
+            WireGateDot(kernel); // 开画闸三色圆点接线（老板 2026-12-02 定稿）：首帧绿/报错红
+            WireSegmentPulse(kernel); // 逐片爬升接线（老板 2026-12-02 令）：取片脉冲过智能闸升档
+            // 音轨诊断打点（老板 2026-12-03 23:3x 令「部分源出画不出音找软件自身问题」）：
+            // 内核音轨盘点落日志，真机复现时按「声明/选中」归因（源无音轨/解码器不支持/软件正常）
+            kernel.AudioTrackDiag += msg => Android.Util.Log.Info("TaoLiveAudio", msg);
+            // 内核错误码镜像进诊断日志流（老板 2026-12-06 令「先全落常规版」）：
+            // 内核 OnPlayerError 错误码经静态出口镜像进 CrashNet 诊断流，真机日志可查内核侧归因
+            TaoLive.Kernel.Android.ExoPlayerKernel.DiagSink = msg => CrashNet.Record(msg);
+            // 正播让路接线（老板 2026-12-06 令「正播不判死」）：探活前查源 URL 是否属正播台，
+            // 命中让路重排队缓判——正播实测即真相，探活不抢判死
+            TaoLive.Services.ProbeScheduler.PlayingChannelUrlGuard = url =>
+            {
+                var ch = _manager?.Current?.CurrentChannel;
+                if (ch is null) return false;
+                foreach (var s in ch.Sources)
+                    if (string.Equals(s.Url, url, StringComparison.Ordinal)) return true;
+                return false;
+            };
+            CrashNet.Record("[接线] 内核埋点接线完成（帧节拍/首帧/故障/尺寸/取片/圆点/缓冲三档）");
+        }
 
         // 换台遮罩真实出画撤除（真机反馈批#11 续修 2026-11-15）：内核 Ready 即撤遮罩会露旧台冻结帧
         // （TextureView 停帧保留最后渲染内容，新流首帧渲染前那几秒「一直挂着上个台画面」实锤）。
@@ -620,6 +631,12 @@ public partial class MainActivity : Activity
             {
                 while (!TaoLive.App.AppHost.Initialized) await Task.Delay(100);
                 var l3 = TaoLive.App.AppHost.Services.GetRequiredService<SessionManager>();
+                // 内核埋点统一接线（2026-12-09 卡死批根因修复）：内核随本解析诞生（进程级单实例），
+                // 在此接线与「谁赢了 AppHost 初始化竞速」无关——壳层录制调度器自带裸工厂初始化
+                // （RecScheduler.RecoverAsync），原工厂接线在那种时序下永不执行=壳层帧账失明。
+                // 接线在 AttachL3/Ready 放行播放之前，首帧/帧节拍沿不会先到。
+                if (l3.Kernel is TaoLive.Kernel.Android.ExoPlayerKernel wiredKernel)
+                    WireKernel(wiredKernel);
                 _manager.AttachL3(l3);
                 await MainPlaybackManager.ChannelIdMap.LoadAsync(
                     TaoLive.App.AppHost.Hub.Channels, CancellationToken.None);

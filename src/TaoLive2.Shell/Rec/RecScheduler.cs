@@ -49,6 +49,9 @@ public sealed class RecScheduler
             await Task.Run(async () =>
             {
                 if (!AppHost.Initialized)
+                    // 裸工厂初始化（2026-12-09 卡死批收口）：录制侧只需源清单/取票服务，不播不放帧，
+                    // 工厂只管造内核。内核埋点接线统一在播放页就绪任务做（Phone.MainActivity.WireKernel）——
+                    // 此处先赢初始化竞速也不再断壳层帧沿（原病根：播放页带接线工厂被幂等闸挡死永不执行）
                     await AppHost.InitAsync(() => new TaoLive.Kernel.Android.ExoPlayerKernel(_ctx),
                         Application.Context.FilesDir!.AbsolutePath).ConfigureAwait(false);
                 // 频道映射由播放侧装配加载；录制侧等就绪即可（未就绪起录时按「频道未收录」记账）

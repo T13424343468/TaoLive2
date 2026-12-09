@@ -33,6 +33,12 @@ public sealed class SessionManager : ISessionManager, IDisposable
 
     public IPlaybackSession? Current => _current;
 
+    /// <summary>底层播放内核（端壳接线口，2026-12-09 卡死批根因修复）：内核埋点（帧节拍/首帧/
+    /// 故障/尺寸/取片/圆点）改在内核诞生处（播放页就绪任务解析本管理器时）统一挂接，
+    /// 不再依赖组合根工厂闭包——壳层录制调度器自带裸工厂初始化（RecScheduler.RecoverAsync）
+    /// 赢了初始化竞速时，工厂接线永不执行=壳层帧账失明。进程级单实例，重复取同一实例。</summary>
+    public IPlayerKernel Kernel => _kernel;
+
     /// <summary>状态迁移通知（转 L4 事件）。主线程派发由端壳调度器负责。</summary>
     public event EventHandler<SessionEventArgs>? SessionChanged;
 
