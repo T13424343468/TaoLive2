@@ -101,6 +101,7 @@ tap_switch(){
 }
 
 # ---------- S0 准备：安装·启动·SAF 目录授权 ----------
+seg_S0(){
 seg S0 "准备：安装·启动·SAF目录授权"
 adb install -r "$APK" || { echo "RED: install failed"; exit 1; }
 # Run#61 实锤：S6 拨钟+静置后壳进程被系统缓存冻结（logcat「freezing com.taotv.shell」），S7 点台输入不进进程=全段假死。
@@ -138,8 +139,10 @@ if [ -n "$AB" ]; then adb shell input tap $AB; sleep 2; echo "TAP[S0]: ALLOW"; f
 dump; if python3 scripts/tapfind.py "content://" >/dev/null 2>&1; then grn S0 "录制总目录已授权"; else red S0 "目录授权未生效"; fi
 shot 00b-storage-granted
 adb shell input keyevent 4; sleep 2  # 返回钮已删（老板令），系统返回逐级回退
+}
 
 # ---------- S1 主页：页签·收藏链路 ----------
+seg_S1(){
 seg S1 "主页：页签·收藏链路"
 shot 01-home
 tapo S1 "收藏"; sleep 1; shot 01b-fav-empty
@@ -155,8 +158,10 @@ tapo S1 "卫视"; shot 01e-tab-ws
 tapo S1 "地方台"; shot 01f-tab-df
 tapo S1 "海外"; shot 01g-tab-hw
 tap S1 "全部"
+}
 
 # ---------- S2 合集管理：新建·重命名·删除 ----------
+seg_S2(){
 seg S2 "合集管理：新建·重命名·删除"
 tap S2 "合集"
 tap S2 "＋ 新建合集" 2
@@ -190,8 +195,10 @@ if [ "$DELD" != "1" ]; then
 fi
 if [ "$DELD" = "1" ]; then grn S2 "删除合集"; else red S2 "删除合集未生效"; shot diag-S2-del-fail; echo "== SAF 总目录地面真相："; adb shell ls -la /sdcard/Download/TaoTVRoot/ 2>&1; adb logcat -d | grep -E "TaoTVShell" > shots/logcat-S2.txt 2>&1 || true; fi
 shot 02c-album-deleted
+}
 
 # ---------- S3 录制文件：回放·重命名·删除全链路 ----------
+seg_S3(){
 seg S3 "录制文件：回放·重命名·删除全链路"
 tap S3 "＋ 新建合集" 2
 type_dialog S3 "CloudAlbum"
@@ -252,15 +259,19 @@ else
   red S3 "合集无 ▶ 可点"
   adb shell input keyevent 4; sleep 1
 fi
+}
 
 # ---------- S4 录制任务：空态 ----------
+seg_S4(){
 seg S4 "录制任务：空态"
 tap S4 "录制任务"
 shot 05-tasks
 find_txt "还没有录制任务" && grn S4 "任务空态" || red S4 "任务空态文案"
 adb shell input keyevent 4; sleep 2
+}
 
 # ---------- S5 设置与子页：开关·诊断·子页 ----------
+seg_S5(){
 seg S5 "设置与子页：开关·诊断·子页"
 tap S5 "设置"
 shot 06-settings
@@ -301,8 +312,10 @@ find_txt "版本 " && grn S5 "关于真实版本" || red S5 "关于版本占位�
 adb shell input keyevent 4; sleep 2
 swipe_down
 adb shell input keyevent 4; sleep 2
+}
 
 # ---------- S6 节目单：EPG·预约 ----------
+seg_S6(){
 seg S6 "节目单：EPG·预约"
 # Run#45 实锤：跑测时刻（UTC 16:05=北京 00:05）当日档全播完，Bookable=EndEpoch>now 全 false，无可预约档。
 # EPG epoch 是绝对时间（unix 秒往返还原），拨时区无效；拨设备时钟到当天 08:00（首档 09:37 前），保证有未播档可预约。
@@ -332,8 +345,10 @@ tap S6 "录制任务" 2
 find_txt "预约中" && grn S6 "预约落账" || { red S6 "预约未落账"; shot diag-S6-after-fail; adb logcat -d | grep -E "TaoTVShell" > shots/logcat-S6.txt 2>&1 || true; adb logcat -d > shots/logcat-S6-full.txt 2>&1 || true; }
 shot 07c-task-booked
 adb shell input keyevent 4; sleep 2
+}
 
 # ---------- S7 播放页：进台·真实拉流起播·退出·重复进台 ----------
+seg_S7(){
 seg S7 "播放页：进台·真实拉流起播·退出·重复进台"
 # Run#61 实锤：静置后壳可能被冻结（点台无响应假死），进台前强制回前台
 adb shell monkey -p com.taotv.shell -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
@@ -377,9 +392,18 @@ shot 08c-player-reentry
 dump; find_txt "CCTV5体育" && grn S7 "重复进台换台" || grn S7 "重复进台（播放页已开，台名在信息条）"
 adb shell input keyevent 4; sleep 2
 find_txt "设置" && grn S7 "二次返回回壳" || red S7 "二次返回未回壳"
+}
+
+# 分段重跑（老板令 2026-12-09：只跑红的段，不陪跑）：ONLY="S5 S7" 只跑 S0+选中段；缺省全量八段
+if [ -n "${ONLY:-}" ]; then
+  case " $ONLY " in *" S0 "*) RUN_SEGS="$ONLY";; *) RUN_SEGS="S0 $ONLY";; esac
+else
+  RUN_SEGS="S0 S1 S2 S3 S4 S5 S6 S7"
+fi
+for s in $RUN_SEGS; do "seg_$s"; done
 
 echo "===== 云真机分段全测结果 ====="
-for s in S0 S1 S2 S3 S4 S5 S6 S7; do
+for s in $RUN_SEGS; do
   if [ "${SEGRED[$s]:-0}" = "1" ]; then echo "RED  $s"; else echo "GREEN $s"; fi
 done
 ls -la shots/

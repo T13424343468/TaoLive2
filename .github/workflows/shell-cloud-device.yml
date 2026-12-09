@@ -7,6 +7,11 @@ on:
   push:
     branches: [master]
   workflow_dispatch:
+    inputs:
+      only:
+        description: '只跑这些段（空=全量八段，如 "S5 S7"）'
+        required: false
+        default: ''
 
 jobs:
   emulator:
@@ -59,7 +64,7 @@ jobs:
           force-avd-creation: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: bash scripts/cloud-device-test.sh
+          script: ONLY="${{ github.event.inputs.only }}" bash scripts/cloud-device-test.sh
       - name: 上传截图与日志
         if: always()
         uses: actions/upload-artifact@v4
