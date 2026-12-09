@@ -279,6 +279,11 @@ find_txt "统计范围" && grn S5 "运行台账真读" || red S5 "运行台账�
 tapo S5 "崩溃日志"; shot 06d-diag-crash
 tapo S5 "自诊断"; shot 06e-diag-self
 # 自诊断真查验证（2026-12-09 收口：假勾退役——真查必有「网络连通」行）
+# 2026-12-10 盲区补断言：只验行存在不够（vc1 包缺 INTERNET 时行照样在但为黄），
+# 必须断言「已连接网络 · 出口可用」通过态；出现「未连接网络或出口未验证」即红灯。
+if find_txt "已连接网络 · 出口可用"; then grn S5 "自诊断网络出口可用"
+elif find_txt "未连接网络或出口未验证"; then red S5 "自诊断网络未通过（出口不可用）"
+else red S5 "自诊断网络行缺失"; fi
 find_txt "网络连通" && grn S5 "自诊断真查" || red S5 "自诊断假勾残留"
 tapo S5 "复制日志"
 tapo S5 "清空"; tapo S5 "确认清空"

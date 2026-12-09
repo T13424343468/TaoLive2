@@ -533,6 +533,7 @@ public class MainActivity : Activity
         var retry = Pill("⟳ 重试", () => { if (_guideChannel is not null) OpenGuide(_guideChannel); });
         retry.SetPadding((int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 8));
         retry.Background = InkGlass.PrimaryPill(this, 8);
+        retry.SetTextColor(Android.Graphics.Color.White); // 主色底配白字（2026-12-09 老板真机实锤：蓝底蓝字看不清）
         _guideEmpty.AddView(retry);
         page.AddView(_guideEmpty, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
         return page;
@@ -1071,6 +1072,7 @@ public class MainActivity : Activity
             var exp = Pill("导出日志", ExportLog);
             exp.SetPadding((int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 8));
             exp.Background = InkGlass.PrimaryPill(this, 8);
+            exp.SetTextColor(Android.Graphics.Color.White); // 主色底配白字（2026-12-09 老板真机实锤：蓝底蓝字看不清）
             self.AddView(exp);
             panes["self"] = self;
             foreach (var kv in panes)
@@ -1342,6 +1344,7 @@ public class MainActivity : Activity
         }));
         newBtn.SetPadding((int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 8));
         newBtn.Background = InkGlass.PrimaryPill(this, 8);
+        newBtn.SetTextColor(Android.Graphics.Color.White); // 主色底配白字（2026-12-09 老板真机实锤：蓝底蓝字看不清）
         body.AddView(newBtn);
         body.AddView(Gap(8));
 

@@ -6,5 +6,19 @@
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
   <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
-  <application android:label="TaoTV" android:icon="@mipmap/ic_launcher" />
+  <!-- 网络权限收归壳清单（2026-12-09 老板真机「取流全失败」实锤收口）：界面层类库（TaoLive.Phone）
+       的 AndroidManifest.xml 不随 ProjectReference 并入合并清单（Release 包 aapt2 实锤：无 INTERNET，
+       套接字全被系统拒 EACCES——取票「失败（返回空）」×8/秒、共享水代理 Permission denied、
+       明文换源 startup_error 三症状同根）。类库清单只在独立出包时生效，壳是唯一应用工程，必须自声明 -->
+  <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <!-- 以下应用级属性自界面层清单收归（同上实锤：类库清单不入合并清单）：
+       usesCleartextTraffic=明文直播源放行；allowBackup=false=备份还原闸（老板 2026-12-03 令，
+       防旧库还原复活清退源）；enableOnBackInvokedCallback=false=vc145 令（预测式返回画两次）；
+       theme=水墨深底全屏（播放页无显式主题，落应用级默认） -->
+  <application android:label="TaoTV" android:icon="@mipmap/ic_launcher"
+               android:theme="@style/TaoLiveTheme"
+               android:allowBackup="false"
+               android:enableOnBackInvokedCallback="false"
+               android:usesCleartextTraffic="true" />
 </manifest>
