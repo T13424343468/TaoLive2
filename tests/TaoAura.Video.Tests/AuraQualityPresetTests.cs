@@ -152,7 +152,7 @@ public class AuraQualityPresetTests
             var e = AuraQualityPresets.EnhanceScaledOf(AuraQualityPreset.Standard);
             Assert.Equal(0f, e.Denoise);   // vc38 定罪轮：时域降噪停用恒 0（缩放后仍 0）
             Assert.Equal(0f, e.Spatial);   // 全单项寻优 2026-12-08：空间降噪关断（缩放后仍 0）
-            Assert.Equal(0.4f * 0.6f, e.Sharpen);
+            Assert.Equal(0.5f * 0.6f, e.Sharpen);
             Assert.Equal(1f, e.Deband);    // 1.2×1.3=1.56 → 逐项封顶 1
             Assert.Equal(0.6f * 1.3f, e.SkinProt);
             Assert.Equal(0.005f, e.Black);   // 第二轮寻优 2026-12-08：黑位 0.005
@@ -178,7 +178,7 @@ public class AuraQualityPresetTests
             var e = AuraQualityPresets.EnhanceScaledOf(AuraQualityPreset.Standard);
             Assert.Equal(0f, e.Denoise);   // vc38 定罪轮：时域降噪停用恒 0（缩放后仍 0）
             Assert.Equal(0f, e.Spatial);   // 全单项寻优 2026-12-08：空间降噪关断（缩放后仍 0）
-            Assert.Equal(0.4f * 0.8f, e.Sharpen);
+            Assert.Equal(0.5f * 0.8f, e.Sharpen);
             Assert.Equal(1.2f * 0.8f, e.Deband);
             Assert.Equal(0.6f * 0.8f, e.SkinProt);
             var src = AuraQualityPresets.EnhanceScaledOf(AuraQualityPreset.Source);
