@@ -87,6 +87,13 @@ public partial class MainActivity : Activity
     private long _lastVideoFrameAtMs;   // #75 音画同出兜底：最近一次视频帧单调时刻（0=尚未出过帧）
     private bool _surfaceAttachConfirmed; // 挂面守卫：本台输出面已确认出画（帧节拍/首帧沿置真，换台/换面清零）
     private long _surfaceGuardSinceMs = System.Environment.TickCount64; // 挂面守卫：起算时刻（换台/换面重置，满窗未见出画即补挂）
+    // 纹理出画账（2026-12-09 老板令「出画了才算正播明白吗」）：TextureView 合成器新帧就绪=画面真出画的
+    // 端上最终事实源——不依赖内核帧沿（引擎在班/直出任何一沿失明都不再连坐遮罩、圆点与正播标记）。
+    private long _textureMarkAtMs;                 // 纹理出画沿节流拍（合成器每帧都喊，账 10Hz 足够）
+    private string? _drawnObserveUrl;              // 出画观察中的会话当前源 URL（换源沿判别）
+    private long _drawnObserveAtMs;                // 换源沿时刻（新源持续出画满窗才记正播，防旧源残帧冒领）
+    private string? _drawnSourceUrl;               // 真出画的源 URL（正播标记唯一事实源；null=未出画不撒谎）
+    private int _gateDotRecoverStreak; // 圆点翻绿恢复账（六条拍板令②）：红态下连续出帧计数，满 3 拍翻绿（帧节拍/纹理沿共账）
     // 挂面守卫取证（2026-12-09 老板令「常规版是好的，原因找到了吗」）：换台以来三个挂面点各触发几次——
     // 守卫开火时随台账落账，一次真机复现即可指认漏挂的沿（状态沿/显面沿/纹理沿），源头收口不再靠猜
     private int _attachTriesStateEdge, _attachTriesShowPlayer, _attachTriesTexture;
@@ -313,8 +320,7 @@ public partial class MainActivity : Activity
 
         // 服务图进程级只建一次：会话管理器/内核跨 Recreate 存活（#15 原地换皮的核心——
         // 换档旧路径 Recreate 把播放会话连带销毁，重新取流=真机「切尺寸重连」）
-        // 圆点翻绿恢复账（六条拍板令②）：声明须在内核工厂调用点之前（编译器定值分析）
-        int gateDotRecoverStreak = 0;
+        // 圆点翻绿恢复账（六条拍板令②）：已提升为实例字段 _gateDotRecoverStreak（纹理出画沿共账，2026-12-09）
         if (_processServices is null)
         {
         // 新底层组合根点火（加速令 2026-12-01）：建库+灌内置台单+装配 L0~L4 服务图，后台跑不挡起播；
@@ -455,16 +461,16 @@ public partial class MainActivity : Activity
             {
                 if (_manager.Current is not { } c || !ReferenceEquals(c.Kernel, kernel)) return;
                 _gateDot = GateDotState.Faulted;
-                gateDotRecoverStreak = 0; // 翻红即清恢复账，重新数连续出帧
+                _gateDotRecoverStreak = 0; // 翻红即清恢复账，重新数连续出帧
             });
             kernel.FrameTick += (_, _) => _main.Post(() =>
             {
                 if (_manager.Current is not { } c || !ReferenceEquals(c.Kernel, kernel)) return;
                 if (_gateDot != GateDotState.Faulted) return;
-                if (++gateDotRecoverStreak >= 3)
+                if (++_gateDotRecoverStreak >= 3)
                 {
                     _gateDot = GateDotState.Opened; // 画面恢复连续出帧，自动翻回绿（六条拍板令）
-                    gateDotRecoverStreak = 0;
+                    _gateDotRecoverStreak = 0;
                 }
             });
         }
@@ -1627,7 +1633,7 @@ public partial class MainActivity : Activity
         _list.SetClipToPadding(false);
         // 全局透明化（v1.0.8 第15项）：焦点效果=低透明度细边框+极淡底色，不复用实色高亮
         _list.Selector = InkTranslucency.FocusDrawable();
-        _list.Adapter = new ChannelListAdapter(this, _channels, _favorites, ch => _healthBoard.MarkOf(ch.Name), () => _channels[_currentIndex].Id, favoriteOrder: _favStore.Numbers, currentUrlOf: () => _manager.Current?.CurrentEndpoint?.Url, playSource: PlayPinned);
+        _list.Adapter = new ChannelListAdapter(this, _channels, _favorites, ch => _healthBoard.MarkOf(ch.Name), () => _channels[_currentIndex].Id, favoriteOrder: _favStore.Numbers, currentUrlOf: () => _manager.Current?.CurrentEndpoint?.Url, playSource: PlayPinned, drawnUrlOf: () => _drawnSourceUrl);
         _list.ItemClick += (_, e) =>
         {
             var row = ((ChannelListAdapter)_list.Adapter!).RowAt(e.Position);
@@ -1906,6 +1912,7 @@ public partial class MainActivity : Activity
         _silentReviveCount = 0; // 换台清静默续命账（新台重新起算，旧台续命账不带入）
         _videoW = 0; _videoH = 0; // 换台清视频宽高账（老板 2026-12-02 令）：新台探得前回落 16:9
         _gateDot = GateDotState.Accumulating; // 换台圆点回灰（攒流中），首帧到沿变绿
+        _drawnSourceUrl = null; _drawnObserveUrl = null; // 出画账换台清零（2026-12-09 老板令）：新台真出画实锤才回正播
         // 频道上下文由内核 Play 自取（每会话独享内核，双实例不共用上下文）
         if (_manager.Current is { } cur && cur.CurrentChannel?.Id == ch.Id)
         {
@@ -2221,6 +2228,59 @@ public partial class MainActivity : Activity
         return true;
     }
 
+    /// <summary>纹理出画沿（2026-12-09 老板令「出画了才算正播明白吗」）：TextureView 合成器新帧就绪=
+    /// 画面真出画的端上最终事实源。内核帧沿（帧节拍/首帧沿）在引擎在班、直出、预装接棒等路径上任何一环
+    /// 失明，遮罩永挂、圆点滞灰、正播撒谎（真机 22:39 实锤：画面在渲染、水在涨、两沿全哑）——本沿在
+    /// 合成器层兜底，三件事不再被内核沿绑架：①遮罩待撤即撤（真出画撤牌，与 VeilFrameTick 同口径）；
+    /// ②出画闸圆点翻绿（红态走三拍恢复，与帧节拍同口径）；③在播源出画账（正播标记唯一事实源）。
+    /// 回调在主线程（View 回调），账直接读写不落 Post。</summary>
+    private void OnTextureFrameUpdated()
+    {
+        var now = System.Environment.TickCount64;
+        if (now - _textureMarkAtMs < 100) return; // 节流：合成器每帧都喊，账 10Hz 足够
+        _textureMarkAtMs = now;
+        // ①遮罩撤牌：待撤旗在班=本台等真出画，纹理新帧即真出画（终态遮罩 _veilAwaitingReveal=false 不归此撤）
+        if (_veilAwaitingReveal)
+        {
+            _veilAwaitingReveal = false;
+            var elapsedMs = now - _switchAtMs;
+            if (elapsedMs is > 200 and < 60_000)
+                RevealEtaMs = RevealEtaMs * 0.7 + elapsedMs * 0.3; // 指数均值自校准（与 VeilFrameTick 同口径）
+            HideSwitchVeil();
+        }
+        // ②圆点：真出画=输出面在班实锤。红态走连续三拍恢复（六条拍板令：画面恢复连续出帧自动翻回绿），
+        //   非红态直接翻绿（与首帧沿同一事实源）
+        if (_gateDot == GateDotState.Faulted)
+        {
+            if (++_gateDotRecoverStreak >= 3) { _gateDot = GateDotState.Opened; _gateDotRecoverStreak = 0; }
+        }
+        else
+        {
+            _gateDot = GateDotState.Opened;
+            _gateDotRecoverStreak = 0;
+        }
+        _surfaceAttachConfirmed = true; // 挂面守卫：纹理在更新=输出面在班实锤
+        // ③在播源出画账：会话当前源变了先摘正播（换源未出画期间不撒谎）；新源纹理持续出画满窗才记
+        //   正播——防换源瞬间旧源残帧冒领（无缝接棒旧帧在途窗口）
+        var url = _manager.Current?.CurrentEndpoint?.Url;
+        if (url is null)
+        {
+            _drawnSourceUrl = null;
+            _drawnObserveUrl = null;
+            return;
+        }
+        if (url != _drawnObserveUrl)
+        {
+            _drawnObserveUrl = url;
+            _drawnObserveAtMs = now;
+            _drawnSourceUrl = null; // 换源沿：正播先摘，出画实锤再记（老板令：出画了才算正播）
+        }
+        else if (_drawnSourceUrl is null && now - _drawnObserveAtMs >= 800)
+        {
+            _drawnSourceUrl = url; // 新源持续出画 800ms=真出画实锤
+        }
+    }
+
     private sealed class TextureHook(MainActivity owner) : Java.Lang.Object, TextureView.ISurfaceTextureListener
     {
         public void OnSurfaceTextureAvailable(SurfaceTexture surface, int width, int height)
@@ -2230,7 +2290,7 @@ public partial class MainActivity : Activity
 
         public void OnSurfaceTextureSizeChanged(SurfaceTexture surface, int width, int height) { }
 
-        public void OnSurfaceTextureUpdated(SurfaceTexture surface) { }
+        public void OnSurfaceTextureUpdated(SurfaceTexture surface) => owner.OnTextureFrameUpdated();
     }
 
     // —— 画质档位（接线4，老板 2026-12-02 令「按源设置」） ——————————————————
@@ -5175,6 +5235,7 @@ public partial class MainActivity : Activity
         private readonly Func<Channel, ChannelHealth> _markOf; // ④健康点：只读账（预检 MarkOf 三态）
         private readonly Func<string?> _currentId;
         private readonly Func<string?> _currentUrlOf; // 源子行高亮探针（展开选源批）：当前会话在播 URL，空=无会话
+        private readonly Func<string?> _drawnUrlOf;   // 正播探针（老板 2026-12-09 令「出画了才算正播」）：真出画的源 URL，null=未出画不撒谎
         private HashSet<string> _favorites;
         private ListTabs.Tab _tab;
         private string _filter = ""; // 筛选令（老板 2026-11-27 20:2x 拍板）：数字=频道号前缀、文字=台名包含
@@ -5188,22 +5249,25 @@ public partial class MainActivity : Activity
         public Channel? DragChannel { get => _dragChannel; set { _dragChannel = value; NotifyDataSetChanged(); } }
 
         private string? _lastHighlightUrl; // 在播源高亮探针上一拍（老板 2026-12-04 令：列表开着高亮实时跟在播源）
+        private string? _lastDrawnUrl;     // 正播探针上一拍（2026-12-09 老板令）：出画账变了也要整表重绑
 
         /// <summary>在播源高亮实时跟刷（老板 2026-12-04 令「列表开着必须实时反选并保持，内部怎么切源外部实时看到」）：
-        /// 探针读当前会话在播 URL，变了才整表重绑（高亮格跟新 URL 走）；没变零开销。
-        /// 列表打开瞬间先刷一拍（打开即反选），此后由水位秒泵每拍驱动（250ms 拍，实时跟手）。</summary>
+        /// 探针读当前会话在播 URL 与真出画 URL，任一变了才整表重绑（高亮格跟新 URL 走、正播标记跟出画账走）；
+        /// 没变零开销。列表打开瞬间先刷一拍（打开即反选），此后由水位秒泵每拍驱动（250ms 拍，实时跟手）。</summary>
         public void RefreshHighlightIfNeeded()
         {
             var cur = _currentUrlOf();
-            if (cur == _lastHighlightUrl) return;
+            var drawn = _drawnUrlOf();
+            if (cur == _lastHighlightUrl && drawn == _lastDrawnUrl) return;
             _lastHighlightUrl = cur;
+            _lastDrawnUrl = drawn;
             NotifyDataSetChanged();
         }
 
         public ChannelListAdapter(Context ctx, IReadOnlyList<Channel> channels, HashSet<string> favorites,
             Func<Channel, ChannelHealth> markOf, Func<string?> currentId, ListTabs.Tab tab = ListTabs.Tab.All,
             IReadOnlyList<int>? favoriteOrder = null, Func<string?>? currentUrlOf = null,
-            Action<Channel, SourceEndpoint>? playSource = null)
+            Action<Channel, SourceEndpoint>? playSource = null, Func<string?>? drawnUrlOf = null)
         {
             _ctx = ctx;
             _channels = channels;
@@ -5211,6 +5275,7 @@ public partial class MainActivity : Activity
             _markOf = markOf;
             _currentId = currentId;
             _currentUrlOf = currentUrlOf ?? (() => null);
+            _drawnUrlOf = drawnUrlOf ?? (() => null);
             _playSource = playSource;
             _tab = tab;
             _favOrder = favoriteOrder ?? Array.Empty<int>();
@@ -5549,8 +5614,10 @@ public partial class MainActivity : Activity
 
         /// <summary>源格绑定（老板令 12-02 两列网格；2026-12-03 两行化）：上行源名、下行「第X路」
         /// （删「共Y路」）；在播源标记改文字口径（老板 2026-12-04 令，与电视版统一）：源名旁「正播」金字，
-        /// 不再描边加粗抢选中视觉；空格 Invisible 占位保半宽。</summary>
-        private void BindSourceCell(SourceCell cell, SourceEndpoint? ep, int ordinal, string? curUrl)
+        /// 不再描边加粗抢选中视觉；空格 Invisible 占位保半宽。
+        /// 正播口径（2026-12-09 老板令「出画了才算正播明白吗」）：drawnUrl=真出画的源 URL（纹理出画账），
+        /// 不再吃「会话在播 URL」——未出画=null=不撒谎。</summary>
+        private void BindSourceCell(SourceCell cell, SourceEndpoint? ep, int ordinal, string? drawnUrl)
         {
             if (ep is null)
             {
@@ -5559,7 +5626,7 @@ public partial class MainActivity : Activity
                 return;
             }
             cell.Root.Visibility = ViewStates.Visible;
-            bool epCur = curUrl is { } u && u == ep.Url;
+            bool epCur = drawnUrl is { } u && u == ep.Url;
             cell.Name.Text = SourceLabels.Of(ep);
             Style(cell.Name, InkTranslucency.TextSecondary, UiScale.Caption);
             cell.Name.Typeface = Typeface.Default!; // 复用件显式回置，防上一行粗体残留
@@ -5615,9 +5682,10 @@ public partial class MainActivity : Activity
                 h.Meta.Visibility = ViewStates.Gone;
                 h.Line.SetBackgroundColor(Color.Transparent); // 源子行不画整行描边，高亮改画在格上
                 h.SourceGrid.Visibility = ViewStates.Visible;
-                var curUrl = _currentUrlOf();
-                BindSourceCell(h.SrcA, ep, row.SourceOrdinal, curUrl);
-                BindSourceCell(h.SrcB, row.SourceEp2, row.SourceOrdinal2, curUrl);
+                var drawnUrl = _drawnUrlOf(); // 正播标记改吃出画账（老板 2026-12-09 令「出画了才算正播」）：
+                                              // 探针只在会话当前源真出画后记 URL，未出画=null=不撒谎
+                BindSourceCell(h.SrcA, ep, row.SourceOrdinal, drawnUrl);
+                BindSourceCell(h.SrcB, row.SourceEp2, row.SourceOrdinal2, drawnUrl);
                 h.SrcAPayload = row.Channel is { } chA ? (chA, ep) : null;
                 h.SrcBPayload = row.Channel is { } chB && row.SourceEp2 is { } ep2 ? (chB, ep2) : null;
                 return;
