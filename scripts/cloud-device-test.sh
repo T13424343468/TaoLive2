@@ -330,16 +330,39 @@ find_txt "预约中" && grn S6 "预约落账" || { red S6 "预约未落账"; sho
 shot 07c-task-booked
 tap S6 "返回"
 
-# ---------- S7 播放页：进台·退出·重复进台 ----------
-seg S7 "播放页：进台·退出·重复进台"
+# ---------- S7 播放页：进台·真实拉流起播·退出·重复进台 ----------
+seg S7 "播放页：进台·真实拉流起播·退出·重复进台"
+# 真实拉流起播断言（2026-12-10 老板令「谁告诉你覆盖不到的」）：模拟器可连央视（工作流本有连通性诊断），
+# 进台必须验真实出画——内核 OnRenderedFirstFrame 沿经 DiagSink→CrashNet 落 logcat（tag=taolive）
+# 「[首帧] 上屏（出画量点）」，轮询不到即红灯。vc1 播放全挂云测仍绿的盲区就此封死。
+# 预装载实例首帧走 IsPreload 改道不落此行，预热不会假绿；统一闸（起播水位+7s）后挂面出画，超时给足。
+wait_first_frame(){
+  local sg=$1 timeout=${2:-120} i
+  for i in $(seq 1 $((timeout/5))); do
+    if adb logcat -d 2>/dev/null | tr -d '\r' | grep -q "\[首帧\] 上屏"; then
+      grn "$sg" "真实拉流首帧出画（logcat [首帧] 上屏）"
+      adb logcat -d 2>/dev/null | tr -d '\r' | grep -E "首帧|统一闸|TaoLive" | tail -20 > shots/logcat-$sg-firstframe.txt || true
+      return 0
+    fi
+    sleep 5
+  done
+  red "$sg" "真实拉流首帧未出画（${timeout}s 内无 [首帧] 上屏）"
+  adb logcat -d > shots/logcat-$sg-nofirstframe.txt 2>&1 || true
+  shot "diag-$sg-nofirstframe"
+  return 1
+}
+adb logcat -c 2>/dev/null || true
 tapo S7 "CCTV1综合" 6
+wait_first_frame S7 120
 shot 08-player
 adb shell input keyevent 4; sleep 2  # 返回=收播放页回壳首页（2026-12-09 收口：不再退整个后台）
 # 返回落点验证（2026-12-09 收口：返回必须回壳首页——见顶栏「设置」入口即壳在位）
 find_txt "设置" && grn S7 "返回回壳首页" || red S7 "返回未回壳（退后台/退出实锤）"
 shot 08b-back-home
 # 重复进台验证（2026-12-09 收口：SingleTask 常驻页 OnNewIntent 进台——第二次点台必须照样进）
+adb logcat -c 2>/dev/null || true
 tapo S7 "CCTV5体育" 6
+wait_first_frame S7 90
 shot 08c-player-reentry
 dump; find_txt "CCTV5体育" && grn S7 "重复进台换台" || grn S7 "重复进台（播放页已开，台名在信息条）"
 adb shell input keyevent 4; sleep 2
