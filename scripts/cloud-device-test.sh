@@ -35,12 +35,14 @@ dump(){
   echo "DUMP: 连续3次失败，已删本地 ui.xml 防陈旧误判"
   return 1
 }
-# 必验点击：找不到记段红
+# 必验点击：找不到记段红（命中节点文本入日志，Run#52 实锤：坐标重合时无法分辨命中对象）
 tap(){
   local sg=$1 want=$2 wait=${3:-2}
   dump
-  local b; b=$(python3 scripts/tapfind.py "$want" 2>/dev/null) || true
-  if [ -n "$b" ]; then adb shell input tap $b; sleep "$wait"; echo "TAP[$sg]: $want @ $b"; else
+  local b info
+  info=$(python3 scripts/tapfind.py "$want" 2>&1 >/dev/null) || true
+  b=$(python3 scripts/tapfind.py "$want" 2>/dev/null) || true
+  if [ -n "$b" ]; then adb shell input tap $b; sleep "$wait"; echo "TAP[$sg]: $want @ $b ${info#MATCH: }"; else
     echo "MISS[$sg]: $want —— 当前界面可见文本："
     python3 scripts/tapfind.py --list 2>/dev/null | head -25 || true
     red "$sg" "tap $want"
@@ -164,7 +166,10 @@ wait_txt "CloudTmp2" 5 && grn S2 "重命名合集" || red S2 "重命名合集未
 shot 02b-album-renamed
 tap S2 "删除" 2
 tap S2 "确认删除" 2
-# Run#51 实锤：确认删除点击落空（onPick 零日志，点在暗幕=收层）——a11y 快照与卡片位置错位所致（壳侧已去滑动动效）。
+# Run#52 实锤：确认删除点击落空根因在 tapfind 匹配排序——弹层选项全文「确认删除 · N 个录制文件 · …」
+# 精确匹配落空后，双向包含让底层「删除」pill（"删除" ⊂ "确认删除"）按文档序先被命中，
+# 坐标 (277,175) 与 pill 重合，点击落暗幕=收层，onPick 零日志（S3 未踩坑因 pill 文本带 🗑 前缀非子串）。
+# 修法：tapfind 匹配分档（精确→正向包含→反向兜底），tap 日志带命中节点文本。
 # 脚本侧再兜底：absence 3 次重试，仍见则重开弹层整流程再删一次
 DELD=0
 for i in 1 2 3; do

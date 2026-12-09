@@ -56,14 +56,27 @@ def on_screen(n, root):
 
 def matches(root, want):
     nodes = [n for n in root.iter('node') if on_screen(n, root)]
-    # 先精确匹配；再退回包含匹配（双向），兼容「‹ 返回」等带前缀文本
-    for exact in (True, False):
+    # Run#52 实锤：双向包含必须分档排序——S2 找「确认删除」时，底层「删除」pill
+    # （"删除" ⊂ "确认删除"）按文档序先于弹层选项「确认删除 · …」被命中，
+    # 点击落在暗幕上=收层，onPick 零日志。排序：精确 → 正向包含 → 反向包含兜底
+    # （反向仅用于「‹ 返回」等带前缀文本，且只在正向无命中时启用）。
+    for kind in ('exact', 'fwd', 'rev'):
         for n in nodes:
             t = node_text(n)
             if not t:
                 continue
-            if (t == want) if exact else (want in t or t in want):
-                yield n
+            if t == want:
+                if kind == 'exact':
+                    n.set('_match', 'exact:' + t)
+                    yield n
+            elif want in t:
+                if kind == 'fwd':
+                    n.set('_match', 'fwd:' + t)
+                    yield n
+            elif t in want:
+                if kind == 'rev':
+                    n.set('_match', 'rev:' + t)
+                    yield n
 
 
 def main():
@@ -116,6 +129,8 @@ def main():
     for i, n in enumerate(matches(root, want)):
         if i == nth:
             print(*center(n))
+            # 命中信息落 stderr（Run#52：坐标相同无法分辨命中节点，文本入日志防盲猜）
+            print('MATCH: ' + (n.get('_match') or '?'), file=sys.stderr)
             sys.exit(0)
     sys.exit(1)
 
