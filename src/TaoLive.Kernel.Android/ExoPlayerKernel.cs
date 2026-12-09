@@ -601,6 +601,18 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
                     Trace("[统一闸] 预装激活清残闸（被顶装载未过 Ready 沿）");
                 }
                 _player = pre;
+                // 帧脉冲接线补挂（2026-12-09 真机「这个问题没改好」批）：帧元数据监听只在主装载路径挂过
+                // （LoadAsync），预装实例构建与激活转正都没挂——直出路径激活后无人喂帧沿：
+                // HandleFrameAboutToBeRendered 死、FrameTick 不发、遮罩永等真出画（画面其实在渲染，
+                // 列表让位即见画=「打开界面才有画」实锤），帧活账冻结连 30 秒兜底网都不敢掀。
+                // 引擎在班时元数据回调本就失明（帧账吃引擎沿），挂上无害；直出路径靠它续拍——激活即补挂
+                pre.SetVideoFrameMetadataListener(_frameTickForwarder);
+                // 同族接线缺口一并补（激活转正=第二实例转主，主装载路径的三件套随装随挂）：
+                // ①逐片爬升监听（LoadAsync 同款）——缺挂则换台后爬升失明，画质永远停在预装档；
+                // ②码率上限跨实例重放（LoadAsync 同款，老板 12-03 令）——缺挂则换台丢上限裸奔。
+                // 预装期不挂是防串台口径（预装帧不进账），转正即主实例，照主装载口径补齐
+                if (_segmentForwarder is { } seg) pre.AddAnalyticsListener(seg);
+                ApplyMaxVideoBitrateCore(pre, _appliedMaxBitrateBps);
                 // 对帧对音（老板 12-06 终版口径）：预装指纹转正为主实例账，帧指纹管线随激活撤
                 _mainFp = _preFp;
                 _preFp = null;
