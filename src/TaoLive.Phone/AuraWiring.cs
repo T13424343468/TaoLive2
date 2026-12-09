@@ -149,7 +149,7 @@ public static class AuraWiring
         => AuraVideoEngine.SetScreenBrightness(Math.Clamp(brightness, 0.05f, 1f));
 
     /// <summary>系统亮度观察者：变化沿回调宿主重读灌引擎（auto-brightness 与设置页改动都走这条沿）。</summary>
-    private sealed class ScreenBrightnessObserver(Action onChange) : ContentObserver(null)
+    private sealed class ScreenBrightnessObserver(Action onChange) : Android.Database.ContentObserver(null)
     {
         public override void OnChange(bool selfChange) => onChange();
     }
