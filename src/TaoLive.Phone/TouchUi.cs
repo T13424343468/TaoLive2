@@ -331,6 +331,8 @@ public partial class MainActivity
             }
         }
         catch { }
+        // 屏幕亮度自适应跟账（2026-12-09 老板令）：手势调亮沿同步灌引擎，低亮度暗部保护即时生效
+        AuraWiring.NotifyScreenBrightness(_brightness);
         ShowHudBar(HudIconView.IconKind.Sun, _brightness); // 亮度 0.05–1 直接作比例
     }
 
