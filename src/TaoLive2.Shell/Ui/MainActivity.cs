@@ -375,7 +375,7 @@ public class MainActivity : Activity
         bool empty = ad.Count == 0;
         _emptyBox!.Visibility = empty ? ViewStates.Visible : ViewStates.Gone;
         _list.Visibility = empty ? ViewStates.Gone : ViewStates.Visible;
-        if (empty) ((TextView)_emptyBox!.GetChildAt(1)!).Text = ad.EmptyText;
+        if (empty) ((TextView)_emptyBox!.GetChildAt(0)!).Text = ad.EmptyText; // 空态盒仅剩文案一个子控件（装饰⌕已删，0 号位）
     }
 
     /// <summary>功能入口（老板令改横排：图标左文字右，一行铺开不再上下叠；录制任务角标=账本真实待办数，账变即刷）。</summary>
