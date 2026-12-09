@@ -289,12 +289,13 @@ public class MainActivity : Activity
     }
 
     /// <summary>矢量图标视图（老板令「软件内图标」：字符图标全退役）：tint 随调用方，尺寸随 dp。</summary>
-    private ImageView IconView(int iconRes, int color, float dpSize)
+    private ImageView IconView(int iconRes, int color, float dpSize, string? desc = null)
     {
         var iv = new ImageView(this);
         var d = Resources!.GetDrawable(iconRes, Theme)!.Mutate()!;
         d.SetTint(InkGlass.Col(color));
         iv.SetImageDrawable(d);
+        if (desc is not null) iv.ContentDescription = desc; // 无障碍+云测定位（图标批后字符钮退役）
         int s = (int)InkGlass.Dp(this, dpSize);
         iv.LayoutParameters = new LinearLayout.LayoutParams(s, s) { Gravity = GravityFlags.CenterVertical };
         return iv;
@@ -1475,7 +1476,7 @@ public class MainActivity : Activity
             fi.AddView(Text(f.Name, 13, InkGlass.Ink));
             fi.AddView(Text(FmtBytes(f.Bytes), 11, InkGlass.Ink3));
             fr.AddView(fi, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
-            var del = IconView(Resource.Drawable.ic_trash, InkGlass.Ink3, 14);
+            var del = IconView(Resource.Drawable.ic_trash, InkGlass.Ink3, 14, "🗑 删除");
             del.SetPadding((int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 6), (int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 6));
             del.Background = InkGlass.RippleOnly(this, 8);
             del.Click += (_, _) => ShowSheet("删除录制文件", new[] { $"确认删除 · {f.Name}" }, _ =>
@@ -1484,7 +1485,7 @@ public class MainActivity : Activity
                 RenderAlbums();
             });
             fr.AddView(del);
-            var play = IconView(Resource.Drawable.ic_play, InkGlass.Azure, 16); // 矢量图标（老板令「软件内图标」）
+            var play = IconView(Resource.Drawable.ic_play, InkGlass.Azure, 16, "▶"); // 矢量图标（老板令「软件内图标」）
             play.SetPadding((int)InkGlass.Dp(this, 12), (int)InkGlass.Dp(this, 6), (int)InkGlass.Dp(this, 4), (int)InkGlass.Dp(this, 6));
             play.Background = InkGlass.RippleOnly(this, 8);
             int fileIndex = idx;

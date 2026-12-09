@@ -233,7 +233,7 @@ if [ -n "$PB" ]; then
   tapo S3 "静音"
   tapo S3 "上一条"; tapo S3 "下一条"
   # 重命名文件（句柄刷新链路核心）
-  tap S3 "✎ 重命名" 2
+  tap S3 "重命名" 2
   type_dialog S3 "renamed.m3u8"
   adb shell input keyevent 4; sleep 1   # 回合集页
   # Run#49 实锤：此处 tapo CloudAlbum 点在合集头=收起列表，文件行被折叠才找不到 renamed.m3u8——合集页本就展开，直接验
@@ -247,7 +247,7 @@ if [ -n "$PB" ]; then
     if [ -n "$RB2" ]; then adb shell input tap $RB2; sleep 2; grn S3 "重命名后可再播"; else
       dump; find_txt "信息" && grn S3 "重命名后可再播(直接起播)" || red S3 "重命名后句柄失效"; fi
     # 删除文件
-    tap S3 "🗑 删除" 2
+    tap S3 "删除" 2
     tap S3 "确认删除" 2
     adb shell input keyevent 4; sleep 1
     # Run#49 实锤：tapo CloudAlbum 会收起列表——直接重试 absence 检查

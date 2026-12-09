@@ -302,6 +302,7 @@ public sealed class ChannelAdapter : BaseAdapter<object>
         gd.SetTint(InkGlass.Col(InkGlass.Azure));
         holder.GuideBtn.SetImageDrawable(gd);
         holder.GuideBtn.SetScaleType(ImageView.ScaleType.FitCenter);
+        holder.GuideBtn.ContentDescription = "☰"; // 无障碍+云测定位（同星标口径）
         var gLp = new LinearLayout.LayoutParams((int)InkGlass.Dp(_ctx, 34), (int)InkGlass.Dp(_ctx, 34));
         row.AddView(holder.GuideBtn, gLp);
         return row;
@@ -313,6 +314,7 @@ public sealed class ChannelAdapter : BaseAdapter<object>
         var d = _ctx.Resources!.GetDrawable(fav ? Resource.Drawable.ic_star_filled : Resource.Drawable.ic_star_outline, _ctx.Theme)!.Mutate()!;
         d.SetTint(InkGlass.Col(fav ? InkGlass.Gold : InkGlass.Ink3));
         iv.SetImageDrawable(d);
+        iv.ContentDescription = "☆"; // 无障碍+云测定位（图标批后字符钮退役，云测按描述找星标）
     }
 }
 
