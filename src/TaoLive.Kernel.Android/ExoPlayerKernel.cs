@@ -388,6 +388,7 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
                 {
                     new AudioGateProcessor(() => !EngineSinkAttached || (AudioGateQuery?.Invoke() ?? true))
                 };
+                chain.Add(new BandRecoveryProcessor()); // 频带重建级（音质线第 3 轮，先补频带后归一响度后抽样）
                 chain.Add(new LoudnessProcessor()); // 响度归一级（音质线第 2 轮，先闸后归一后抽样）
                 chain.Add(_fp); // 指纹旁路在闸门后级（先闸后抽样）
                 sinkBuilder.SetAudioProcessors(chain.ToArray());
@@ -513,6 +514,91 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
             {
                 double y = src.Get(i) * gainLin;
                 dst.Put(i, (short)System.Math.Clamp(y, -LimiterLin, LimiterLin));
+            }
+            input.Position(input.Limit()); // 输入吃干（AudioProcessor 契约）
+            outBuf.Flip();
+        }
+    }
+
+    /// <summary>频带重建级（音质线第 3 轮，老板 12-09 22:3x 令「引擎补偿」拍板）：低码率广播源
+    /// （实测源池 95~134kbps AAC）高频被编码器截断（~14kHz@96k），听感发闷。本级做轻量实时频带补偿：
+    /// 一阶差分估高频能量占比，缺口超阈值（源被截）时按缺口比例混入二阶差分高频成分（+12dB/oct 延伸），
+    /// 自适应增益钳位防失真，快跟慢放平滑防抽吸。工程近似口径：补的是高频能量缺口，不是真谐波重建
+    /// （真重建需 FFT 建模，实时成本高，直播场景本近似听感收益/成本比最优）。
+    /// 安全边界：混入增益钳位、后级响度级 -1dBTP 限幅兜底；实例随播放器走，新会话新实例账重起。</summary>
+    private sealed class BandRecoveryProcessor : BaseAudioProcessor
+    {
+        private const double HfHealthyRatio = 0.05; // 低于此判定源被截断（健康源差分能量占比经验值）
+        private const double MixGainMax = 0.5;      // 混入增益上限：防过度补偿出失真
+        private const double AttackCoef = 0.30;     // 缺口变大快跟
+        private const double ReleaseCoef = 0.05;    // 缺口收窄慢放（防抽吸）
+
+        private double _mixGain; // 当前平滑混入增益（0 起，无声段不抬）
+        private int _channels = 1; // 声道数（onConfigure 记，差分按声道独立防交错串扰）
+
+        protected override AudioProcessorAudioFormat OnConfigure(AudioProcessorAudioFormat? inputAudioFormat)
+        {
+            _channels = System.Math.Max(1, inputAudioFormat?.ChannelCount ?? 1);
+            return inputAudioFormat ?? throw new ArgumentNullException(nameof(inputAudioFormat)); // 同规格进出
+        }
+
+        public override void QueueInput(ByteBuffer? input)
+        {
+            if (input is null) throw new ArgumentNullException(nameof(input));
+            int shorts = input.AsShortBuffer().Remaining();
+            if (shorts == 0)
+            {
+                ReplaceOutputBuffer(0)!.Flip(); // 空轮询早退（对齐闸门口径）
+                return;
+            }
+            var outBuf = ReplaceOutputBuffer(shorts * 2)!;
+            var src = input.AsShortBuffer();
+            // 一阶差分=高通（+6dB/oct）估高频能量；全带 RMS 做归一分母。按声道独立（交错 PCM 差分跨声道会串）
+            int frames = shorts / _channels;
+            double hfSq = 0, fullSq = 0;
+            var prevCh = new double[_channels];
+            for (int f = 0; f < frames; f++)
+            {
+                for (int ch = 0; ch < _channels; ch++)
+                {
+                    double x = src.Get(f * _channels + ch) / 32768.0;
+                    double d = x - prevCh[ch];
+                    hfSq += d * d;
+                    fullSq += x * x;
+                    prevCh[ch] = x;
+                }
+            }
+            double hfRms = System.Math.Sqrt(hfSq / shorts);
+            double fullRms = System.Math.Sqrt(fullSq / shorts);
+            if (fullRms > 1e-5) // 静音段不抬增益（防呼吸噪声，对齐响度级口径）
+            {
+                double ratio = hfRms / fullRms;
+                if (ratio < HfHealthyRatio) // 源被截：按缺口比例定目标混入量
+                {
+                    double want = System.Math.Min((HfHealthyRatio - ratio) / HfHealthyRatio, 1.0) * MixGainMax;
+                    double coef = want > _mixGain ? AttackCoef : ReleaseCoef;
+                    _mixGain += (want - _mixGain) * coef;
+                }
+                else // 高频健康：混入量收零（慢放防抽吸）
+                {
+                    _mixGain += (0.0 - _mixGain) * ReleaseCoef;
+                }
+            }
+            // 逐样本：二阶差分（+12dB/oct 高频延伸）按平滑增益混入，按声道独立；后级限幅兜底，本级钳位防溢出
+            var dst = outBuf.Order(Java.Nio.ByteOrder.NativeOrder()!)!.AsShortBuffer();
+            var p1 = new double[_channels];
+            var p2 = new double[_channels];
+            for (int f = 0; f < frames; f++)
+            {
+                for (int ch = 0; ch < _channels; ch++)
+                {
+                    int i = f * _channels + ch;
+                    double x = src.Get(i) / 32768.0;
+                    double d2 = x - 2 * p1[ch] + p2[ch]; // 二阶差分
+                    double y = x + _mixGain * d2;
+                    dst.Put(i, (short)System.Math.Clamp(y * 32768.0, -32767.0, 32767.0));
+                    p2[ch] = p1[ch]; p1[ch] = x;
+                }
             }
             input.Position(input.Limit()); // 输入吃干（AudioProcessor 契约）
             outBuf.Flip();
