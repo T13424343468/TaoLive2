@@ -40,7 +40,7 @@ tap(){
   local sg=$1 want=$2 wait=${3:-2}
   dump
   local b; b=$(python3 scripts/tapfind.py "$want" 2>/dev/null) || true
-  if [ -n "$b" ]; then adb shell input tap $b; sleep "$wait"; echo "TAP[$sg]: $want"; else
+  if [ -n "$b" ]; then adb shell input tap $b; sleep "$wait"; echo "TAP[$sg]: $want @ $b"; else
     echo "MISS[$sg]: $want —— 当前界面可见文本："
     python3 scripts/tapfind.py --list 2>/dev/null | head -25 || true
     red "$sg" "tap $want"
@@ -164,12 +164,22 @@ wait_txt "CloudTmp2" 5 && grn S2 "重命名合集" || red S2 "重命名合集未
 shot 02b-album-renamed
 tap S2 "删除" 2
 tap S2 "确认删除" 2
-# Run#49 实锤：确认删除后单次 dump 仍见 CloudTmp2（截图同证非陈旧）——a11y 滞后与真失败难辨，重试 3 次 absence 检查，仍见则落 SAF 目录 ls 地面真相
+# Run#51 实锤：确认删除点击落空（onPick 零日志，点在暗幕=收层）——a11y 快照与卡片位置错位所致（壳侧已去滑动动效）。
+# 脚本侧再兜底：absence 3 次重试，仍见则重开弹层整流程再删一次
 DELD=0
 for i in 1 2 3; do
   if ! dump; then sleep 2; continue; fi  # dump 全败不算「已删除」，宁红勿假绿
   if python3 scripts/tapfind.py "CloudTmp2" >/dev/null 2>&1; then sleep 2; else DELD=1; break; fi
 done
+if [ "$DELD" != "1" ]; then
+  echo "RETRY[S2]: 删除首试未生效，重开弹层再删一次"
+  tap S2 "删除" 2
+  tap S2 "确认删除" 2
+  for i in 1 2 3; do
+    if ! dump; then sleep 2; continue; fi
+    if python3 scripts/tapfind.py "CloudTmp2" >/dev/null 2>&1; then sleep 2; else DELD=1; break; fi
+  done
+fi
 if [ "$DELD" = "1" ]; then grn S2 "删除合集"; else red S2 "删除合集未生效"; shot diag-S2-del-fail; echo "== SAF 总目录地面真相："; adb shell ls -la /sdcard/Download/TaoLiveRoot/ 2>&1; adb logcat -d | grep -E "TaoLive2Shell" > shots/logcat-S2.txt 2>&1 || true; fi
 shot 02c-album-deleted
 

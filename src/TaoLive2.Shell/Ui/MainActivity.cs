@@ -1613,11 +1613,12 @@ public class MainActivity : Activity
         dim.AddView(wrap);
         _root.AddView(dim, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
         _sheetDim = dim;
-        // 界面打磨三轮：入场动效——暗幕淡入（0→1，180ms），卡片自下轻滑（40dp→0，180ms 减速）
+        // 界面打磨三轮：入场动效——暗幕淡入（0→1，180ms）。
+        // 云测 Run#51 实锤：卡片自下轻滑（TranslationY 40dp→0）期间 a11y 快照可能滞留在滑动前位置，
+        // 云测按快照坐标点选项落空（点在暗幕上=收层，onPick 不触发，S2 删除合集连红三轮）。
+        // 位置类动效会让触点与快照错位，只保留淡入，卡片位置全程稳定。
         dim.Alpha = 0f;
         dim.Animate()!.Alpha(1f).SetDuration(180).SetInterpolator(new Android.Views.Animations.DecelerateInterpolator());
-        card.TranslationY = InkGlass.Dp(this, 40f);
-        card.Animate()!.TranslationY(0f).SetDuration(180).SetInterpolator(new Android.Views.Animations.DecelerateInterpolator());
     }
 
     // ---------- 播放页挂接（2026-12-08 老板令「可以接线了」） ----------
