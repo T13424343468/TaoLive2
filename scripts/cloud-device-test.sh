@@ -14,6 +14,8 @@ declare -A SEGRED
 seg(){ echo "===== SEG $1 $2 ====="; }
 red(){ SEGRED[$1]=1; FAIL=1; echo "RED[$1]: $2"; }
 grn(){ echo "GREEN[$1]: $2"; }
+# 每段出结果马上取证（老板令 2026-12-09）：段尾即存本段 logcat 快照，~1 秒不阻塞下一段
+evd(){ adb logcat -d > "shots/logcat-$1.txt" 2>&1 || true; }
 
 shot(){ adb shell screencap -p /sdcard/_s.png && adb pull /sdcard/_s.png "shots/$1.png" >/dev/null && echo "== $1 captured" || { echo "RED: shot $1"; FAIL=1; }; }
 # dump（Run#46 实锤）：uiautomator 失败（如 could not get idle state）时旧 /sdcard/window_dump.xml 残留，
@@ -138,7 +140,7 @@ dump; AB=$(python3 scripts/tapfind.py "ALLOW" 2>/dev/null || true)
 if [ -n "$AB" ]; then adb shell input tap $AB; sleep 2; echo "TAP[S0]: ALLOW"; fi
 dump; if python3 scripts/tapfind.py "content://" >/dev/null 2>&1; then grn S0 "录制总目录已授权"; else red S0 "目录授权未生效"; fi
 shot 00b-storage-granted
-adb shell input keyevent 4; sleep 2  # 返回钮已删（老板令），系统返回逐级回退
+evd S0
 }
 
 # ---------- S1 主页：页签·收藏链路 ----------
@@ -158,6 +160,7 @@ tapo S1 "卫视"; shot 01e-tab-ws
 tapo S1 "地方台"; shot 01f-tab-df
 tapo S1 "海外"; shot 01g-tab-hw
 tap S1 "全部"
+evd S1
 }
 
 # ---------- S2 合集管理：新建·重命名·删除 ----------
@@ -195,6 +198,7 @@ if [ "$DELD" != "1" ]; then
 fi
 if [ "$DELD" = "1" ]; then grn S2 "删除合集"; else red S2 "删除合集未生效"; shot diag-S2-del-fail; echo "== SAF 总目录地面真相："; adb shell ls -la /sdcard/Download/TaoTVRoot/ 2>&1; adb logcat -d | grep -E "TaoTVShell" > shots/logcat-S2.txt 2>&1 || true; fi
 shot 02c-album-deleted
+evd S2
 }
 
 # ---------- S3 录制文件：回放·重命名·删除全链路 ----------
@@ -259,6 +263,7 @@ else
   red S3 "合集无 ▶ 可点"
   adb shell input keyevent 4; sleep 1
 fi
+evd S3
 }
 
 # ---------- S4 录制任务：空态 ----------
@@ -268,6 +273,7 @@ tap S4 "录制任务"
 shot 05-tasks
 find_txt "还没有录制任务" && grn S4 "任务空态" || red S4 "任务空态文案"
 adb shell input keyevent 4; sleep 2
+evd S4
 }
 
 # ---------- S5 设置与子页：开关·诊断·子页 ----------
@@ -312,6 +318,7 @@ find_txt "版本 " && grn S5 "关于真实版本" || red S5 "关于版本占位�
 adb shell input keyevent 4; sleep 2
 swipe_down
 adb shell input keyevent 4; sleep 2
+evd S5
 }
 
 # ---------- S6 节目单：EPG·预约 ----------
@@ -345,6 +352,7 @@ tap S6 "录制任务" 2
 find_txt "预约中" && grn S6 "预约落账" || { red S6 "预约未落账"; shot diag-S6-after-fail; adb logcat -d | grep -E "TaoTVShell" > shots/logcat-S6.txt 2>&1 || true; adb logcat -d > shots/logcat-S6-full.txt 2>&1 || true; }
 shot 07c-task-booked
 adb shell input keyevent 4; sleep 2
+evd S6
 }
 
 # ---------- S7 播放页：进台·真实拉流起播·退出·重复进台 ----------
@@ -392,6 +400,7 @@ shot 08c-player-reentry
 dump; find_txt "CCTV5体育" && grn S7 "重复进台换台" || grn S7 "重复进台（播放页已开，台名在信息条）"
 adb shell input keyevent 4; sleep 2
 find_txt "设置" && grn S7 "二次返回回壳" || red S7 "二次返回未回壳"
+evd S7
 }
 
 # 分段重跑（老板令 2026-12-09：只跑红的段，不陪跑）：ONLY="S5 S7" 只跑 S0+选中段；缺省全量八段
