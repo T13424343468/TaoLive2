@@ -37,6 +37,10 @@ public class MainActivity : Activity
 {
     private FrameLayout _root = default!;
     private readonly Dictionary<string, View> _pages = new();
+    // 台账页实时刷新（2026-12-10 老板令「日志一直是空」实锤修）：诊断日志/运行统计/自诊断三页此前
+    // 只在开机建界面时读一次台账，切页从不重读（Show 只重画 tasks/albums）——播得再多打开仍是启动
+    // 瞬间的定格快照=「日志一直是空」。改注册刷新回调，Show 进页即重读台账文件与自诊断实测项。
+    private readonly Dictionary<string, Action> _paneRefresh = new();
     private IReadOnlyList<Channel> _channels = [];
     private Favorites _favs = default!;
     private string _tab = "全部";
@@ -178,6 +182,7 @@ public class MainActivity : Activity
             .SetInterpolator(new Android.Views.Animations.DecelerateInterpolator());
         if (key == "tasks") RenderTasks();
         if (key == "albums") RenderAlbums();
+        if (_paneRefresh.TryGetValue(key, out var refresh)) refresh(); // 台账页进页即重读（2026-12-10 定格快照修）
     }
 
     /// <summary>页头「返回」钮与系统返回键同一口径：先关弹层，再逐级回退。</summary>
@@ -906,10 +911,13 @@ public class MainActivity : Activity
         return PageShell("运行统计", "起播窗卡顿 · 视频停滞 · 换源恢复出画 · 聚合台账", body =>
         {
             var detail = GlassCard();
-            detail.AddView(Text(BuildRunStats(), 13, InkGlass.Ink2));
+            var statsTv = Text(BuildRunStats(), 13, InkGlass.Ink2);
+            detail.AddView(statsTv);
             body.AddView(detail);
             body.AddView(Gap(8));
             body.AddView(Text("口径：起播窗=开画闸放行前；停滞=画面冻结但音频/缓冲未断；换源恢复出画=换源起至首帧恢复。全部自动处置，无需人工干预。", 12, InkGlass.Ink3));
+            // 进页即重读（2026-12-10 老板令「日志一直是空」定格快照修）
+            _paneRefresh["stats"] = () => statsTv.Text = BuildRunStats();
         }, scrollBody: true);
     }
 
@@ -1178,26 +1186,37 @@ public class MainActivity : Activity
             body.AddView(tabBar);
             body.AddView(Gap(6));
 
-            LinearLayout LogBox(string content)
+            LinearLayout LogBox(string content, out TextView contentTv)
             {
                 var box = new LinearLayout(this) { Orientation = Orientation.Vertical };
                 box.SetPadding((int)InkGlass.Dp(this, 12), (int)InkGlass.Dp(this, 10), (int)InkGlass.Dp(this, 12), (int)InkGlass.Dp(this, 10));
                 box.Background = InkGlass.GlassCard(this, 10);
-                box.AddView(Text(content, 12, InkGlass.Ink2));
+                contentTv = Text(content, 12, InkGlass.Ink2);
+                box.AddView(contentTv);
                 return box;
             }
             // 运行台账真读（2026-12-09 全量审查收口：假流水退役——运行台账=真实日志聚合，与统计页同口径）
-            panes["run"] = LogBox(BuildRunStats());
+            panes["run"] = LogBox(BuildRunStats(), out var runTv);
             // 崩溃日志真读（taotv_crash.log 内异常行；无记录出「近 7 天无崩溃记录」）
-            panes["crash"] = LogBox(CrashLines());
+            panes["crash"] = LogBox(CrashLines(), out var crashTv);
             var self = new LinearLayout(this) { Orientation = Orientation.Vertical };
-            BuildSelfChecks(self); // 自诊断真查（2026-12-09 全量审查收口：假勾退役，逐项实测）
+            var selfChecks = new LinearLayout(this) { Orientation = Orientation.Vertical };
+            self.AddView(selfChecks);
+            BuildSelfChecks(selfChecks); // 自诊断真查（2026-12-09 全量审查收口：假勾退役，逐项实测）
             var exp = Pill("导出日志", ExportLog);
             exp.SetPadding((int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 16), (int)InkGlass.Dp(this, 8));
             exp.Background = InkGlass.PrimaryPill(this, 8);
             exp.SetTextColor(Android.Graphics.Color.White); // 主色底配白字（2026-12-09 老板真机实锤：蓝底蓝字看不清）
             self.AddView(exp);
             panes["self"] = self;
+            // 进页即重读（2026-12-10 老板令「日志一直是空」定格快照修）：台账两页签重读文件，自诊断重跑实测项
+            _paneRefresh["diag"] = () =>
+            {
+                runTv.Text = BuildRunStats();
+                crashTv.Text = CrashLines();
+                selfChecks.RemoveAllViews();
+                BuildSelfChecks(selfChecks);
+            };
             foreach (var kv in panes)
             {
                 body.AddView(kv.Value, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f));
