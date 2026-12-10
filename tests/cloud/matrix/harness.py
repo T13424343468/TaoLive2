@@ -182,7 +182,19 @@ def alive():
 
 
 def top_is_app():
-    return PKG in adb("dumpsys", "activity", "activities")
+    # 判前台只认 mResumedActivity 行：dumpsys activity activities 全量输出含后台任务记录，
+    # moveTaskToBack 后 PKG 字符串仍在（run 48638134590 实锤：20:34:40 P08 盲发 Back →
+    # moveTaskToBack，PKG 仍在输出 → 自愈误判在前台不触发，P10-P27 桌面空跑连锁）。
+    # resumed 行缺失再退 dumpsys window mCurrentFocus（anr_guard 同款窗口面判定）。
+    out = adb("dumpsys", "activity", "activities", timeout=30)
+    for line in out.splitlines():
+        if line.strip().startswith("mResumedActivity"):
+            return PKG in line
+    focus = adb("dumpsys", "window", timeout=30)
+    for line in focus.splitlines():
+        if "mCurrentFocus" in line:
+            return PKG in line
+    return False
 
 
 def fatal_count():
