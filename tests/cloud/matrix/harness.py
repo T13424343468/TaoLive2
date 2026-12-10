@@ -27,6 +27,11 @@ def adb(*args, timeout=60):
 def key(code, wait=1.5):
     adb("input", "keyevent", str(code))
     time.sleep(wait)
+    if code == 4 and not top_is_app():
+        # Back 被应用当退出键 moveTaskToBack（run 48622662091 实锤：P08 未命中路径盲发 Back，
+        # 19:14:59.664 onBackKeyPressed → moveTaskToBack，P10-P27 桌面空跑连锁）——立即拉回前台续跑。
+        adb("monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1", timeout=60)
+        time.sleep(4)
 
 
 def tap(x, y, wait=2.0):
@@ -165,6 +170,9 @@ def center(node):
 
 
 def tap_node(node, wait=2.0):
+    # find() 返回节点列表，容错直传列表取首节点（run 48622662091 实锤 P06 直传列表报 TypeError）
+    if isinstance(node, list):
+        node = node[0]
     x, y = center(node)
     tap(x, y, wait)
 

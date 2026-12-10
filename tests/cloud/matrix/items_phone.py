@@ -27,6 +27,11 @@ def i_P01():
     if not bar:
         return nf("单击后控制栏未出现（无锁定/解锁钮）", "P01-bar-missing")
     shot("P01-bar-shown")
+    # 首启默认台风控拒已知（水位0秒，画面停在「正在连接」）：连接态下控制栏显隐断言盲区，诚实降 EVID 留走查
+    if find(text="正在连接", contains=True):
+        key(4)  # 收栏（自愈型 Back）
+        shot("P01-bar-hidden")
+        return "EVID", "连接态（正在连接）控制栏显隐断言盲区，栏节点在树、可视显隐留走查", ["P01-bar-shown.png", "P01-bar-hidden.png"]
     tap(540, 2000)
     gone = not (find(desc="锁定屏幕") or find(desc="解除锁定"))
     shot("P01-bar-hidden")
