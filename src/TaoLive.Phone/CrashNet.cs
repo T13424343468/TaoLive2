@@ -8,6 +8,9 @@ namespace TaoLive.Phone;
 /// 日志写在应用私有目录 taolive_crash.log；写入前 1MB 两代轮转封顶，绝不限时占满存储。
 /// 主线程只入队（有界，满了丢新条），后台定时器每秒攒批一次写入——磁盘 IO 不占主线程；
 /// 进程即死路径（未捕获异常处理器）走 RecordNow 同步落盘——进程来不及等批量。
+/// 2026-12-10 老板令：「上次异常退场」提示与报告补投（会话标记/原生标记/SIGABRT 处理器）整套撤除——
+/// 调试期取证用，且安卓后台杀进程是常态、正常被杀也走不到退场清理，标记残留次次误报；
+/// 崩溃取证以台账 taolive_crash.log 与 logcat(tag=taolive) 为准。
 /// </summary>
 public static class CrashNet
 {
@@ -24,17 +27,11 @@ public static class CrashNet
         _flushTimer = new System.Threading.Timer(_ => Flush(), null, 1000, 1000);
     }
 
-    /// <summary>挂接未捕获异常：托管域 + Java 侧线程（含内核渲染线程）双入口，记日志后照常交系统，不吞异常。
-    /// 老板令 2026-12-08「剪贴板没内容」实锤：GPU 驱动原生段错误不走托管处理器——
-    /// 补两道无盲区取证（2026-12-08 一次性搞好令）：
-    /// ①会话标记：启动落标记、正常退场清标记——异常退场（原生崩溃/被杀/卡死被系统处决）下次启动必现形，
-    /// 报告=标记+崩溃台账尾，弹提示+落文件管理器可见目录（v25 老板令剪贴板通道撤除，两通道冗余）；
-    /// ②SIGABRT 信号处理器：驱动 abort() 类崩溃当场落标记（SIGSEGV 不劫持——Mono 运行时拿它做
-    /// 空引用快路径，劫持=每个空引用异常都变进程死亡，绝不能碰）。</summary>
+    /// <summary>挂接未捕获异常：托管域 + Java 侧线程（含内核渲染线程）双入口，记日志后照常交系统，不吞异常。</summary>
     public static void Install()
     {
         // 2.0 壳挂入（2026-12-09 全量审查收口）：壳 OnCreate 与播放页 OnCreate 各装一次——
-        // 未捕获异常处理器重复挂=每条崩溃记两遍，会话标记/补投跑两轮。进程级只装一次。
+        // 未捕获异常处理器重复挂=每条崩溃记两遍。进程级只装一次。
         if (_installed) return;
         _installed = true;
         Record($"[启动] TaoLive {VersionTag()} 进程启动——此行起日志归属该包（vc99 令：日志自证版本，杜绝新旧包混淆）");
@@ -46,125 +43,9 @@ public static class CrashNet
         var next = Java.Lang.Thread.DefaultUncaughtExceptionHandler;
         if (next is not UncaughtCrashPeer)
             Java.Lang.Thread.DefaultUncaughtExceptionHandler = new UncaughtCrashPeer(next);
-        InstallAbortWatch(); // 驱动 abort() 类崩溃当场落标记（SIGSEGV 不劫持，见类注释）
-        DeliverPreviousCrashEvidence(); // 上次异常退场/原生崩溃报告补投（三通道）
-        MarkSessionStart(); // 本轮会话标记（正常退场时清除）
     }
 
     private static bool _installed; // 进程级安装闸（2.0 壳挂入：壳+播放页双入口只装一次）
-
-    /// <summary>正常退场清会话标记（OnDestroy 调用）：下次启动无标记=上轮正常，不误报。</summary>
-    public static void MarkCleanExit()
-    {
-        try { File.Delete(SessionMarkerPath()); } catch { }
-    }
-
-    static string SessionMarkerPath() =>
-        Path.Combine(global::Android.App.Application.Context!.FilesDir!.AbsolutePath!, "taolive_session.marker");
-
-    /// <summary>原生崩溃标记文件路径（信号处理器只写这个小文件，尽力而为）。</summary>
-    static string NativeCrashPath() =>
-        Path.Combine(global::Android.App.Application.Context!.FilesDir!.AbsolutePath!, "taolive_native_crash.txt");
-
-    static void MarkSessionStart()
-    {
-        try { File.WriteAllText(SessionMarkerPath(), $"会话开始 {DateTime.Now:yyyy-MM-dd HH:mm:ss} {VersionTag()}"); } catch { }
-    }
-
-    /// <summary>上次异常退场证据补投（三通道冗余，老板「一次性搞好不要盲区」令）：
-    /// 会话标记仍在=上轮没走到正常退场（原生崩溃/进程被杀/卡死被系统处决）；
-    /// 原生崩溃标记在=信号级死亡。报告=标记+崩溃台账尾（≤6KB）：
-    /// ①剪贴板（系统级存储，进程死了内容仍在）②弹提示告知 ③文件管理器可见目录落盘。</summary>
-    static void DeliverPreviousCrashEvidence()
-    {
-        try
-        {
-            var sessionMarker = SessionMarkerPath();
-            var nativeMarker = NativeCrashPath();
-            bool abnormalExit = File.Exists(sessionMarker);
-            bool nativeCrash = File.Exists(nativeMarker);
-            if (!abnormalExit && !nativeCrash) return;
-            var markerText = nativeCrash ? File.ReadAllText(nativeMarker) : "上次会话异常退场（未走到正常退出：原生崩溃/进程被杀/卡死被系统处决）";
-            if (abnormalExit) File.Delete(sessionMarker);
-            if (nativeCrash) File.Delete(nativeMarker);
-            var tail = string.Empty;
-            try
-            {
-                var log = LogPath();
-                if (File.Exists(log))
-                {
-                    using var fs = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                    var len = (int)Math.Min(fs.Length, 6 * 1024);
-                    fs.Seek(-len, SeekOrigin.End);
-                    var buf = new byte[len];
-                    fs.ReadExactly(buf);
-                    tail = Encoding.UTF8.GetString(buf);
-                }
-            }
-            catch { } // 台账读不到只影响报告完整度
-            var report = $"TaoLive {VersionTag()} 上次崩溃现场\n" +
-                         $"{Android.OS.Build.Manufacturer} {Android.OS.Build.Model} Android {Android.OS.Build.VERSION.Release}\n" +
-                         $"{markerText}\n---- 崩溃前台账（最后一步=死因线索）----\n{tail}";
-            // v25 老板令 2026-12-08「自动复制剪切板去掉」：剪贴板通道撤除，报告只走提示+文件两通道
-            // 通道①弹提示（主线程 Looper，Application.Context 不是 Activity 不能 RunOnUiThread）
-            try
-            {
-                var h = new Android.OS.Handler(Android.OS.Looper.MainLooper!);
-                h.Post(() =>
-                {
-                    try { Android.Widget.Toast.MakeText(global::Android.App.Application.Context!, "检测到上次异常退场，报告已存到 taolive_crash_report.txt", Android.Widget.ToastLength.Long)!.Show(); } catch { }
-                });
-            }
-            catch { }
-            // 通道②文件管理器可见目录（应用外部专属目录，无需权限）
-            try
-            {
-                var ext = global::Android.App.Application.Context!.GetExternalFilesDir(null);
-                if (ext is not null) File.WriteAllText(Path.Combine(ext.AbsolutePath!, "taolive_crash_report.txt"), report);
-            }
-            catch { }
-            Record("[取证] 上次崩溃报告已投递：提示+外部文件（剪贴板通道已撤）");
-        }
-        catch { } // 兜底路径绝不抛
-    }
-
-    #region SIGABRT 信号抓捕（驱动 abort() 类崩溃；SIGSEGV 不劫持——Mono 空引用快路径，劫持=灾难）
-
-    [System.Runtime.InteropServices.DllImport("libc", SetLastError = true)]
-    static extern IntPtr signal(int signum, IntPtr handler);
-
-    [System.Runtime.InteropServices.DllImport("libc")]
-    static extern int raise(int sig);
-
-    static SignalHandlerDelegate? _abortKeepAlive;
-    delegate void SignalHandlerDelegate(int sig);
-
-    const int Sigabrt = 6;
-
-    /// <summary>装 SIGABRT 处理器：GPU 驱动/原生库 abort() 先落标记文件（尽力而为），再恢复默认照常死。
-    /// 委托常驻防回收；处理器内只做小文件写入+重抛，不做任何复杂动作。</summary>
-    static void InstallAbortWatch()
-    {
-        try
-        {
-            SignalHandlerDelegate d = s =>
-            {
-                try { File.WriteAllText(NativeCrashPath(), $"原生信号 {s}（SIGABRT 主动中止——驱动/原生库 abort）时刻={DateTime.Now:yyyy-MM-dd HH:mm:ss}"); } catch { }
-                try
-                {
-                    signal(s, IntPtr.Zero); // 恢复默认处理
-                    raise(s); // 照常死，不让进程带病续命
-                }
-                catch { }
-            };
-            _abortKeepAlive = d;
-            var ptr = System.Runtime.InteropServices.Marshal.GetFunctionPointerForDelegate(d);
-            signal(Sigabrt, ptr);
-        }
-        catch { } // 信号安装失败不挡启动（个别 ROM 限制）
-    }
-
-    #endregion
 
     /// <summary>包版本标识（vc99 令：崩溃日志面板标题与启动行均带，真机截图一眼分清新旧包）。</summary>
     public static string VersionTag()
