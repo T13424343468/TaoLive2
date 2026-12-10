@@ -2059,14 +2059,7 @@ public partial class MainActivity : Activity
         var sp = new Android.Text.SpannableString($"● {q}  {body}");
         sp.SetSpan(new Android.Text.Style.ForegroundColorSpan(Android.Graphics.Color.ParseColor(GateDotColor())),
             0, 1, Android.Text.SpanTypes.ExclusiveInclusive);
-        // 画质小字：圆点后 q 段缩号降灰（主行字号不动，只加画质）
-        int qStart = 2, qLen = q.Length;
-        if (qLen > 0)
-        {
-            sp.SetSpan(new Android.Text.Style.RelativeSizeSpan(0.72f), qStart, qStart + qLen, Android.Text.SpanTypes.ExclusiveInclusive);
-            sp.SetSpan(new Android.Text.Style.ForegroundColorSpan(Android.Graphics.Color.ParseColor("#9FB3C0")),
-                qStart, qStart + qLen, Android.Text.SpanTypes.ExclusiveInclusive);
-        }
+        // 画质小字（2026-12-10 老板令：色号字号全部对齐水位行——不再降灰、不再缩号，跟水位文字同色同大）
         return sp;
     }
 
@@ -2088,8 +2081,8 @@ public partial class MainActivity : Activity
             // 2 秒滑窗有账用实测账；实测未成形（起播头几秒）才用解码器自报值过渡
             float fps = _measuredFps > 0 ? _measuredFps : (srcFps ?? 0f);
             if (w <= 0 && fps <= 0) return "—";
-            // 2026-12-05 老板令改口径：长边超 1080 用 K 制（长边÷1000 一位小数、整去 .0，1580→1.6K）；
-            // 长边 ≤1080 仍按短边 P 制（888P/720P/1080P）（电视端同步手机）
+            // 2026-12-10 老板令改口径：K 制按短边定档（1080→1K、1440→2K、2160→4K、4320→8K）；
+            // 短边 <1080 仍按 P 制（888P/720P）（电视端同步手机）
             string res = w > 0 ? ResLabel(Math.Max(w, h), Math.Min(w, h)) : "";
             string fr = fps > 0 ? ((int)Math.Round(fps)).ToString(System.Globalization.CultureInfo.InvariantCulture) + "FPS" : "";
             string core = res.Length == 0 ? fr : (fr.Length == 0 ? res : $"{res}·{fr}");
@@ -2098,11 +2091,15 @@ public partial class MainActivity : Activity
         catch { return "—"; }
     }
 
-    /// <summary>分辨率档标签（2026-12-05 老板令改口径：长边 &gt;1080 用 K 制=长边÷1000 一位小数、
-    /// 四舍五入整除去 .0（1580→1.6K、2160→2.2K、4320→4.3K、2000→2K，3840→3.8K 不取整）；
-    /// 长边 ≤1080 仍按短边 P 制（888P/720P/1080P，1080 本身不显 1.08K）。</summary>
+    /// <summary>分辨率档标签（2026-12-10 老板令改口径：K 制按短边定档、与 Win 端对齐——
+    /// 1080→1K、1440→2K、2160→4K、4320→8K；短边 &lt;1080 仍按 P 制，1080 本身不显 1.08K）。
+    /// 旧口径（12-05 长边÷1000，1920→1.9K）已废——1080p 误标 1.9K 即此根因。</summary>
     private static string ResLabel(int longSide, int shortSide)
-        => longSide > 1080 ? (longSide / 1000.0).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "K" : $"{shortSide}P";
+        => shortSide >= 4320 ? "8K"
+         : shortSide >= 2160 ? "4K"
+         : shortSide >= 1440 ? "2K"
+         : shortSide >= 1080 ? "1K"
+         : $"{shortSide}P";
 
     private string _lastEpgClock = "";  // 上一拍节目单条画面时刻：读数不可靠期间保持显示（老板令 2026-11-17 EPG 播放页联动）
     private string? _epgNowTitle;       // 当前节目名：null=官方缺表降级（节目单条只显画面时刻）
