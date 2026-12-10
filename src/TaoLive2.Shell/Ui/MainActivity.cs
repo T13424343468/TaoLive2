@@ -1191,8 +1191,13 @@ public class MainActivity : Activity
                 var box = new LinearLayout(this) { Orientation = Orientation.Vertical };
                 box.SetPadding((int)InkGlass.Dp(this, 12), (int)InkGlass.Dp(this, 10), (int)InkGlass.Dp(this, 12), (int)InkGlass.Dp(this, 10));
                 box.Background = InkGlass.GlassCard(this, 10);
+                // 日志页滚动条修（老板 2026-12-10 令「崩溃日志页面的滚动条是否正常」核实实锤）：
+                // 诊断页 scrollBody=false，页签定高（weight=1），长日志原样塞 TextView 直接裁底且无法滚动。
+                // 修：日志体套内层 ScrollView，长文本随条滚动；刷新重读后回顶，不挂旧滚动位。
+                var sv = new ScrollView(this);
                 contentTv = Text(content, 12, InkGlass.Ink2);
-                box.AddView(contentTv);
+                sv.AddView(contentTv, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
+                box.AddView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f));
                 return box;
             }
             // 运行台账真读（2026-12-09 全量审查收口：假流水退役——运行台账=真实日志聚合，与统计页同口径）
@@ -1214,6 +1219,8 @@ public class MainActivity : Activity
             {
                 runTv.Text = BuildRunStats();
                 crashTv.Text = CrashLines();
+                (runTv.Parent as ScrollView)?.ScrollTo(0, 0); // 重读回顶：新账从头看，不挂旧滚动位
+                (crashTv.Parent as ScrollView)?.ScrollTo(0, 0);
                 selfChecks.RemoveAllViews();
                 BuildSelfChecks(selfChecks);
             };
