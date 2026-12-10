@@ -160,6 +160,20 @@ def find(desc=None, text=None, cls=None, contains=False):
     return res
 
 
+def find_retry(desc=None, text=None, cls=None, contains=False, tries=2, interval=2.0):
+    """期望「在场」断言的探针重试：播放中 uiautomator 偶发半树（包名在、控件缺，
+    run 48654877368 实锤 P09 抽屉已开（截图为证）而 ListView 未采到，P01/P05/P06 同因）。
+    每次重试都经 _nodes() 重采；只用于期望在场的路径——期望「不在场」的断言
+    （如 P01 收栏、P20 面板收起）空即过，重采反而引入假阴性，不适用。"""
+    for i in range(tries):
+        res = find(desc=desc, text=text, cls=cls, contains=contains)
+        if res:
+            return res
+        if i < tries - 1:
+            time.sleep(interval)
+    return []
+
+
 def center(node):
     b = node["bounds"]
     import re

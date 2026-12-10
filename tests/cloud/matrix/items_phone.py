@@ -23,7 +23,7 @@ def _h():
 def i_P01():
     # 单击显隐控制栏：控制栏钮有 ContentDescription（vc151 语义描述令）
     tap(540, 2000)
-    bar = find(desc="锁定屏幕") or find(desc="解除锁定")
+    bar = find_retry(desc="锁定屏幕") or find_retry(desc="解除锁定")
     if not bar:
         return nf("单击后控制栏未出现（无锁定/解锁钮）", "P01-bar-missing")
     shot("P01-bar-shown")
@@ -72,7 +72,7 @@ def i_P04():
 def i_P05():
     # 控制栏面板触摸消费：栏内空白处点击不透传（栏不消失、不切台）
     tap(540, 2000)
-    bar = find(desc="锁定屏幕") or find(desc="解除锁定")
+    bar = find_retry(desc="锁定屏幕") or find_retry(desc="解除锁定")
     if not bar:
         return nf("控制栏未呼出，前置不成立", "P05-no-bar")
     tap(540, 2200)  # 栏内空白（钮之间的区域）
@@ -85,9 +85,9 @@ def i_P05():
 def i_P06():
     # 锁定屏：语义描述随 Kind 联动（vc151）
     tap(540, 2000)
-    lock = find(desc="锁定屏幕")
+    lock = find_retry(desc="锁定屏幕")
     if not lock:
-        lock = find(desc="解除锁定")
+        lock = find_retry(desc="解除锁定")
         if not lock:
             return nf("未找到锁定钮", "P06-no-lock")
     tap_node(lock)
@@ -135,7 +135,12 @@ def i_P08():
 
 def _open_drawer():
     swipe(20, 1200, 700, 1200, 400, 2.0)
-    return find(cls="android.widget.ListView") or find(cls="android.widget.RecyclerView")
+    d = find_retry(cls="android.widget.ListView") or find_retry(cls="android.widget.RecyclerView")
+    if not d:
+        # 首滑未开（半树探针或滑动丢失）重滑一次再采，run 48654877368 实锤抽屉已开而 ListView 未采到
+        swipe(20, 1200, 700, 1200, 400, 2.0)
+        d = find_retry(cls="android.widget.ListView") or find_retry(cls="android.widget.RecyclerView")
+    return d
 
 
 def i_P09():
@@ -309,7 +314,7 @@ def i_P19():
 
 def _open_settings():
     tap(540, 2000)
-    s = find(desc="设置")
+    s = find_retry(desc="设置")
     if not s:
         return False
     tap_node(s[0])
