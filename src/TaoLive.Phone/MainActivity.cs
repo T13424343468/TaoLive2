@@ -392,13 +392,7 @@ public partial class MainActivity : Activity
                 {
                     return; // 非当前会话本内核，或已不在播：账归守卫原口径管，不掺和
                 }
-                // 判死改真·分诊（老板 2026-12-06 令）：内部渲染类错误不判零帧账过期、不进健康线——
-                // 源没死有水，守卫按水位分诊兜底；真断联类错误照原口径递进
-                if (e.IsInternalRender)
-                {
-                    CrashNet.Record($"[只出声兜底] 内核内部渲染类错误：{e.Message}——不判零帧账，守卫水位分诊兜底");
-                    return;
-                }
+                // 判死分诊拆除（老板 2026-12-10 令）：内核报错不再分内部/外部豁免零帧账，报错就照常判过期递进
                 CrashNet.Record($"[只出声兜底] 内核错误：{e.Message}——零帧账判过期，守卫下一拍递进");
                 _lastVideoFrameAtMs = System.Environment.TickCount64 - 60_000;
                 _smartBitrate?.OnFault(System.Environment.TickCount64); // 智能档事后兜底：报错降档记账（接线4，回台续账）
@@ -1913,14 +1907,17 @@ public partial class MainActivity : Activity
         // 频道上下文由内核 Play 自取（每会话独享内核，双实例不共用上下文）
         if (_manager.Current is { } cur && cur.CurrentChannel?.Id == ch.Id)
         {
+            // 同频道原地重起播（切回/点名源）静默口径（老板 2026-12-10 令）：多数时候有未播水，
+            // 不铺遮罩不亮牌——画面保持最后一帧对帧续水，新流就绪回 Playing 自然接上；
+            // 失败由失败终态沿接管（出过画保持最后一帧，未出画铺素底），不在此处抢铺
             if (pinUrl is null) cur.RebuildSameSource("切回"); // 同频道原地重起播（切回口径）
             else cur.SwitchToUrl(pinUrl); // 点名源（展开选源批）：同台在播直接切线
         }
         else
         {
             _manager.SwitchTo(ch, pinUrl, OnSwitchRejected); // 静默丢弃补信号（老板令 12-04）：端壳对账回写
+            ShowLoading(ch);    // 真换台才亮牌（老板 2026-12-10 令）：切台瞬间同步铺遮罩，新台第一帧真出画才撤
         }
-        ShowLoading(ch);    // 亮牌（雷二·延迟亮）：0.8 秒没出首帧才亮，首帧落地即撤
         ShowToast(ch.Name); // 信息条：台名顶条闪现（vc53 口径；节目单走底部节目条）
         RefreshEpg(ch);     // 底部节目单：换台先清场再拉，有数据才亮
     }
@@ -1931,6 +1928,11 @@ public partial class MainActivity : Activity
     {
         _main.Post(() =>
         {
+            // 切台被拒补收遮罩（老板 2026-12-10 令）：遮罩已切台瞬间同步铺，被拒即原台继续播，
+            // 不收会空盖正播画面；换代作废旧牌，待撤旗一并清（终态遮罩不归帧节拍撤）
+            _loadingSeq++;
+            HideSwitchVeil();
+            _veilAwaitingReveal = false;
             ReconcileCurrentIndex();
             var liveName = _manager?.Current?.CurrentChannel?.Name;
             ShowToast(liveName is null
@@ -1939,24 +1941,15 @@ public partial class MainActivity : Activity
         });
     }
 
-    /// <summary>亮牌（雷二·延迟亮）：换台后 0.8 秒内没出首帧才亮，明确反馈「没死机」；
+    /// <summary>亮牌（老板 2026-12-10 令「切台瞬间同步铺」）：换台即铺遮罩，不再走 0.8 秒延迟亮——
+    /// 三备修快后 0.8 秒窗口露残帧实锤；新台第一帧真出画才撤（VeilFrameTick 帧节拍）。
     /// 真机反馈批#16：文字亮到本台第一帧真出画才撤，期间带「约还需X秒出画」倒计时。</summary>
     private void ShowLoading(Channel ch)
     {
-        int seq = ++_loadingSeq;
+        _loadingSeq++;
         _veilChannelName = ch.Name;                       // #16：倒计时文案台名
         _switchAtMs = System.Environment.TickCount64;     // #16：出画耗时账起点（进指数均值）
-        _loadingText.Text = $"正在连接 {ch.Name}";
-        _main.PostDelayed(() =>
-        {
-            if (seq != _loadingSeq) return; // 已换台/已出画：旧牌作废
-            if (_manager.Current is { } s && s.State is PlaybackState.Buffering or PlaybackState.Idle or PlaybackState.Reconnecting)
-            {
-                ShowSwitchVeil(); // 文字带底亮（真机反馈批#2 修：遮罩底即时不透明水墨深底）
-                _loadingText.Visibility = ViewStates.Visible;
-                StartVeilCountdown(ch.Name); // #16：倒计时起跑，每秒刷新到真出画
-            }
-        }, 800);
+        ShowSwitchVeil(); // 切台瞬间同步铺（老板令）：遮罩底即时不透明水墨深底，字样与倒计时随铺起跑
     }
 
     /// <summary>换台遮罩（vc53 铺干净底色口径，真机反馈批#2/#8 修）：换台过渡即铺不透明水墨深底盖旧画面，
@@ -2518,9 +2511,10 @@ public partial class MainActivity : Activity
         }
         // vc160 刀②④：开画闸未放行=攒流期，黑屏是本意——守卫静默让路（开关关=回原口径）
         if (AdvancedTuning.KnifeZeroFrameGuard && !cur.StartupGateOpened) return;
-        // vc66 ①：判定窗=20 秒与「2×真机出画耗时均值」取大——老版本基线（12 秒水位+解码）出画就在 13-16 秒起，
-        // 窗口必须给慢热让够路；真死的快速通道走内核视频故障信号（OnVideoFault→账直接判过期），不靠窗硬等
-        var zeroWindowMs = (long)Math.Max(20_000, RevealEtaMs * 2);
+        // 即时重连口径（老板 2026-12-10 令「不用等，即时静默重连，就重连当前源」）：零帧判定窗
+        // 从 20 秒硬等改为 5 秒实锤窗（3 秒泵下一拍即动，重连本身静默、共享水照常叠）——
+        // 原窗口给慢热让路的职责由开画闸（StartupGateOpened）与共享水叠水承担，不再用窗硬扛
+        var zeroWindowMs = 5_000L;
         if (_lastVideoFrameAtMs != 0 && System.Environment.TickCount64 - _lastVideoFrameAtMs < zeroWindowMs)
         {
             // vc178 递进死锁根治：计数清账移到真帧到达处（WireFramePulse）——本守卫开火时「介入即重置」
@@ -2561,60 +2555,19 @@ public partial class MainActivity : Activity
         // 零帧不再因「有货」摘引擎回直出；AI 在班让路（下两行），AI 不在班仍零帧交回源侧递进（重建/切线/换源）。
         // AI 推理在班让路（2138 班甲同源口径）：忙非死，宽限窗内静默等首帧/预热，不递进不清账。
         if (cur.Kernel is IVideoSinkDiagnostics diag && diag.EngineStageBusy) return;
+        // 即时静默重连口径（老板 2026-12-10 令）：零帧实锤即重连当前源，不等窗不切线——
+        // 重连期间共享水代理照常叠水，画面保持最后一帧对帧续水；重连 2 次仍零帧→强制换源队列
+        // （热备存水整包对帧喂入，无缝换屏），备源耗尽即不可达终态（带原因上屏）。
+        // 原递进链（重建 2 次封顶→切线路→强制换源）与 vc179 二刀随「即时重连」令整体退役。
         if (_stallRebuildCount < 2)
         {
-            // vc179 断粮快切第二刀（vc178 云测实锤：备源挂起型断供——首帧后断供但无 403 不入冷却账，
-            // 快切不触发，走满 20s 窗→重建→20s 窗→重建→20s 窗→换源约 60 秒黑屏）：重建已给过一次机会
-            // 仍零帧、且水位仍空（<1 秒，守卫只在开画闸放行后跑=本源曾开过画，水尽即断供实锤）——
-            // 再等第二窗+第二次重建纯属黑屏，跳过直切线路/换源，60 秒压到 40 秒。
-            // 有货（≥1秒）不走此刀：交水位闸摘引擎分诊，不误杀慢热源。
-            if (_stallRebuildCount >= 1 && (FaithfulAheadMs() is not { } stallWaterMs || stallWaterMs < 1_000))
-            {
-                _stallRebuildCount = 0;
-                if (cur.CurrentLineIndex + 1 < cur.LineCount)
-                {
-                    CrashNet.Record($"[只出声兜底] 重建 1 次仍零帧且水位空（断供实锤），跳过第二窗直切线路 {cur.CurrentLineIndex + 2}/{cur.LineCount}（{ch.Name}）——vc179 断粮快切二刀");
-                    cur.SwitchLine(cur.CurrentLineIndex + 1);
-                }
-                else
-                {
-                    CrashNet.Record($"[只出声兜底] 重建 1 次仍零帧且水位空、线路走完，强制换源队列（{ch.Name}）——vc179 断粮快切二刀");
-                    cur.ForceFailover("stalled no-water zero-frame");
-                }
-                return;
-            }
             _stallRebuildCount++;
-            CrashNet.Record($"[只出声兜底] 零视频帧满 {zeroWindowMs}ms，同源重建第 {_stallRebuildCount} 次（{ch.Name}）——不清窗（vc172 刀三）");
-            cur.RebuildSameSource("zero-frame"); // vc172 刀三：同源重建不 Stop 不清窗，存货续用
-        }
-        else if (cur.CurrentLineIndex + 1 < cur.LineCount)
-        {
-            // 判死改真·分诊（老板 2026-12-06 令）：重建封顶仍有水=内部不出画（源有水，切线救不了
-            // 本机内部问题）——留原源周期重建（重指解码器），不切线不换源不判死；水位空才走真断联递进
-            if (FaithfulAheadMs() is { } holdWaterMs && holdWaterMs >= 1_000)
-            {
-                _stallRebuildCount = 0;
-                CrashNet.Record($"[只出声兜底] 重建封顶仍有水（内部不出画），留原源周期重建不递进（{ch.Name}）——判死改真");
-                cur.RebuildSameSource("zero-frame water-internal");
-                return;
-            }
-            CrashNet.Record($"[只出声兜底] 同源重建 2 次未救回，切线路 {cur.CurrentLineIndex + 2}/{cur.LineCount}（{ch.Name}）");
-            _stallRebuildCount = 0;
-            cur.SwitchLine(cur.CurrentLineIndex + 1);
+            CrashNet.Record($"[只出声兜底] 零帧实锤，立即静默重连当前源第 {_stallRebuildCount} 次（{ch.Name}）——即时重连口径");
+            cur.RebuildSameSource("zero-frame instant");
         }
         else
         {
-            // 判死改真·分诊：有水零帧=内部不出画，留原源周期重建不强制换源（台没死不撞源）；
-            // 水位空=断供实锤，照原口径强制换源队列，备源耗尽即不可达终态（带原因上屏）
-            if (FaithfulAheadMs() is { } holdWaterMs2 && holdWaterMs2 >= 1_000)
-            {
-                _stallRebuildCount = 0;
-                CrashNet.Record($"[只出声兜底] 线路走完仍有水（内部不出画），留原源周期重建不换源（{ch.Name}）——判死改真");
-                cur.RebuildSameSource("zero-frame water-internal");
-                return;
-            }
-            // vc66 ③：线路走完仍零帧不再静默挂 Playing——强制转换源队列，备源耗尽即不可达终态（带原因上屏）
-            CrashNet.Record($"[只出声兜底] 线路走完仍零帧，强制换源队列（{ch.Name}）");
+            CrashNet.Record($"[只出声兜底] 静默重连 2 次未救回，强制换源队列（{ch.Name}）——热备存水整包对帧喂入");
             _stallRebuildCount = 0;
             cur.ForceFailover("audio-only zero-frame");
         }

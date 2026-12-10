@@ -391,12 +391,15 @@ public partial class MainActivity
         }
     }
 
-    /// <summary>页签正文异步装载（#23 同条款：读盘+解析后台走，主线程只收结果；切页签作废旧装载）。</summary>
-    private void LoadDiagBody()
+    /// <summary>页签正文异步装载（#23 同条款：读盘+解析后台走，主线程只收结果；切页签作废旧装载）。
+    /// 老板 2026-12-10 令：页面开着时新写入日志要更新——定时重读走 placeholder=false，
+    /// 不铺「统计中…」占位、不重置用户滚动位。</summary>
+    private void LoadDiagBody(bool placeholder = true)
     {
         if (_diagBody is null) return;
         int seq = ++_diagLoadSeq;
-        _diagBody.Text = _diagTab switch { 0 => "统计中…", 1 => "读取中…", _ => "诊断中…" };
+        if (placeholder) _diagBody.Text = _diagTab switch { 0 => "统计中…", 1 => "读取中…", _ => "诊断中…" };
+        int keepScrollY = _diagBodyScroll?.ScrollY ?? 0; // 定时重读保滚动位：重读前后用户视角不跳
         _ = Task.Run(() =>
         {
             string text;
@@ -415,9 +418,37 @@ public partial class MainActivity
                 // vc119 修（真机「统计中…」卡死根因）：诊断页打开时设置面板已关（ShowDiagPanel→CloseSettingsPanel），
                 // 旧条件 _settingsPanelOpen 恒 false，后台读数回贴被永久丢弃。改判诊断覆盖层在位即回贴。
                 if (seq == _diagLoadSeq && _diagOverlay is not null && _diagBody != null)
+                {
                     _diagBody.TextFormatted = BuildLeveledSpannable(text); // vc141 老板令：按 v26 原型分级别样式渲染（TextFormatted 保住 span，Text 会 ToString 丢着色）
+                    if (!placeholder && _diagBodyScroll is { } sc)
+                        _main.Post(() => sc.ScrollTo(0, keepScrollY)); // 布局过一帧再回位，内容变长也不跳视角
+                }
             });
         });
+    }
+
+    // —— 诊断页开着定时重读（老板 2026-12-10 令：页面开着新写入日志不更新=缺陷）——
+    private Java.Lang.Runnable? _diagLiveTick; // 2 秒周期重读当前页签，关页即停
+
+    private void StartDiagLiveRefresh()
+    {
+        StopDiagLiveRefresh();
+        var tick = new Java.Lang.Runnable(() =>
+        {
+            if (_diagOverlay is null || _diagBody is null) { StopDiagLiveRefresh(); return; }
+            LoadDiagBody(placeholder: false); // 静默重读：不铺占位、不重置滚动位
+            _main.PostDelayed(_diagLiveTick!, 2000);
+        });
+        _diagLiveTick = tick;
+        _main.PostDelayed(tick, 2000);
+    }
+
+    private void StopDiagLiveRefresh()
+    {
+        if (_diagLiveTick is null) return;
+        _main.RemoveCallbacks(_diagLiveTick);
+        _diagLiveTick.Dispose();
+        _diagLiveTick = null;
     }
 
     /// <summary>台账尾扫安全读：文件没了（被清）按空账，不挡页签。</summary>
@@ -1354,6 +1385,7 @@ public partial class MainActivity
             _root.AddView(overlay, new FrameLayout.LayoutParams(-1, -1));
             CloseSettingsPanel();
             SwitchDiagTab(0); // 默认落运行台账
+            StartDiagLiveRefresh(); // 页面开着定时重读（老板 2026-12-10 令）：新写入日志 2 秒内上屏
             if (_diagTabs.Count > 0) _diagTabs[0].RequestFocus();
         }
         catch (Exception ex) { CrashNet.Record($"[诊断] 打开失败：{ex.Message}"); ShowToast("诊断日志打开失败"); }
@@ -1384,6 +1416,7 @@ public partial class MainActivity
     /// <summary>#64 窗口唯一令：诊断页纯关闭（不回设置页），供统一闸复用。</summary>
     private void CloseDiagOverlayOnly()
     {
+        StopDiagLiveRefresh(); // vc36 停表：关页即停定时重读，不留空转 tick
         if (_diagOverlay is null) return;
         _root.RemoveView(_diagOverlay);
         _diagOverlay.Dispose();
