@@ -357,7 +357,7 @@ public partial class MainActivity
         // 多源叠加加速（定稿六条，老板 2026-12-03 拍板；同日电视端同步令「跟手机版完全同步除特有功能」）：
         // 电视无蜂窝，接 WiFi 内多源竞速+双通道（网线主路+WiFi 辅路，套接字绑 WiFi 网）——总闸开=主装载走
         // 共享水代理，几路进水叠着喂画面；关=回单链路。蜂窝辅助为手机特有，不搬；流量引导询问框为手机特有，不弹。
-        AddRow($"多源叠加加速：{(_prefs.GetBoolean("multisource_boost", true) ? "开" : "关")}",
+        AddRow($"双网协同：{(_prefs.GetBoolean("multisource_boost", true) ? "开" : "关")}",
             ToggleMultiSourceBoost, "#F7F5EE");
         // 画质四档（2026-12-08 老板定稿令+增补源质档，电视端同步手机）：自然/标准/影院/源质，
         // 无开关无自定义，默认标准；点行循环切档即时生效（源质=关，直出音画）。
@@ -454,7 +454,7 @@ public partial class MainActivity
         SharedSegmentLibrary.MasterEnabled = next;
         if (!next) SharedSegmentLibrary.ClearAllPools();   // 关=回单链路：全池清账一点不多拉（令 3 按源分池：全局池＋全部按源池）
         RefreshSettingsRows();
-        ShowToast(next ? "多源叠加加速：开（网线+WiFi 双通道）" : "多源叠加加速：关");
+        ShowToast(next ? "双网协同：开（网线+WiFi 双通道）" : "双网协同：关");
     }
 
     /// <summary>画质四档循环切档（2026-12-08 老板定稿令，电视端同步手机）：自然→标准→影院→源质循环，

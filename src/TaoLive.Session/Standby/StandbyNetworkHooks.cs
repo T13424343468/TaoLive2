@@ -7,8 +7,8 @@ using TaoLive.Contracts;
 /// 绑定抓取器、放行闸与第二取票口，会话层据此建双网抢水路（同源主网/第二网各一路）。
 /// - 未注入（测试/单网端/电脑端）=无第二网，会话层行为完全不变（单网 cap 走 IDecoderCapacity，
 ///   单源台不建池，既有口径）；
-/// - 手机端：蜂窝绑定抓取器＋两层闸（授权总闸 CellularMasterEnabled＋7 秒闸 GateWaterMs，
-///   令 11，起播期无读数放行）；
+/// - 手机端：蜂窝绑定抓取器＋总闸唯一（设置页「双网协同」=MasterEnabled）＋7 秒闸 GateWaterMs
+///   （令 11，起播期无读数放行）；
 /// - 电视端：WiFi 绑定抓取器＋常驻放行（以太＋WiFi 不受 7 秒闸限，令 12；TV 无 CellularAssist）。
 /// </summary>
 public sealed class StandbyNetworkHooks

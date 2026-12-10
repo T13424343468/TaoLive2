@@ -854,12 +854,8 @@ public partial class MainActivity
         subRow.LongClick += (_, _) => RefreshSubscriptionNow();
         // 多源叠加加速（定稿六条，老板 2026-12-03 拍板）：开关默认关；蜂窝只做辅助（手机专属，
         // 无蜂窝能力设备整条流量链路旁路，兼容性：电视/电脑端没有蜂窝）
-        var boostRow = NewCardRow(toggleCard, "多源叠加加速", BoostSubtitle(), first: false);
+        var boostRow = NewCardRow(toggleCard, "双网协同", BoostSubtitle(), first: false);
         NewSwitch(boostRow, _prefs.GetBoolean("multisource_boost", true), _ => ToggleMultiSourceBoost());
-        // 蜂窝参与抢水（双网抢水令 11，老板 12-11 拍板）：授权总闸，默认开（默认开令 2026-12-04 重申）；
-        // 关＝蜂窝完全不参与；开＝按 7 秒闸进退（水位低于「缓冲攒几秒才出画面」＝双网齐上，高于＝退后台）
-        var cellRow = NewCardRow(toggleCard, "蜂窝参与抢水", "关＝蜂窝完全不参与；开＝7 秒闸进退", first: false);
-        NewSwitch(cellRow, _prefs.GetBoolean("cellular_master", true), _ => ToggleCellularMaster());
         // 画质三档（2026-12-08 老板定稿令：只要三档 自然/标准/影院，无自定义旋钮、无功能开关，
         // 默认标准；原「音画质增强」开关行直接改成档位选择行，点行循环切档即时生效）
         var auraRow = NewCardRow(toggleCard, "画质档位", "", first: false);
@@ -960,15 +956,15 @@ public partial class MainActivity
     /// <summary>长按自启行跳系统自启管理（照 vc53 三级降级口径，遥控器放行入口）。</summary>
     private void OpenAutoStartSettings() => OpenSystemSettings();
 
-    /// <summary>多源叠加加速行副标题（定稿条 3「用量可见」）：蜂窝拉过流显示用量；无蜂窝能力
-    /// 设备明示只走 WiFi 竞速（兼容性：电视/电脑端没有蜂窝）。</summary>
+    /// <summary>双网协同行副标题（定稿条 3「用量可见」）：蜂窝拉过流显示用量；无蜂窝能力
+    /// 设备明示只走 WiFi（兼容性：电视/电脑端没有蜂窝）；默认口径点一句可能消耗蜂窝流量。</summary>
     private string BoostSubtitle()
     {
-        if (!CellularAssist.HasCellular) return "多路叠加喂画面（本机无蜂窝，仅 WiFi）";
+        if (!CellularAssist.HasCellular) return "多路协同喂画面（本机无蜂窝，仅 WiFi）";
         var usedMb = (_cellularAssist?.BytesUsed ?? 0) / 1024.0 / 1024.0;
         return usedMb >= 0.1
-            ? $"蜂窝辅助已用 {usedMb:0.0}MB · WiFi 优先"
-            : "多路叠加喂画面，蜂窝只做辅助";
+            ? $"蜂窝已用 {usedMb:0.0}MB · WiFi 优先"
+            : "WiFi＋蜂窝一起喂画面（可能消耗蜂窝流量）";
     }
 
     /// <summary>多源叠加加速开关（定稿条 1/4，老板 2026-12-03 拍板）：即时生效不打断播放——
@@ -981,20 +977,7 @@ public partial class MainActivity
         SharedSegmentLibrary.MasterEnabled = next;
         if (!next) SharedSegmentLibrary.ClearAllPools();   // 关=回单链路：全池清账一点不多拉（令 3 按源分池：全局池＋全部按源池）
         RefreshSettingsRows();
-        ShowToast(next ? "多源叠加加速：开" : "多源叠加加速：关");
-        if (next && CellularAssist.HasCellular && !CellularAssist.MobileDataOn)
-            ShowMobileDataGuide();
-    }
-
-    /// <summary>蜂窝参与抢水总闸（双网抢水令 11，老板 12-11 拍板）：关＝蜂窝完全不参与（泵下一拍退勤）；
-    /// 开＝按 7 秒闸进退。只停蜂窝新拉，不清水池（已进水照令 4 留池自然过期）。</summary>
-    private void ToggleCellularMaster()
-    {
-        var next = !_prefs.GetBoolean("cellular_master", true);
-        _prefs.Edit()?.PutBoolean("cellular_master", next)?.Apply();
-        CellularAssist.CellularMasterEnabled = next;
-        RefreshSettingsRows();
-        ShowToast(next ? "蜂窝参与抢水：开" : "蜂窝参与抢水：关");
+        ShowToast(next ? "双网协同：开" : "双网协同：关");
         if (next && CellularAssist.HasCellular && !CellularAssist.MobileDataOn)
             ShowMobileDataGuide();
     }
@@ -1025,7 +1008,7 @@ public partial class MainActivity
     /// 面板是系统给的最顺路径。API 29 以下无面板，退回网络设置页。</summary>
     private void ShowMobileDataGuide()
         => ShowConfirmOverlay("打开移动数据",
-            "WiFi 供水不足时用流量补拉加速（用量看得见、可随时关）。系统移动数据当前没开，在弹出的面板里扳开总闸，回来自动续上。",
+            "双网协同：WiFi 供水不足时用蜂窝流量一起喂画面，起播更快更稳（用量看得见、可随时关）。系统移动数据当前没开，在弹出的面板里扳开总闸，回来自动续上。",
             "去打开", "暂不",
             onOk: () => StartActivity(MobileDataPanelIntent()));
 

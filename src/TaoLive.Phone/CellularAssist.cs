@@ -10,9 +10,8 @@ namespace TaoLive.Phone;
 /// - 7 秒闸唯一口径：以起播水位（设置项「缓冲攒几秒才出画面」，AdvancedTuning.StartWatermarkMs，
 ///   出厂 7 秒）为唯一闸——水位低于该线＝双网齐上（蜂窝出手）；高于该线＝蜂窝退后台。
 ///   全阶段统一：起播、续水、播放中同一口径。废止旧「出手线 8s/退下线 15s」独立锚点（12-11 令）。
-/// - 两层闸并存（老板 12-11 拍板）：授权总闸（CellularMasterEnabled，设置页「蜂窝参与抢水」）
-///   关＝蜂窝完全不参与；总闸开＝按 7 秒闸进退。旧「多源叠加加速」总闸（SharedSegmentLibrary.MasterEnabled）
-///   继续并存，两个总闸任一关＝蜂窝不参与。
+/// - 总闸唯一（老板 12-11 令「只要多源叠加加速一个开关」）：设置页「双网协同」开关
+///   （SharedSegmentLibrary.MasterEnabled）关＝蜂窝完全不参与；开＝按 7 秒闸进退。
 /// - 断流重连独立（12-11 令）：蜂窝路断流按自己那条静默重连，不依赖 WiFi 路状态，无唤醒花活——
 ///   攒水路（StandbyWater）自带失败自判重连，退勤后网恢复由下一拍水位采样重新起路。
 /// - 用量可见：蜂窝拉流字节记账，设置页读数。
@@ -27,11 +26,6 @@ public sealed class CellularAssist : IAsyncDisposable
     /// <summary>7 秒闸（毫秒）：读设置项「缓冲攒几秒才出画面」实时值（出厂 7 秒）。
     /// 唯一闸口径（老板 2026-12-11 令）：低于＝双网齐上；高于＝蜂窝退后台。全阶段统一。</summary>
     public static long GateWaterMs => AdvancedTuning.StartWatermarkMs;
-
-    /// <summary>蜂窝授权总闸（老板 12-11 拍板「总闸关＝蜂窝完全不参与；总闸开＝按 7 秒闸进退」）。
-    /// 设置页「蜂窝参与抢水」开关落账（SettingsUi 写，MainActivity 读档）；默认开（默认开令 2026-12-04 重申，
-    /// 与既有蜂窝辅助行为持平：多源叠加加速默认开时蜂窝本就参与）。</summary>
-    public static volatile bool CellularMasterEnabled;
 
     private readonly Func<SourceInfo?> _sourceReader;      // 当前源（会话层读数）
     private readonly SharedSegmentLibrary _library;
@@ -148,7 +142,7 @@ public sealed class CellularAssist : IAsyncDisposable
         // 上升沿（双网并发取水令）：起播即主动并发取水，不等水位跌破闸线
         var rising = isPlaying && !_wasPlaying;
         _wasPlaying = isPlaying;
-        if (_disposed || !CellularMasterEnabled || !SharedSegmentLibrary.MasterEnabled || !HasCellular) { StopRoute(); return; }
+        if (_disposed || !SharedSegmentLibrary.MasterEnabled || !HasCellular) { StopRoute(); return; }
         if (rising && CellularNetworkOnline) _ = EnsureRouteAsync();   // 起播主动并发（单飞）
         if (!isPlaying) { StopRoute(); return; }
         var water = waterMs ?? GateWaterMs;   // 读不出按闸线以下走：起播期读数缺口不误退（与 SecondNetAllowed 同口径）

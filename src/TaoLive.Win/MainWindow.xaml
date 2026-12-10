@@ -285,7 +285,7 @@
                         <!-- 多源叠加加速（定稿条 1，老板 2026-12-03 拍板；PC 端对齐批）：即时生效不打断播放，
                              关=回单链路；双通道=网线主路+WiFi 辅路（NetAssist 按水位档出手/退下）；
                              文案精简令 2026-12-04：括号提示删 -->
-                        <ToggleSwitch x:Name="SwBoost" Header="多源叠加加速" Toggled="OnBoostToggled" />
+                        <ToggleSwitch x:Name="SwBoost" Header="双网协同" Toggled="OnBoostToggled" />
                     </StackPanel>
                     <StackPanel Spacing="8">
                         <TextBlock Text="关于" Style="{StaticResource KpiLabel}" />
