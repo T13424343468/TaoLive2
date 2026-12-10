@@ -284,6 +284,7 @@ public partial class MainActivity : Activity
         // 多源叠加加速总闸读档（定稿条 1，老板 2026-12-03 拍板）：默认开（默认开令 2026-12-04 重申）；
         // 蜂窝辅助手机专属，无蜂窝能力（平板/电视 ROM）整条链路惰性旁路（兼容性：电视/电脑端没有蜂窝）
         SharedSegmentLibrary.MasterEnabled = _prefs.GetBoolean("multisource_boost", true);
+        CellularAssist.CellularMasterEnabled = _prefs.GetBoolean("cellular_master", true);   // 蜂窝授权总闸读档（默认开令 2026-12-04 重申；关＝蜂窝完全不参与）
         _cellularAssist = new CellularAssist(() => _manager.Current?.CurrentSource,
             SharedSegmentLibrary.Shared);   // 进程级共享库：主画面取水、三备进水、蜂窝进水同吃一本账
         // 双网抢水端壳钩子（老板 12-10 深夜口述令 11「蜂窝总闸＋7 秒闸」两层闸）：三备池 net1 路

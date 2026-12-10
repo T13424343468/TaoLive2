@@ -856,6 +856,10 @@ public partial class MainActivity
         // 无蜂窝能力设备整条流量链路旁路，兼容性：电视/电脑端没有蜂窝）
         var boostRow = NewCardRow(toggleCard, "多源叠加加速", BoostSubtitle(), first: false);
         NewSwitch(boostRow, _prefs.GetBoolean("multisource_boost", true), _ => ToggleMultiSourceBoost());
+        // 蜂窝参与抢水（双网抢水令 11，老板 12-11 拍板）：授权总闸，默认开（默认开令 2026-12-04 重申）；
+        // 关＝蜂窝完全不参与；开＝按 7 秒闸进退（水位低于「缓冲攒几秒才出画面」＝双网齐上，高于＝退后台）
+        var cellRow = NewCardRow(toggleCard, "蜂窝参与抢水", "关＝蜂窝完全不参与；开＝7 秒闸进退", first: false);
+        NewSwitch(cellRow, _prefs.GetBoolean("cellular_master", true), _ => ToggleCellularMaster());
         // 画质三档（2026-12-08 老板定稿令：只要三档 自然/标准/影院，无自定义旋钮、无功能开关，
         // 默认标准；原「音画质增强」开关行直接改成档位选择行，点行循环切档即时生效）
         var auraRow = NewCardRow(toggleCard, "画质档位", "", first: false);
@@ -978,6 +982,19 @@ public partial class MainActivity
         if (!next) SharedSegmentLibrary.ClearAllPools();   // 关=回单链路：全池清账一点不多拉（令 3 按源分池：全局池＋全部按源池）
         RefreshSettingsRows();
         ShowToast(next ? "多源叠加加速：开" : "多源叠加加速：关");
+        if (next && CellularAssist.HasCellular && !CellularAssist.MobileDataOn)
+            ShowMobileDataGuide();
+    }
+
+    /// <summary>蜂窝参与抢水总闸（双网抢水令 11，老板 12-11 拍板）：关＝蜂窝完全不参与（泵下一拍退勤）；
+    /// 开＝按 7 秒闸进退。只停蜂窝新拉，不清水池（已进水照令 4 留池自然过期）。</summary>
+    private void ToggleCellularMaster()
+    {
+        var next = !_prefs.GetBoolean("cellular_master", true);
+        _prefs.Edit()?.PutBoolean("cellular_master", next)?.Apply();
+        CellularAssist.CellularMasterEnabled = next;
+        RefreshSettingsRows();
+        ShowToast(next ? "蜂窝参与抢水：开" : "蜂窝参与抢水：关");
         if (next && CellularAssist.HasCellular && !CellularAssist.MobileDataOn)
             ShowMobileDataGuide();
     }
