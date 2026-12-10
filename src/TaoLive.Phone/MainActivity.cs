@@ -991,6 +991,18 @@ public partial class MainActivity : Activity
         e.Session.WeakFillDetected -= _weakFillRelay;
         e.Session.WeakFillDetected += _weakFillRelay;
         if (e.Session != _manager?.Current) return;
+        // 圆点回灰续篇（Run#92 S7 实锤 2026-12-10）：站内重连/换线不回灰的绿点说谎——长重连
+        // （取票退避+交换线，实测 90 秒+）期间某次尝试真出过画翻绿，流死后会话回 Loading 重连，
+        // 而圆点只有 SwitchToCurrent 才回灰，「正在连接」顶着绿点说谎（08c 截图实锤：水位 0 秒、绿点）。
+        // 修：当前会话任何回到连接中/换线中的状态沿（Buffering/Reconnecting），圆点一律回攒流灰并
+        // 重挂 1.5 秒残拍抑制闸；真出画由首帧沿/帧节拍/像素探针重新翻绿——圆点只认「画面此刻在流」，
+        // 不认「曾经出过画」。L3 状态机只在真实（重）装载落 Loading，常规播放不经过，无 flicker。
+        if (_gateDot == GateDotState.Opened
+            && (e.State == PlaybackState.Buffering || e.State == PlaybackState.Reconnecting))
+        {
+            _gateDot = GateDotState.Accumulating;
+            _gateDotResetAtMs = System.Environment.TickCount64;
+        }
         // 出音不出画根治（vc11，归因 2026-12-02）：换台入口异步建会话（400ms 防抖+串行闸），
         // 壳层 ShowPlayer/OnTextureAvailable 两个挂面点都抢在会话存在之前挂空——新内核装载时
         // _surfaceHandle=0，纯音频渲染零帧，遮罩永挂。补挂点收口到状态沿：当前会话每次迁移
