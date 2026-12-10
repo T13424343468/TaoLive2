@@ -10,7 +10,6 @@ import json
 import re
 import subprocess
 import sys
-import threading
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -209,30 +208,7 @@ def record(iid, name, verdict, detail, evidence):
     print(f"[{verdict}] {iid} {name}: {detail}")
 
 
-_GUARD_STOP = True
-
-
-def _anr_guard_loop():
-    """矩阵全程 ANR 守护线程：run 48616822870 实锤弹窗矩阵中途反复出现（P01/P09 现场
-    截图压屏），单次前置守护不够。播放中 dump 快速失败开销小；弹窗在屏时 UI 空闲
-    dump 成功，点 Wait 放行，不让系统弹窗吃掉后续交互断言。"""
-    while not _GUARD_STOP:
-        try:
-            subprocess.run(["adb", "shell", "uiautomator", "dump", "/sdcard/uianr.xml"], capture_output=True, timeout=30)
-            subprocess.run(["adb", "pull", "/sdcard/uianr.xml", str(OUT / "_anr.xml")], capture_output=True)
-            raw = (OUT / "_anr.xml").read_text(encoding="utf-8", errors="replace")
-            if "responding" in raw:
-                print("[anr-guard] ANR dialog on screen -> tap Wait")
-                _tap_wait_node(raw)
-        except Exception:
-            pass
-        time.sleep(6)
-
-
 def run_items(items):
-    global _GUARD_STOP
-    _GUARD_STOP = False
-    threading.Thread(target=_anr_guard_loop, daemon=True).start()
     for item in items:
         iid, name, fn = item["id"], item["name"], item["run"]
         try:
@@ -242,7 +218,6 @@ def run_items(items):
             traceback.print_exc()  # 全堆栈进日志：P04 ValueError 之类光凭消息定位不了
             verdict, detail, ev = "FAIL", f"驱动异常: {type(e).__name__}: {e}", []
         record(iid, name, verdict, detail, ev)
-    _GUARD_STOP = True  # 收尾停守护线程
     # 落对账表
     rows = "\n".join(
         f"| {r['id']} | {r['name']} | {r['verdict']} | {r['detail']} | {', '.join(r['evidence'])} |"
