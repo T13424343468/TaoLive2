@@ -121,9 +121,6 @@ public class MainActivity : Activity
         base.OnDestroy();
         _ticking = false;
         ReleasePlayer();
-        // 2.0 壳挂入（2026-12-09 全量审查收口）：壳是常驻根——用户没进播放页就退场时，
-        // 播放页 OnDestroy 的清账不会跑，会话标记残留=下次启动误报「上次异常退场」。壳退场同口径清账。
-        CrashNet.MarkCleanExit();
     }
 
     // —— 顶部操作栏/孔区避让（2026-12-09 老板真机令，算法移植常规版 vc113/vc156/vc157 口径） ——

@@ -1360,9 +1360,6 @@ public partial class MainActivity : Activity
 
     protected override void OnDestroy()
     {
-        // 取证批 v17：正常退场打清洁标记——下次启动不再误报「上次异常退场」；
-        // 崩溃路径走不到这里，标记残留即异常退场证据（会话标记机制）
-        CrashNet.MarkCleanExit();
         // 生命周期收尾（闪退镜黄⑦⑧⑨ 11-15）：停看门狗泵、清数字提交回调、停预检循环
         StopKeepAlive(); // 老板令 #20：退出应用保活服务必撤，不留常驻通知
         WatchSeal(); // 观看时长记账（刀三）：退壳封账
