@@ -32,6 +32,9 @@ public sealed class StandbyWater : IAsyncDisposable
     private readonly SegmentFetcher _fetcher;
     private readonly TimeProvider _clock;
     private readonly StandbyWaterOptions _options;
+    private readonly int _networkIndex;                 // 双网抢水令 6/7：本路网序（0=主网，1=第二网）
+    private readonly SharedSegmentLibrary? _library;    // 双网抢水令 3：进水按源分池（ctor 定账，显式注入保持全局池）
+    private string _manifestUrl;                        // 双网抢水令 5/7：清单地址（票种源取票后换址；默认源 URL）
     private readonly CancellationTokenSource _cts = new();
     private readonly object _lock = new();
     private readonly Queue<BufferedSegment> _buffer = new();
@@ -50,6 +53,8 @@ public sealed class StandbyWater : IAsyncDisposable
     private bool _disposed;
     private string? _lastKeyLine;                       // 最近清单里的加密头（喂水清单重建用，改写指向本地）
     private int _targetDurationSec;                     // 喂水清单 TARGETDURATION（见过的最大分片秒数）
+    private int _variantIndex;                          // 当前变体档（令 3：0=最低码率；RampUp 逐档升，不清缓冲）
+    private List<string> _variantUrls = [];             // 主清单变体按带宽升序（令 3）
     private bool _depositChecked;                       // 共享水认证账：本路由是否已过源级认证闸（一源一验）
     private bool _depositBlocked;                       // 认证未过：该路由终身不 Deposit（只准自播）
     private readonly List<BufferedSegment> _window = new();  // 喂水滑动窗口（拍板 B）：暴露给内核的分片账
@@ -86,6 +91,10 @@ public sealed class StandbyWater : IAsyncDisposable
 
     /// <summary>热备源。</summary>
     public SourceInfo Source => _source;
+    /// <summary>本路网序（双网抢水令 6/7）：0=主网，1=第二网——同源双网两路各挂各的网，重连各归各。</summary>
+    public int NetworkIndex => _networkIndex;
+    /// <summary>当前变体档（诊断读数；0=最低码率，令 3「备路一律最低码率」）。</summary>
+    public int VariantIndex => Volatile.Read(ref _variantIndex);
     /// <summary>是否 HLS（有水）；false=直连流只探活。</summary>
     public bool IsWaterCarrier { get; }
     /// <summary>本地水服务地址（内核换屏装载口）；非 HLS 或未启动为 null。</summary>
@@ -103,12 +112,17 @@ public sealed class StandbyWater : IAsyncDisposable
     public event EventHandler<StandbyWater>? Died;
 
     public StandbyWater(SourceInfo source, SegmentFetcher fetcher, TimeProvider? clock = null,
-        StandbyWaterOptions? options = null)
+        StandbyWaterOptions? options = null, int networkIndex = 0)
     {
         _source = source;
         _fetcher = fetcher;
         _clock = clock ?? TimeProvider.System;
         _options = options ?? new StandbyWaterOptions();
+        _networkIndex = networkIndex;
+        // 双网抢水令 3「共享水池按源分池，8MB/池」：备路进水默认入本源池（ForSource(源 URL)，
+        // 与主画面取水同键）；显式注入 Library 的辅助路（蜂窝/WiFi 辅助）保持全局池口径不变。
+        _library = _options.Library ?? SharedSegmentLibrary.ForSource(_source.Url);
+        _manifestUrl = _source.Url;
         IsWaterCarrier = source.SourceType.Equals(SourceType.Hls, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -131,8 +145,27 @@ public sealed class StandbyWater : IAsyncDisposable
             return;
         }
         StartProxy();
+        // 双网抢水令 7「双网各自取票，每路一张票不共用（防盗链绑 IP）」：票种源起跑先取本路票
+        // （按本路网序），取不到票按取票失败判死（MarkDead("ticket_failed")），不拿 API 地址硬撞。
+        if (IsTicketSource && _options.RouteTicketResolver is not null)
+        {
+            try
+            {
+                var resolved = await _options.RouteTicketResolver(_source, _networkIndex, _cts.Token)
+                    .ConfigureAwait(false);
+                if (string.IsNullOrEmpty(resolved)) { MarkDead("ticket_failed"); return; }
+                _manifestUrl = resolved;
+            }
+            catch (OperationCanceledException) { return; }
+            catch { MarkDead("ticket_failed"); return; }
+        }
         _loop = Task.Run(() => RunLoopAsync(_cts.Token), CancellationToken.None);
     }
+
+    /// <summary>票种源判据（TicketKind 非空且非 direct）：起跑先取票、断流先换票（令 5/7）。</summary>
+    private bool IsTicketSource
+        => !string.IsNullOrWhiteSpace(_source.TicketKind)
+           && !_source.TicketKind.Equals("direct", StringComparison.OrdinalIgnoreCase);
 
     // ============ 攒水主循环 ============
 
@@ -153,6 +186,13 @@ public sealed class StandbyWater : IAsyncDisposable
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
+                // 双网抢水令 5「票失效=第一时间换票」：票种源抓取失败先换本路票重试——换到新址
+                // 清连击继续攒水；换不到/同址照旧计连击走三败判死（不无限换票空转）。
+                if (IsTicketSource && await TryReissueTicketAsync().ConfigureAwait(false))
+                {
+                    Interlocked.Exchange(ref _failStreak, 0);
+                    continue;
+                }
                 var streak = Interlocked.Increment(ref _failStreak);
                 if (streak >= DeathStreakCap)
                 {
@@ -174,14 +214,17 @@ public sealed class StandbyWater : IAsyncDisposable
     /// <summary>清单轮询：返回本轮是否有新分片入账（自适应轮询判据）。</summary>
     private async Task<bool> PollManifestAsync(CancellationToken ct)
     {
-        var body = await FetchTextAsync(new Uri(_source.Url), ct).ConfigureAwait(false);
+        var body = await FetchTextAsync(new Uri(_manifestUrl), ct).ConfigureAwait(false);
         if (body.Contains("#EXT-X-ENDLIST", StringComparison.Ordinal))
             throw new InvalidOperationException("standby manifest ended (not live)");
         // 非清单体判死（云测 48278880284 实锤补刀）：票种 API 地址当清单轮询只会拉回 JSON——
         // 永不就绪也永不死，白占池槽。清单必带 #EXTM3U（规范强约），缺即按抓取失败走三败判死补位。
         if (!body.Contains("#EXTM3U", StringComparison.Ordinal))
             throw new InvalidOperationException("standby manifest not m3u8 (ticket api url)");
-        var baseUri = new Uri(_source.Url);
+        var baseUri = new Uri(_manifestUrl);
+        // 双网抢水令 3「备路一律最低码率」：主清单（多级清单）→ 按当前档位（默认最低）跟进变体清单
+        if (HlsParser.ParseSegments(body, baseUri).Count == 0)
+            (body, baseUri) = await FollowVariantAsync(body, baseUri, ct).ConfigureAwait(false);
         var segments = HlsParser.ParseSegments(body, baseUri);
         if (segments.Count == 0) return false;
         var hasNew = false;
@@ -207,7 +250,7 @@ public sealed class StandbyWater : IAsyncDisposable
                 var buffered = new BufferedSegment(proxyId, seg.DurationMs, seg.OriginUrl, seg.PdtSec);
                 _buffer.Enqueue(buffered);
                 AppendWindowLocked(buffered);
-                _options.Library?.NotePdt(seg.OriginUrl, seg.PdtSec, seg.DurationMs);   // 跨源对齐账（定稿条 6）
+                _library?.NotePdt(seg.OriginUrl, seg.PdtSec, seg.DurationMs);   // 跨源对齐账（定稿条 6；令 3 按源分池）
                 hasNew = true;
             }
         }
@@ -251,15 +294,15 @@ public sealed class StandbyWater : IAsyncDisposable
             ct.ThrowIfCancellationRequested();
             var data = await _fetcher(new Uri(seg.OriginUrl), StandbyWater.ParseHeaders(_source.Headers), ct)
                 .ConfigureAwait(false);
-            if (_options.Library is not null && !_depositBlocked && !_depositChecked)
+            if (_library is not null && !_depositBlocked && !_depositChecked)
             {
                 _depositChecked = true;   // 一源一验：认证一次管一个源生命周期，不逐段验
                 _depositBlocked = !await ContentCertify.ShouldDepositAsync(_source.Url).ConfigureAwait(false);
                 if (_depositBlocked)
                     SessionTrace.Emit($"[共享水] 源级认证未过，该路由只准自播不入共享库：{_source.Url}");
             }
-            if (_options.Library is not null && !_depositBlocked)
-                _options.Library.Deposit(seg.OriginUrl, data, seg.DurationMs, seg.PdtSec);   // 共享段库（定稿条 6）：备道进水喂主画面
+            if (_library is not null && !_depositBlocked)
+                _library.Deposit(seg.OriginUrl, data, seg.DurationMs, seg.PdtSec);   // 共享段库（定稿条 6；令 3 按源分池）：备道进水喂主画面
             lock (_lock)
             {
                 if (!_segmentBytes.TryAdd(seg.ProxyId, data)) continue;
@@ -501,6 +544,48 @@ public sealed class StandbyWater : IAsyncDisposable
 
     // ============ 工具 ============
 
+    /// <summary>主清单跟进变体（双网抢水令 3「备路一律最低码率」）：变体按带宽升序，按当前档位
+    /// （默认 0=最低）抓变体清单体；返回体与变体 baseUri（分片相对地址解析基准）。
+    /// 解析不出变体=媒体清单（直播空窗断水）：照原体返回，零分片走「无新片」口径，不计连击。</summary>
+    private async Task<(string Body, Uri BaseUri)> FollowVariantAsync(string masterBody, Uri baseUri, CancellationToken ct)
+    {
+        var variants = HlsParser.ParseVariants(masterBody, baseUri);
+        if (variants.Count == 0)
+            return (masterBody, baseUri);   // 媒体清单空窗：不硬凑变体也不判死（假断水走零帧守卫分诊）
+        lock (_lock) _variantUrls = variants.Select(v => v.Url).ToList();
+        var idx = Math.Clamp(Volatile.Read(ref _variantIndex), 0, variants.Count - 1);
+        var variantUrl = variants[idx].Url;
+        var body = await FetchTextAsync(new Uri(variantUrl), ct).ConfigureAwait(false);
+        return (body, new Uri(variantUrl));
+    }
+
+    /// <summary>码率爬升（双网抢水令 3「上屏后逐步爬升」）：变体档 +1 封顶最高档；不清缓冲——
+    /// 新段从高档抓，旧窗照播，防水位归零引发弱灌误切。</summary>
+    public void RampUp()
+    {
+        lock (_lock)
+        {
+            if (_variantIndex < _variantUrls.Count - 1) _variantIndex++;
+        }
+    }
+
+    /// <summary>换票重试（双网抢水令 5「票失效=第一时间换票」）：经本路取票口重取票；换到新址
+    /// 返回 true（调用方清连击继续），换不到/同址返回 false（照旧计连击，不无限换票空转）。</summary>
+    private async Task<bool> TryReissueTicketAsync()
+    {
+        var resolver = _options.RouteTicketResolver;
+        if (resolver is null) return false;
+        try
+        {
+            var resolved = await resolver(_source, _networkIndex, CancellationToken.None).ConfigureAwait(false);
+            if (string.IsNullOrEmpty(resolved)) return false;
+            if (string.Equals(resolved, _manifestUrl, StringComparison.Ordinal)) return false;   // 同址：照旧计连击
+            _manifestUrl = resolved;
+            return true;
+        }
+        catch { return false; }
+    }
+
     private async Task<string> FetchTextAsync(Uri url, CancellationToken ct)
     {
         var data = await _fetcher(url, StandbyWater.ParseHeaders(_source.Headers), ct).ConfigureAwait(false);
@@ -600,6 +685,18 @@ public sealed class StandbyWaterOptions
     /// <summary>保水维持档总开关（端壳按网络类型置位：手机非计量网开、电视网线/WiFi 恒开；
     /// 蜂窝计量网不适用省流量口径不变）。会话层建池时据此把 WaterMaintainMs 置为起播水位线。</summary>
     public static bool MaintainDefaultStandby { get; set; }
+    /// <summary>本路取票口（双网抢水令 7「双网各自取票，每路一张票不共用，防盗链绑 IP」）：
+    /// 票种源起跑/断流换票经此按网取票；int=网序（0=主网，1=第二网）。null=不取票（旧口径）。</summary>
+    public Func<SourceInfo, int, CancellationToken, Task<string?>>? RouteTicketResolver { get; set; }
+    /// <summary>第二网抓取器工厂（双网抢水令 6「双网各自独立重连」）：net1 路经此拿第二网绑定
+    /// 抓取器（同源同网各连各的）；null=无第二网（旧口径）。</summary>
+    public Func<SourceInfo, SegmentFetcher>? SecondNetFetcherFactory { get; set; }
+    /// <summary>第二网放行闸（双网抢水令 11/12）：参数=主路水位毫秒（起播期无读数为 null）；
+    /// false=收第二网路。蜂窝两层闸（总闸＋7 秒闸）与电视常驻口径都由端壳在此收口。</summary>
+    public Func<long?, bool>? SecondNetAllowed { get; set; }
+    /// <summary>第二网取票口（双网抢水令 7 防盗链绑 IP）：net1 票种源经此取本网卡票；
+    /// null=net1 票种源不起路（票不共用主网卡票）。</summary>
+    public Func<SourceInfo, int, CancellationToken, Task<string?>>? SecondNetTicketResolver { get; set; }
 }
 
 /// <summary>HLS 媒体清单极简解析（媒体清单口径，主清单另择路）。</summary>
@@ -639,5 +736,32 @@ public static class HlsParser
             }
         }
         return result;
+    }
+
+    /// <summary>主清单变体行（双网抢水令 3 码率口径）。</summary>
+    public sealed record HlsVariant(long Bandwidth, string Url);
+
+    /// <summary>主清单变体解析（双网抢水令 3「备路一律最低码率」）：#EXT-X-STREAM-INF 的
+    /// BANDWIDTH 升序排列（同带宽按出现序稳定）；主清单里非注释行即变体 URI。
+    /// 无变体返回空表。</summary>
+    public static List<HlsVariant> ParseVariants(string body, Uri baseUri)
+    {
+        var result = new List<HlsVariant>();
+        long pendingBandwidth = 0;
+        foreach (var raw in body.Split('\n'))
+        {
+            var line = raw.TrimEnd('\r').Trim();
+            if (line.StartsWith("#EXT-X-STREAM-INF", StringComparison.Ordinal))
+            {
+                var m = System.Text.RegularExpressions.Regex.Match(line, "BANDWIDTH=(?<b>\\d+)");
+                long.TryParse(m.Success ? m.Groups["b"].Value : "0",
+                    System.Globalization.CultureInfo.InvariantCulture, out pendingBandwidth);
+                continue;
+            }
+            if (line.StartsWith("#", StringComparison.Ordinal) || line.Length == 0) continue;
+            result.Add(new HlsVariant(pendingBandwidth, new Uri(baseUri, line).ToString()));
+            pendingBandwidth = 0;
+        }
+        return result.OrderBy(v => v.Bandwidth).ToList();
     }
 }

@@ -975,7 +975,7 @@ public partial class MainActivity
         var next = !_prefs.GetBoolean("multisource_boost", true);
         _prefs.Edit()?.PutBoolean("multisource_boost", next)?.Apply();
         SharedSegmentLibrary.MasterEnabled = next;
-        if (!next) SharedSegmentLibrary.Shared.Clear();   // 关=回单链路：库清账一点不多拉
+        if (!next) SharedSegmentLibrary.ClearAllPools();   // 关=回单链路：全池清账一点不多拉（令 3 按源分池：全局池＋全部按源池）
         RefreshSettingsRows();
         ShowToast(next ? "多源叠加加速：开" : "多源叠加加速：关");
         if (next && CellularAssist.HasCellular && !CellularAssist.MobileDataOn)

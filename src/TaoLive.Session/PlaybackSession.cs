@@ -94,6 +94,7 @@ public sealed class PlaybackSession : IPlaybackSession
     private long? _sharedProxySourceId;            // 代理所挂源（同源重装复用，换源重建）
     private readonly Func<SourceInfo, SegmentFetcher> _fetcherFactory;   // 热备分片抓取口（测试注入）
     private readonly StandbyWaterOptions? _standbyOptions;               // 攒水旋钮覆盖（测试注入短窗；null=出厂档）
+    private readonly StandbyNetworkHooks? _networkHooks;                 // 双网抢水端壳钩子（令 6/7/11/12；null=无第二网，旧口径）
 
     /// <summary>出厂抓取口：每路热备共用生产 HTTP 抓取器（UA 兜底与内核装载同纪律）。</summary>
     private static readonly Func<SourceInfo, SegmentFetcher> DefaultFetcherFactory = _ => StandbyHttpFetcher.Fetch;
@@ -149,7 +150,7 @@ public sealed class PlaybackSession : IPlaybackSession
     internal PlaybackSession(long channelId, IPlayerKernel kernel, ISourceService sourceReader,
         IWatchStatsService watchStats, TimeProvider clock, IResourceGate? gate = null,
         ITicketGate? tickets = null, Func<SourceInfo, SegmentFetcher>? fetcherFactory = null,
-        StandbyWaterOptions? standbyOptions = null)
+        StandbyWaterOptions? standbyOptions = null, StandbyNetworkHooks? networkHooks = null)
     {
         ChannelId = channelId;
         _kernel = kernel;
@@ -160,6 +161,8 @@ public sealed class PlaybackSession : IPlaybackSession
         _tickets = tickets;
         _fetcherFactory = fetcherFactory ?? DefaultFetcherFactory;
         _standbyOptions = standbyOptions;
+        // 双网抢水令 6/7/11/12：显式注入优先（测试），否则取端壳组合根注入口；null=无第二网（旧口径）
+        _networkHooks = networkHooks ?? StandbyNetworkHooks.Provider?.Invoke();
 
         _kernel.ErrorOccurred += OnKernelError;
         _kernel.FirstFrameRendered += OnFirstFrame;
@@ -177,8 +180,10 @@ public sealed class PlaybackSession : IPlaybackSession
             var idx = _sources.FindIndex(s => string.Equals(s.Url, pinUrl, StringComparison.Ordinal));
             if (idx >= 0) _sourceIndex = idx;
         }
-        // 三备竞速起播（铁律 5）：多源台全员竞速谁先就绪谁上画面；单源台与点名源走顺序装载
-        if (string.IsNullOrWhiteSpace(pinUrl) && _sources.Count >= 2)
+        // 三备竞速起播（铁律 5）：多源台全员竞速谁先就绪谁上画面；单源台与点名源走顺序装载。
+        // 双网抢水令 1「单源=2 路」：单源台接了双网钩子也建池（主网/第二网各一路）；测试无钩子不受影响
+        if (string.IsNullOrWhiteSpace(pinUrl)
+            && (_sources.Count >= 2 || _networkHooks?.SecondNetFetcherFactory is not null))
         {
             await StartTripleStandbyRaceAsync(ct).ConfigureAwait(false);
             return;
@@ -186,18 +191,40 @@ public sealed class PlaybackSession : IPlaybackSession
         await PlayCurrentSourceAsync(ct).ConfigureAwait(false);
     }
 
-    /// <summary>三备竞速起播（铁律 1/4/5）：建池起跑 ≤cap 路族互斥候选，冠军就绪即装载上屏；
-    /// 池起跑即回不堵换台闸；起跑异常回退顺序装载路径，不因新机制起播失败。</summary>
+    /// <summary>三备竞速起播（铁律 1/4/5＋双网抢水令 1/3/6/7）：建池起跑 ≤cap 路族互斥候选，
+    /// 冠军就绪即装载上屏；池起跑即回不堵换台闸；起跑异常回退顺序装载路径，不因新机制起播失败。
+    /// 双网接线：cap=min(源数×2, 6)（令 3），net1 用第二网抓取器与第二取票口（令 6/7）；
+    /// 单网（无钩子）cap 走既有 IDecoderCapacity 档，行为完全不变。</summary>
     private async Task StartTripleStandbyRaceAsync(CancellationToken ct)
     {
-        var cap = _kernel is IDecoderCapacity dc ? dc.DecoderInstanceCap : TripleStandbyPool.MaxCap;
-        var standbyOpts = _standbyOptions ?? new StandbyWaterOptions();
-        standbyOpts.Library ??= SharedSegmentLibrary.Shared;   // 定稿条 6：备道进水入共享段库
+        var standbyOpts = CloneStandbyOptions();   // 防跨会话闭包污染：逐属性拷贝，不写共享注入实例
+        // 双网抢水令 3「共享水池按源分池，8MB/池」：备路进水默认入本源池（StandbyWater ctor
+        // 按 ForSource(源 URL) 定账），不再注入全局 Shared；显式注入的辅助路保持全局池口径。
         // 保水按起播水位（老板 12-06 04:3x 令「保水按水位」）：端壳按网络类型置位总开关
         // （MaintainDefaultStandby），开则热备默认台攒水从「攒到就绪线即缓」改持续维持——
         // 设备开启期间水位不低于起播水位线（旋钮值=端壳下发可调，出厂 1.2s），不追 24MB 全满
         if (StandbyWaterOptions.MaintainDefaultStandby && standbyOpts.WaterMaintainMs == 0)
             standbyOpts.WaterMaintainMs = standbyOpts.ReadyWaterMs;
+        // 双网接线（令 1/3/6/7）：钩子在位→cap=min(源数×2, 6)；无钩子→既有 IDecoderCapacity 档
+        var hooks = _networkHooks;
+        var cap = hooks?.SecondNetFetcherFactory is not null
+            ? Math.Min(_sources.Count * 2, TripleStandbyPool.MaxCap)
+            : _kernel is IDecoderCapacity dc ? dc.DecoderInstanceCap : TripleStandbyPool.MaxCap;
+        if (hooks is not null)
+        {
+            standbyOpts.SecondNetFetcherFactory = hooks.SecondNetFetcherFactory;
+            standbyOpts.SecondNetAllowed = hooks.SecondNetAllowed;
+            standbyOpts.SecondNetTicketResolver = hooks.SecondNetTicketResolver;
+            // 令 7「双网各自取票，每路一张票不共用（防盗链绑 IP）」：net0 走主取票口，
+            // net1 走第二取票口（无第二口 net1 票种源不起路，池侧口径）
+            standbyOpts.RouteTicketResolver = (source, networkIndex, token) =>
+            {
+                var task = networkIndex == 0
+                    ? _tickets?.ResolveAsync(source, ChannelId, token)
+                    : hooks.SecondNetTicketResolver?.Invoke(source, 1, token);
+                return task ?? Task.FromResult<string?>(null);   // 无取票口=取票失败口径（null 票）
+            };
+        }
         var pool = new TripleStandbyPool(_sources, [], cap, _fetcherFactory, _clock, standbyOpts);
         pool.WinnerReady += OnRaceWinnerReady;
         pool.RaceTimedOut += OnRaceTimedOut;
@@ -205,12 +232,45 @@ public sealed class PlaybackSession : IPlaybackSession
         pool.RouteDied += OnPoolRouteDied;
         _pool = pool;
         SetState(PlaybackState.Loading, "race_start");
-        try { await pool.StartAsync(ct).ConfigureAwait(false); }
+        try
+        {
+            await pool.StartAsync(ct).ConfigureAwait(false);
+            // 令 11/12：第二网闸沿进退——起播期按端壳闸口径放行/收闸（幂等）
+            pool.SetSecondNetAllowed(SecondNetGateOpen());
+        }
         catch
         {
             // 池起跑失败：回退旧顺序装载路径（评分序第一线直连起播）
             await PlayCurrentSourceAsync(ct).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>攒水旋钮逐属性拷贝（防跨会话闭包污染）：注入实例可能被多个会话共享，
+    /// WaterMaintainMs 等可写属性不得写在共享实例上。</summary>
+    private StandbyWaterOptions CloneStandbyOptions()
+    {
+        var src = _standbyOptions ?? new StandbyWaterOptions();
+        return new StandbyWaterOptions
+        {
+            PollIntervalMs = src.PollIntervalMs,
+            ReadyWaterMs = src.ReadyWaterMs,
+            MaxBufferBytes = src.MaxBufferBytes,
+            ProxyPort = src.ProxyPort,
+            ProxyBase = src.ProxyBase,
+            RaceTimeout = src.RaceTimeout,
+            Library = src.Library,
+            WaterMaintainMs = src.WaterMaintainMs,
+        };
+    }
+
+    /// <summary>第二网闸开判（令 11 两层闸/令 12 电视常驻）：端壳钩子在位且放行闸开；
+    /// 水位=最近内核读数，起播期无读数（0）传 null 由端壳按起播期口径放行。</summary>
+    private bool SecondNetGateOpen()
+    {
+        var hooks = _networkHooks;
+        if (hooks?.SecondNetFetcherFactory is null) return false;
+        var water = Interlocked.Read(ref _bufferedStockMs);
+        return hooks.SecondNetAllowed(water == 0 ? null : water);
     }
 
     /// <summary>竞速冠军就绪沿：装载冠军路（本地水整包喂内核，直连流原址），Surface 保持末帧。</summary>
@@ -527,8 +587,10 @@ public sealed class PlaybackSession : IPlaybackSession
                 && _sharedProxy.ProxyUrl is { } existing)
                 return existing;   // 同源重装：复用已起代理
             await DisposeSharedProxyAsync().ConfigureAwait(false);
+            // 双网抢水令 3/8：代理池键用源 URL（ForSource）而非票后 URL——与备路进水同池同键，
+            // 同源抢水路拉到的段主画面直接命中（切回白得，令 8）
             var proxy = new SharedWaterProxy(url, BuildLoadHeaders(source, url),
-                SharedSegmentLibrary.Shared, _fetcherFactory(source));
+                SharedSegmentLibrary.ForSource(source.Url), _fetcherFactory(source));
             await proxy.StartAsync(ct).ConfigureAwait(false);
             _sharedProxy = proxy;
             _sharedProxySourceId = source.SourceId;
@@ -1018,6 +1080,10 @@ public sealed class PlaybackSession : IPlaybackSession
             var stats = await _kernel.GetBufferStatsAsync(CancellationToken.None).ConfigureAwait(false);
             if (!stats.HasReading || _currentSource is null) return;
             Interlocked.Exchange(ref _bufferedStockMs, stats.BufferedDurationMs);   // 每拍刷新深度账：换屏窗口对齐用最新读数
+            // 双网抢水令 3「上屏后逐步爬升」：水位健康带内定期爬码率（代理与在屏备路各升一档）
+            PumpBitrateRampAsync(stats.BufferedDurationMs);
+            // 双网抢水令 11/12：第二网闸沿进退（收闸弃装 net1 路，放行补装；幂等）
+            _pool?.SetSecondNetAllowed(SecondNetGateOpen());
             // 变速追帧（拍板 C）：深落后（水位超深追线）1.1x 慢追，回带内回 1.0；短距不追不跳免顿挫
             await PumpChaseAsync(stats.BufferedDurationMs).ConfigureAwait(false);
             // 备路按需解码泵（卡屏审查高危批，老板 2026-12-06 令④）：进预警带才开解攒指纹，
@@ -1071,6 +1137,25 @@ public sealed class PlaybackSession : IPlaybackSession
             }
         }
         catch (Exception _ex) { SessionTrace.Emit($"[会话] 按需解码泵异常不致命：{_ex.Message}"); }
+    }
+
+    /// <summary>码率爬升泵（双网抢水令 3「上屏后逐步爬升」）：水位健康（≥预警线）且距上次爬升
+    /// ≥10 秒，共享水代理与在屏备路各爬一档（RampUp 不清缓冲——新段从高档抓，旧窗照播，
+    /// 防水位归零引发弱灌误切）。弱灌带内不爬（先保水，码率让位）。</summary>
+    private long _lastRampAtMs;
+
+    private void PumpBitrateRampAsync(long waterMs)
+    {
+        if (waterMs < PreWarnFloorMs) return;
+        var nowMs = _clock.GetTimestampMs();
+        if (nowMs - Interlocked.Read(ref _lastRampAtMs) < 10_000) return;
+        Interlocked.Exchange(ref _lastRampAtMs, nowMs);
+        _sharedProxy?.RampUp();
+        var onScreen = _onScreenSource;
+        if (onScreen is null) return;
+        foreach (var route in _pool?.Routes ?? [])
+            if (route.Source.SourceId == onScreen.SourceId)
+                route.RampUp();
     }
 
     /// <summary>变速追帧泵（拍板 C）：水位超深追线=深落后直播头，1.1x 慢追；回到带内回 1.0。
@@ -1289,7 +1374,9 @@ public sealed class PlaybackSession : IPlaybackSession
         _chasing = false;
         try { await _kernel.StopAsync(CancellationToken.None).ConfigureAwait(false); }
         catch (Exception _ex) { SessionTrace.Emit($"[会话] 停止失败不阻断换台：{_ex.Message}"); }
-        // 切台/停机弃装三路（方案档五.5）：幂等弃装全部攒水路与本地水服务，防快速连切实例累积
+        // 切台/停机弃装三路（方案档五.5）：幂等弃装全部攒水路与本地水服务，防快速连切实例累积。
+        // 双网抢水令 4「换台清场：连接路/票路照收，备好的水不收」——只弃连接与票路，共享池
+        // 不 Clear：留池按 90 秒存活窗自然过期，切回白得（令 8「切回立即从池接着播不重攒」）。
         await DisposeSharedProxyAsync().ConfigureAwait(false);   // 共享水代理随会话弃装（叠加取水口）
         var pool = _pool;
         _pool = null;

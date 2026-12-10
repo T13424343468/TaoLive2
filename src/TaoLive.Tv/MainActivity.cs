@@ -197,6 +197,14 @@ public partial class MainActivity : Activity
         // WiFi 辅路套接字显式绑 WiFi 网，两条物理通道一起拉流；进程级一份，守卫泵喂水位账
         _wifiAssist = new WifiAssist(() => _manager.Current?.CurrentSource,
             SharedSegmentLibrary.Shared);   // 进程级共享库：主画面取水、三备进水、WiFi 辅路进水同吃一本账
+        // 双网抢水端壳钩子（老板 12-10 深夜口述令 12「电视端双网常驻」）：三备池 net1 路接 WiFi
+        // 绑定抓取器（以太走默认路由做主网，WiFi 做第二网），常驻放行不受 7 秒闸限（TV 无 CellularAssist）。
+        // 票种源 net1 无第二取票口不起路（令 7 防盗链绑 IP，池侧口径）。
+        TaoLive.Session.Standby.StandbyNetworkHooks.Provider = () => new TaoLive.Session.Standby.StandbyNetworkHooks
+        {
+            SecondNetFetcherFactory = _ => WifiAssist.CreateBoundFetcher().Fetcher,
+            SecondNetAllowed = _ => WifiAssist.WifiNetworkOnline,
+        };
         // 日志瘦身令 2026-12-06：换台耗时埋点撤线（正常流水不落账）
         _subEnabled = _prefs.GetBoolean("sub_enabled", true); // 默认开令 2026-12-04 重申：与手机端一比一
         // 引擎装配（电视版 AI 落地批 2026-12-04，老板令「电视版Ai版落地，功能全面对齐手机端」）：

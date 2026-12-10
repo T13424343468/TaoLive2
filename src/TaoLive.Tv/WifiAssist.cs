@@ -127,7 +127,7 @@ public sealed class WifiAssist : IAsyncDisposable
             StopRouteLocked();
             try
             {
-                var (fetcher, http) = CreateWifiFetcher();
+                var (fetcher, http) = CreateBoundFetcher();
                 var route = new StandbyWater(source, fetcher, options: new StandbyWaterOptions
                 {
                     Library = _library,             // 辅路进水进共享段库喂主画面（定稿条 6）
@@ -167,9 +167,12 @@ public sealed class WifiAssist : IAsyncDisposable
 
     /// <summary>WiFi 绑定抓取器：套接字绑 WiFi 网（Network.BindSocket(Java.Net.Socket)，绑定只收 Java 系套接字，
     /// 托管套接字拿不到 Java 文件描述符——走 Java 套接字+双工流包装），流量走 WiFi 道不蹭默认路由；
-    /// WiFi 网不在了抛异常，攒水路按失败自判。返回客户端随路回收（StopRouteLocked，修红自查 2026-12-04）。</summary>
-    private (SegmentFetcher Fetcher, System.Net.Http.HttpClient Http) CreateWifiFetcher()
+    /// WiFi 网不在了抛异常，攒水路按失败自判。返回客户端随路回收（StopRouteLocked，修红自查 2026-12-04）。
+    /// 双网抢水令 12（老板 12-10 深夜口述）：公开化为静态口，三备池 net1 路经端壳钩子取同一绑定抓取器
+    /// （电视端以太＋WiFi 双网常驻，不受 7 秒闸限）。</summary>
+    public static (SegmentFetcher Fetcher, System.Net.Http.HttpClient Http) CreateBoundFetcher()
     {
+        EnsureNetworkWatch();
         var network = Volatile.Read(ref _wifiNetwork) ?? throw new InvalidOperationException("wifi network unavailable");
         var handler = new System.Net.Http.SocketsHttpHandler
         {

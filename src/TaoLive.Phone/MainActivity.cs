@@ -286,6 +286,17 @@ public partial class MainActivity : Activity
         SharedSegmentLibrary.MasterEnabled = _prefs.GetBoolean("multisource_boost", true);
         _cellularAssist = new CellularAssist(() => _manager.Current?.CurrentSource,
             SharedSegmentLibrary.Shared);   // 进程级共享库：主画面取水、三备进水、蜂窝进水同吃一本账
+        // 双网抢水端壳钩子（老板 12-10 深夜口述令 11「蜂窝总闸＋7 秒闸」两层闸）：三备池 net1 路
+        // 接蜂窝绑定抓取器；放行=总闸开（CellularMasterEnabled）且蜂窝在线且水位低于 7 秒闸
+        // （GateWaterMs=AdvancedTuning.StartWatermarkMs），起播期无读数（null）放行抢起播。
+        // 票种源 net1 无第二取票口不起路（令 7 防盗链绑 IP，池侧口径）。
+        TaoLive.Session.Standby.StandbyNetworkHooks.Provider = () => new TaoLive.Session.Standby.StandbyNetworkHooks
+        {
+            SecondNetFetcherFactory = _ => CellularSegmentFetcher.Fetch,
+            SecondNetAllowed = water => CellularAssist.CellularMasterEnabled && CellularAssist.HasCellular
+                && CellularAssist.CellularNetworkOnline
+                && (water is not { } w || w < CellularAssist.GateWaterMs),
+        };
 
         // vc180 重建（vc161 基线）：TaoAura 换装期挂线整体剥离，启动路径纯 ExoPlayer 直出
         // 真机反馈批#15：进程级壳引用先立（内核/会话回调经它路由到当前实例）
