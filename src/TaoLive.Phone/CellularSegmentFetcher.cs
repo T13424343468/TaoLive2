@@ -63,15 +63,15 @@ internal static class CellularSegmentFetcher
                 ?? throw new InvalidOperationException("cellular network unavailable");
             var handler = new System.Net.Http.SocketsHttpHandler
             {
-                ConnectCallback = (ctx, token) =>
+                ConnectCallback = async (ctx, token) =>
                 {
                     var factory = network.SocketFactory ?? throw new InvalidOperationException("socket factory unavailable");
                     var javaSocket = factory.CreateSocket() ?? throw new InvalidOperationException("socket create failed");
                     network.BindSocket(javaSocket);   // 绑蜂窝网：流量走流量道不蹭 WiFi
                     javaSocket.TcpNoDelay = true;
                     var addr = new Java.Net.InetSocketAddress(ctx.DnsEndPoint.Host, ctx.DnsEndPoint.Port);
-                    return Task.Run(() => javaSocket.Connect(addr, 10_000), token)
-                        .ContinueWith<System.IO.Stream>(_ => new JavaSocketDuplexStream(javaSocket), token);
+                    await Task.Run(() => javaSocket.Connect(addr, 10_000), token).ConfigureAwait(false);
+                    return new JavaSocketDuplexStream(javaSocket);
                 },
             };
             using var http = new System.Net.Http.HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) };

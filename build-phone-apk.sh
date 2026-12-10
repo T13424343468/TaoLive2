@@ -37,7 +37,7 @@ dotnet publish src/TaoLive.Phone/TaoLive.Phone.csproj -c Release \
   -maxcpucount:1 -p:UseSharedCompilation=false -m:1
 
 # —— 验收：产物存在才算成功 ——
-APK=$(find src/TaoLive.Phone/bin/Release/net10.0-android/android-arm64/publish -name "*-Signed.apk" 2>/dev/null | head -1)
+APK=$(find src/TaoLive.Phone/bin/Release/net10.0-android36.0/android-arm64/publish -name "*-Signed.apk" 2>/dev/null | head -1)
 [ -n "$APK" ] || { echo "[验收失败] 没找到签名 apk"; exit 1; }
 echo "[出包成功] $APK"
 md5sum "$APK"
