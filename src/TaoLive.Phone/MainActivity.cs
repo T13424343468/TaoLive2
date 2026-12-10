@@ -478,6 +478,16 @@ public partial class MainActivity : Activity
                 // 帧节拍在跳=真出画实锤（与遮罩撤牌 VeilFrameTick 同一事实源），攒流灰即翻绿——
                 // 2026-12-09 老板令「播放页的点没绿」实锤：首帧沿与纹理沿在个别真机全哑而帧节拍活着，
                 // 画面已出、水位25秒、圆点滞灰；攒流灰不再只等首帧沿。
+                // 换台残拍抑制（Run#91 S7 实锤 2026-12-10：重进台「正在连接」圆点已绿）：换台防抖窗
+                // 400ms 内旧会话仍在播（SessionManager.SwitchCoreAsync 先防抖后停旧建新），内核进程级
+                // 单实例 ReferenceEquals 闸拦不住旧会话残拍，把刚复位的攒流灰抢翻绿=连接中亮绿点说谎。
+                // 复位后 1.5 秒内的帧节拍不认（新会话最快也要水满才出画，1.5 秒内的拍只可能来自旧台）；
+                // 首帧沿/像素探针不受此闸，真出画照常翻绿。
+                if (_gateDot == GateDotState.Accumulating
+                    && System.Environment.TickCount64 - _gateDotResetAtMs < 1500)
+                {
+                    return;
+                }
                 _gateDot = GateDotState.Opened;
                 _gateDotRecoverStreak = 0;
             });
@@ -1920,6 +1930,7 @@ public partial class MainActivity : Activity
         _silentReviveCount = 0; // 换台清静默续命账（新台重新起算，旧台续命账不带入）
         _videoW = 0; _videoH = 0; // 换台清视频宽高账（老板 2026-12-02 令）：新台探得前回落 16:9
         _gateDot = GateDotState.Accumulating; // 换台圆点回灰（攒流中），首帧到沿变绿
+        _gateDotResetAtMs = System.Environment.TickCount64; // 残拍抑制闸起算（防抖窗内旧台残拍不翻绿）
         _drawnSourceUrl = null; _drawnObserveUrl = null; // 出画账换台清零（2026-12-09 老板令）：新台真出画实锤才回正播
         // 频道上下文由内核 Play 自取（每会话独享内核，双实例不共用上下文）
         if (_manager.Current is { } cur && cur.CurrentChannel?.Id == ch.Id)
@@ -2692,6 +2703,8 @@ public partial class MainActivity : Activity
     // 诊断快照页为纯文本，以「开画闸：绿/灰/红」文字态呈现，不挂色点。
     private enum GateDotState { Accumulating, Opened, Faulted }
     private GateDotState _gateDot = GateDotState.Accumulating;
+    // 换台圆点复位时刻（TickCount64）：防抖窗内旧会话残拍抑制闸的计时基准（0=从未换台，闸不生效）
+    private long _gateDotResetAtMs;
     private string GateDotColor() => _gateDot switch
     {
         GateDotState.Opened => "#7ED182",  // 列表页同款绿
