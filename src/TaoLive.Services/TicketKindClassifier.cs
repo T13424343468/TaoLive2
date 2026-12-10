@@ -1,4 +1,4 @@
-namespace TaoLive.Services;
+﻿namespace TaoLive.Services;
 
 /// <summary>
 /// 取票方式归类器（收录归类口径，2026-12-01 老板令「都要落的」）：订阅新源落库时按主机族

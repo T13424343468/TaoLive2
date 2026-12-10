@@ -238,6 +238,18 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
         if (isPreload) _preFp = fp; else _mainFp = fp;
         builder.SetRenderersFactory(renderers);
         builder.SetLoadControl(loadBuilder.Build()!);
+        // 音频属性声明（音质打磨线第 1 轮，老板 2026-12-09 22:1x 令「另一路去打磨音质 也是杜比」）：
+        // 主内核此前未声明 AudioAttributes，系统侧按默认策略处理（音效引擎不激活/路由次优风险）。
+        // 口径与备用内核 MediaPlayerKernel 统一：Usage=Media + ContentType=Movie；
+        // handleAudioFocus=false：直播场景不抢焦不打断，属性仅声明路由与音效意图。
+        try
+        {
+            builder.SetAudioAttributes(new AndroidX.Media3.Common.AudioAttributes.Builder()!
+                .SetUsage(AndroidX.Media3.Common.C.UsageMedia)!
+                .SetContentType(AndroidX.Media3.Common.C.AudioContentTypeMovie)!
+                .Build()!, /* handleAudioFocus */ false);
+        }
+        catch { /* 属性声明失败不致命：走系统默认策略 */ }
         // CDN 域名池轮取+UA 随机（老板 2026-12-08 令「所有对外请求 包括取片和取票」「UA标也要随机」）：
         // 取片每个请求（清单+分片）经改写口轮取池内域名、现挑随机 UA；池外主机原样放行
         // 取片字节计数（vc36 马赛克刀换读数）：仅主实例包计数源——预装载实例不灌，防串台
@@ -376,6 +388,8 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
                 {
                     new AudioGateProcessor(() => !EngineSinkAttached || (AudioGateQuery?.Invoke() ?? true))
                 };
+                chain.Add(new BandRecoveryProcessor()); // 频带重建级（音质线第 3 轮，先补频带后归一响度后抽样）
+                chain.Add(new LoudnessProcessor()); // 响度归一级（音质线第 2 轮，先闸后归一后抽样）
                 chain.Add(_fp); // 指纹旁路在闸门后级（先闸后抽样）
                 sinkBuilder.SetAudioProcessors(chain.ToArray());
                 return sinkBuilder.Build();
@@ -437,6 +451,164 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
         }
 
         private short[] _zeros = new short[4096]; // 静音吐出暂存（按需扩）
+    }
+
+    /// <summary>响度归一级处理器（音质打磨线第 2 轮，老板 12-09 22:1x 令「另一路去打磨音质 也是杜比」+
+    /// 22:16 智能化令「不同内容不同的调教」+22:18 源头优化令）：直播源响度参差（实测 CCTV-15 -18 LUFS），
+    /// 换台音量跳变。本级做轻量实时响度归一：短时 RMS 估响度（无 K 计权的工程近似，够直播分型用）、
+    /// 非对称平滑（快跟落慢抬升，防泵感）、输出限幅 -1dBTP 防削波。
+    /// 内容分型口径（老板 22:16 令）：默认型参数先落，Profile 切换口预留——分型判别器落码后按识别
+    /// 结果切换音乐/影视/综艺参数，置信度低回退默认，不硬猜。
+    /// 安全边界：增益钳位 ±12dB 防静音段爆拉；实例随播放器走，新会话新实例=增益账重新起算。</summary>
+    private sealed class LoudnessProcessor : BaseAudioProcessor
+    {
+        // —— 分型参数（默认型；分型判别器落码后经 ApplyProfile 切换） ——
+        private double _targetDb = -16.0;  // 归一目标（流媒体口径，CCTV-15 实测 -18 贴近）
+        private const double MaxGainDb = 12.0;  // 增益上限：防静音段爆拉出呼吸噪声
+        private const double MinGainDb = -12.0; // 增益下限：防响段压死动态
+        private const double AttackCoef = 0.30; // 增益需下降时快跟（防过冲削波）
+        private const double ReleaseCoef = 0.05; // 增益需抬升时慢放（防泵感）
+        private const double SilenceFloorDb = -60.0; // 低于此视为静音，增益冻结不抬
+        private const double LimiterLin = 29202.0;   // -1dBTP 限幅（32767×0.891）
+
+        private double _gainDb; // 当前平滑增益（0dB 起，首块起按快落系数逐块收敛到目标，不突跳过冲）
+
+        protected override AudioProcessorAudioFormat OnConfigure(AudioProcessorAudioFormat? inputAudioFormat)
+            => inputAudioFormat ?? throw new ArgumentNullException(nameof(inputAudioFormat)); // 同规格进出
+
+        /// <summary>内容分型切换口（老板 22:16 智能化令）：判别器落码后按内容传目标响度；
+        /// 置信度低不调用=维持当前型，不硬猜。</summary>
+        public void ApplyProfile(double targetDb) => _targetDb = targetDb;
+
+        public override void QueueInput(ByteBuffer? input)
+        {
+            if (input is null) throw new ArgumentNullException(nameof(input));
+            int shorts = input.AsShortBuffer().Remaining();
+            if (shorts == 0)
+            {
+                // 空轮询早退（对齐闸门口径）：EMPTY 哨兵交回空出，不拷贝不写零
+                ReplaceOutputBuffer(0)!.Flip();
+                return;
+            }
+            var outBuf = ReplaceOutputBuffer(shorts * 2)!;
+            var src = input.AsShortBuffer();
+            // 短时 RMS 估响度（工程近似：无 K 计权，直播分型够用；精确 LUFS 账由离线工具链出）
+            double sumSq = 0;
+            for (int i = 0; i < shorts; i++)
+            {
+                double x = src.Get(i) / 32768.0;
+                sumSq += x * x;
+            }
+            double rmsLin = System.Math.Sqrt(sumSq / shorts);
+            double measuredDb = rmsLin > 0 ? 20.0 * System.Math.Log10(rmsLin) : SilenceFloorDb - 1;
+            if (measuredDb > SilenceFloorDb) // 静音段增益冻结，不抬（防呼吸噪声）
+            {
+                double wantDb = System.Math.Clamp(_targetDb - measuredDb, MinGainDb, MaxGainDb);
+                double coef = wantDb < _gainDb ? AttackCoef : ReleaseCoef; // 落快抬慢
+                _gainDb += (wantDb - _gainDb) * coef;
+            }
+            double gainLin = System.Math.Pow(10, _gainDb / 20.0);
+            // 逐样本增益+限幅（-1dBTP 防削波，老板红线「零削波」）
+            var dst = outBuf.Order(Java.Nio.ByteOrder.NativeOrder()!)!.AsShortBuffer();
+            for (int i = 0; i < shorts; i++)
+            {
+                double y = src.Get(i) * gainLin;
+                dst.Put(i, (short)System.Math.Clamp(y, -LimiterLin, LimiterLin));
+            }
+            input.Position(input.Limit()); // 输入吃干（AudioProcessor 契约）
+            outBuf.Flip();
+        }
+    }
+
+    /// <summary>频带重建级（音质线第 3 轮，老板 12-09 22:3x 令「引擎补偿」拍板）：低码率广播源
+    /// （实测源池 95~134kbps AAC）高频被编码器截断（~14kHz@96k），听感发闷。本级做轻量实时频带补偿：
+    /// 一阶差分估高频能量占比，缺口超阈值（源被截）时按缺口比例混入二阶差分高频成分（+12dB/oct 延伸），
+    /// 自适应增益钳位防失真，快跟慢放平滑防抽吸。工程近似口径：补的是高频能量缺口，不是真谐波重建
+    /// （真重建需 FFT 建模，实时成本高，直播场景本近似听感收益/成本比最优）。
+    /// 安全边界：混入增益钳位、后级响度级 -1dBTP 限幅兜底；实例随播放器走，新会话新实例账重起。</summary>
+    private sealed class BandRecoveryProcessor : BaseAudioProcessor
+    {
+        private const double HfHealthyRatio = 0.05; // 低于此判定源被截断（健康源差分能量占比经验值）
+        private const double MixGainMax = 0.5;      // 混入增益上限：防过度补偿出失真
+        private const double AttackCoef = 0.30;     // 缺口变大快跟
+        private const double ReleaseCoef = 0.05;    // 缺口收窄慢放（防抽吸）
+
+        private double _mixGain; // 当前平滑混入增益（0 起，无声段不抬）
+        private int _channels = 1; // 声道数（onConfigure 记，差分按声道独立防交错串扰）
+        // 差分历史样本跨块保持（全量审核 2026-12-10）：块边界重置会在接缝帧产生 d2=x 伪影
+        // （被当高频混入 _mixGain*x），改实例字段按声道持久化，跨块差分连续无缝
+        private double[] _diffPrev1 = new double[1];
+        private double[] _diffPrev2 = new double[1];
+
+        protected override AudioProcessorAudioFormat OnConfigure(AudioProcessorAudioFormat? inputAudioFormat)
+        {
+            _channels = System.Math.Max(1, inputAudioFormat?.ChannelCount ?? 1);
+            // 声道数变化即重置差分历史（旧账按旧声道数存，跨格式沿用会串声道）
+            if (_diffPrev1.Length != _channels) { _diffPrev1 = new double[_channels]; _diffPrev2 = new double[_channels]; }
+            return inputAudioFormat ?? throw new ArgumentNullException(nameof(inputAudioFormat)); // 同规格进出
+        }
+
+        public override void QueueInput(ByteBuffer? input)
+        {
+            if (input is null) throw new ArgumentNullException(nameof(input));
+            int shorts = input.AsShortBuffer().Remaining();
+            if (shorts == 0)
+            {
+                ReplaceOutputBuffer(0)!.Flip(); // 空轮询早退（对齐闸门口径）
+                return;
+            }
+            var outBuf = ReplaceOutputBuffer(shorts * 2)!;
+            var src = input.AsShortBuffer();
+            // 一阶差分=高通（+6dB/oct）估高频能量；全带 RMS 做归一分母。按声道独立（交错 PCM 差分跨声道会串）
+            int frames = shorts / _channels;
+            double hfSq = 0, fullSq = 0;
+            var prevCh = _diffPrev1;   // 差分历史跨块保持（全量审核 2026-12-10）：接缝帧不再产生 d=x 伪影
+            for (int f = 0; f < frames; f++)
+            {
+                for (int ch = 0; ch < _channels; ch++)
+                {
+                    double x = src.Get(f * _channels + ch) / 32768.0;
+                    double d = x - prevCh[ch];
+                    hfSq += d * d;
+                    fullSq += x * x;
+                    prevCh[ch] = x;
+                }
+            }
+            double hfRms = System.Math.Sqrt(hfSq / shorts);
+            double fullRms = System.Math.Sqrt(fullSq / shorts);
+            if (fullRms > 1e-5) // 静音段不抬增益（防呼吸噪声，对齐响度级口径）
+            {
+                double ratio = hfRms / fullRms;
+                if (ratio < HfHealthyRatio) // 源被截：按缺口比例定目标混入量
+                {
+                    double want = System.Math.Min((HfHealthyRatio - ratio) / HfHealthyRatio, 1.0) * MixGainMax;
+                    double coef = want > _mixGain ? AttackCoef : ReleaseCoef;
+                    _mixGain += (want - _mixGain) * coef;
+                }
+                else // 高频健康：混入量收零（慢放防抽吸）
+                {
+                    _mixGain += (0.0 - _mixGain) * ReleaseCoef;
+                }
+            }
+            // 逐样本：二阶差分（+12dB/oct 高频延伸）按平滑增益混入，按声道独立；后级限幅兜底，本级钳位防溢出
+            var dst = outBuf.Order(Java.Nio.ByteOrder.NativeOrder()!)!.AsShortBuffer();
+            var p1 = _diffPrev1;   // 二阶差分历史跨块保持（全量审核 2026-12-10）：接缝帧 d2=x 伪影消除
+            var p2 = _diffPrev2;
+            for (int f = 0; f < frames; f++)
+            {
+                for (int ch = 0; ch < _channels; ch++)
+                {
+                    int i = f * _channels + ch;
+                    double x = src.Get(i) / 32768.0;
+                    double d2 = x - 2 * p1[ch] + p2[ch]; // 二阶差分
+                    double y = x + _mixGain * d2;
+                    dst.Put(i, (short)System.Math.Clamp(y * 32768.0, -32767.0, 32767.0));
+                    p2[ch] = p1[ch]; p1[ch] = x;
+                }
+            }
+            input.Position(input.Limit()); // 输入吃干（AudioProcessor 契约）
+            outBuf.Flip();
+        }
     }
 
     /// <summary>按流地址建 MediaItem（HLS 显式 MIME，旧线 vc183 纪律）：主装载/预装载共用。</summary>

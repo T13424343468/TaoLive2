@@ -947,7 +947,9 @@ public sealed class WebTicketDesk
             }
             var json = System.Text.Json.JsonSerializer.Serialize(dto,
                 new System.Text.Json.JsonSerializerOptions { WriteIndented = false });
-            File.WriteAllText(CacheFilePath, json);
+            // 编码规范整改红2（2026-12-09 老板令「全部整改」）：先写 .tmp 再原子替换，防写一半断电留截断账
+            File.WriteAllText(CacheFilePath + ".tmp", json);
+            File.Move(CacheFilePath + ".tmp", CacheFilePath, overwrite: true);
         }
         catch { /* 落盘不致命：失败保留内存账，下次变更再写 */ }
     }

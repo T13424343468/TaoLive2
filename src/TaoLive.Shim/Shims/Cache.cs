@@ -1,4 +1,4 @@
-// 适配层（新写，2026-12-01 加速令）：旧缓存层界面触点 → 新底层。
+﻿// 适配层（新写，2026-12-01 加速令）：旧缓存层界面触点 → 新底层。
 // 备源灌水器在新底层归内核级缓冲（IPlayerKernelExtensions.SetBufferConfigAsync），
 // 适配层先落「水备通知」语义：灌水即备源可用，回调壳层挂水备旗。
 namespace TaoLive.Cache;

@@ -1,4 +1,4 @@
-namespace TaoLive.Contracts;
+﻿namespace TaoLive.Contracts;
 
 // ============ L0 数据访问接口（逐表仓储，唯一读写入口） ============
 // L0 是唯一能碰 SQLite 的地方；写入口串行化（内部写队列），WAL 模式，读并发不受限。

@@ -1,4 +1,4 @@
-namespace TaoLive.Session;
+﻿namespace TaoLive.Session;
 
 /// <summary>降级自查记录：分身额度到顶（tree_node_limit_exceeded），L1 内核适配与 L5 壳层搬运由主班按降级链第二级补位（2026-12-01 加速令期）。</summary>
 internal static class DegradationNote

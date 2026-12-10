@@ -1,4 +1,4 @@
-using TaoAura.Video;
+﻿using TaoAura.Video;
 using Xunit;
 
 namespace TaoAura.Video.Tests;

@@ -1,4 +1,4 @@
-namespace TaoLive.Contracts;
+﻿namespace TaoLive.Contracts;
 
 /// <summary>错误码（设计书 3.7）。界面按码给预期行为，不吞不编。</summary>
 public enum ErrorCode

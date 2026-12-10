@@ -1,4 +1,4 @@
-// 适配层（新写，2026-12-01 加速令）：旧会话契约 → 新底层。
+﻿// 适配层（新写，2026-12-01 加速令）：旧会话契约 → 新底层。
 // 会话状态机按 vc183 五态矩阵重写（Idle/Buffering/Playing/Reconnecting/Failed），
 // 内核经 IPlayer 适配口（Phone 班 KernelAdapter → 新 IPlayerKernel）；
 // 自救口径：错误沿换线 → 备源 → 全灭报 ALL_SOURCES_FAILED，与设计书 4.2 一致。
@@ -247,8 +247,8 @@ public class NetGuard
     public static Func<Task<bool>>? ControlProbe { get; set; }
     public bool OnFailure()
     {
-        _failStreak++;
-        if (!Offline && _failStreak >= OfflineAfterFails)
+        var streak = Interlocked.Increment(ref _failStreak);   // 原子自增（全量审核 2026-12-10）：并发失败沿不丢计数
+        if (!Offline && streak >= OfflineAfterFails)
         {
             Offline = true;
             if (ControlProbe is not null) _ = ConfirmWithProbeAsync();
@@ -258,7 +258,7 @@ public class NetGuard
     public bool OnSuccess()
     {
         bool wasOffline = Offline;
-        Offline = false; _failStreak = 0;
+        Offline = false; Interlocked.Exchange(ref _failStreak, 0);
         return wasOffline;
     }
     private async Task ConfirmWithProbeAsync()

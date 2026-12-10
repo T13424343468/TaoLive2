@@ -1,4 +1,4 @@
-extern alias l3session;
+﻿extern alias l3session;
 
 using TaoLive.Contracts;
 using Xunit;
@@ -657,5 +657,71 @@ public class TripleStandbySessionTests
             L3ContentCertify.CaptureOnScreen = null;                    // 静态钩子还原（xUnit 并行防泄漏）
             L3ContentCertify.CaptureSource = null;
         }
+    }
+
+    [Fact]
+    public async Task 假活源装载成功不出画_竞速超时照报并静默重建()
+    {
+        var kernel = new Playback.FakeKernel { AutoFirstFrame = false };   // 假活源：装载成功不出画
+        var sources = new FakeSourceService { Rows = [Src(1, "a.example"), Src(2, "b.example")] };
+        var fetcher = new ScriptedFetcher();
+        var session = new L3PlaybackSession(1, kernel, sources, new FakeWatchStats(), TimeProvider.System,
+            fetcherFactory: _ => fetcher.Delegate,
+            standbyOptions: new L3StandbyWaterOptions { PollIntervalMs = 50, ReadyWaterMs = 1_200, RaceTimeout = TimeSpan.FromMilliseconds(500) });
+        var reasons = new List<string>();
+        session.StateChanged += (_, e) => reasons.Add(e.Reason);
+        var trace = new List<string>();
+        l3session::TaoLive.Session.SessionTrace.Sink = msg => trace.Add(msg);
+
+        await session.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => kernel.LoadCount >= 1, 3000);        // 冠军装载成功（旧缺陷：装载账置真骗过看护）
+        await WaitUntilAsync(() => session.State == PlaybackState.Error, 3000);
+
+        // 旧缺陷：出画判据挂装载账，假活源装载即置真→超时看护被假账骗过放弃看护→黑屏挂死不报错
+        Assert.Contains("race_timeout", ReasonOf(session, reasons), StringComparison.Ordinal);
+
+        await WaitUntilAsync(() => kernel.LoadCount >= 2, 10000);       // 3 秒后静默重建：弃旧池重竞速再装载
+        Assert.True(kernel.LoadCount >= 2 && reasons.Any(r => r.Contains("race_silent_rebuild", StringComparison.Ordinal)),
+            $"diag: state={session.State} loads={kernel.LoadCount} reasons=[{string.Join(",", reasons)}] trace=[{string.Join(" | ", trace)}]");
+    }
+
+    [Fact]
+    public async Task 首帧沿确认装载账_出画后竞速不误报超时()
+    {
+        var kernel = new Playback.FakeKernel();
+        var sources = new FakeSourceService { Rows = [Src(1, "a.example"), Src(2, "b.example")] };
+        var fetcher = new ScriptedFetcher();
+        var session = new L3PlaybackSession(1, kernel, sources, new FakeWatchStats(), TimeProvider.System,
+            fetcherFactory: _ => fetcher.Delegate,
+            standbyOptions: new L3StandbyWaterOptions { PollIntervalMs = 50, ReadyWaterMs = 1_200, RaceTimeout = TimeSpan.FromMilliseconds(500) });
+        var reasons = new List<string>();
+        session.StateChanged += (_, e) => reasons.Add(e.Reason);
+
+        await session.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => kernel.LoadCount >= 1 && session.State == PlaybackState.Playing, 3000);
+        await Task.Delay(1000);                                         // 越过竞速超时窗：确认账已在首帧沿落定
+
+        Assert.Equal(PlaybackState.Playing, session.State);             // 真出画后不误报超时（确认账挂首帧沿的正面口径）
+        Assert.DoesNotContain(reasons, r => r.Contains("race_timeout", StringComparison.Ordinal));
+    }
+
+    // ============ 24. 水位读数账（2026-12-09 老板令核水位账）：换源沿清账，旧源读数不挂账到新源 ============
+
+    [Fact]
+    public async Task 换屏沿_水位读数账随清不吃旧源假读数()
+    {
+        var (session, kernel, _, _) = MakeSession(1, new FakeWatchStats(), Src(1, "a.example"), Src(2, "b.example"));
+        await session.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => kernel.LoadCount >= 1 && session.State == PlaybackState.Playing);
+        await WaitUntilAsync(() => session.Pool!.Routes.Any(r => r.IsReady && r.Source.SourceId != session.CurrentSource!.SourceId));
+
+        kernel.Stats = new BufferStats { BufferedDurationMs = 9_000, HasReading = true };
+        await session.CheckProactiveFailoverAsync();                    // 旧源读数挂账（9 秒）
+        Assert.Equal(9_000, session.BufferedStockMs);
+
+        await session.SwitchToStandbyAsync("weak_fill", CancellationToken.None);   // 换屏（读数泵不再刷新）
+        await WaitUntilAsync(() => kernel.LoadCount >= 2);
+
+        Assert.Equal(0, session.BufferedStockMs);                       // 换屏沿清账（旧缺陷：旧源 9 秒假读数一直挂到新源首个读数沿）
     }
 }

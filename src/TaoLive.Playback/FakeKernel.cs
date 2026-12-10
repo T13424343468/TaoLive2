@@ -1,4 +1,4 @@
-using TaoLive.Contracts;
+﻿using TaoLive.Contracts;
 
 namespace TaoLive.Playback;
 
@@ -17,6 +17,10 @@ public sealed class FakeKernel : KernelBase, IPlayerKernelExtensions, IDecoderCa
     public bool FailOnLoad { get; set; }
     public bool FailIsDecoderIssue { get; set; }
     public Func<string, Task>? OnLoad { get; set; }
+
+    /// <summary>装载成功后是否自动出画（默认 true）；false 模拟假活源：装载成功不出画，
+    /// 首帧由 EmitFirstFrame 手动触发（整改红3回归测试用）。</summary>
+    public bool AutoFirstFrame { get; set; } = true;
 
     public BufferConfig CurrentConfig => _config;
     public string? LastLoadedUrl { get; private set; }
@@ -63,7 +67,7 @@ public sealed class FakeKernel : KernelBase, IPlayerKernelExtensions, IDecoderCa
     public Task<bool> ActivatePreloadedAsync(CancellationToken ct)
     {
         ActivateCount++;
-        if (PreloadCapable && PreloadSucceeds) { LastLoadedUrl = LastPreloadUrl; _state = KernelState.Playing; RaiseFirstFrame(); }
+        if (PreloadCapable && PreloadSucceeds) { LastLoadedUrl = LastPreloadUrl; _state = KernelState.Playing; if (AutoFirstFrame) RaiseFirstFrame(); }
         return Task.FromResult(PreloadCapable && PreloadSucceeds);
     }
 
@@ -84,8 +88,8 @@ public sealed class FakeKernel : KernelBase, IPlayerKernelExtensions, IDecoderCa
         }
         _state = KernelState.Buffering;
         return LoadDelayMs is int d && d > 0
-            ? Task.Delay(d, ct).ContinueWith(_ => { _state = KernelState.Playing; RaiseFirstFrame(); }, ct)
-            : Task.Run(() => { _state = KernelState.Playing; RaiseFirstFrame(); }, ct);
+            ? Task.Delay(d, ct).ContinueWith(_ => { _state = KernelState.Playing; if (AutoFirstFrame) RaiseFirstFrame(); }, ct)
+            : Task.Run(() => { _state = KernelState.Playing; if (AutoFirstFrame) RaiseFirstFrame(); }, ct);
     }
 
     public override Task PlayAsync(CancellationToken ct) { _state = KernelState.Playing; return Task.CompletedTask; }
@@ -103,6 +107,9 @@ public sealed class FakeKernel : KernelBase, IPlayerKernelExtensions, IDecoderCa
     public Task AttachSurfaceAsync(IntPtr surfaceHandle) => Task.CompletedTask;
 
     public Task DetachSurfaceAsync() => Task.CompletedTask;
+
+    /// <summary>测试辅助：手动触发首帧（AutoFirstFrame=false 的假活源场景用）。</summary>
+    public void EmitFirstFrame() { _state = KernelState.Playing; RaiseFirstFrame(); }
 
     /// <summary>测试辅助：模拟断流错误。</summary>
     public void SimulateError(string message = "stream broken", bool decoderIssue = false)

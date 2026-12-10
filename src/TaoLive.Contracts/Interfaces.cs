@@ -1,4 +1,4 @@
-namespace TaoLive.Contracts;
+﻿namespace TaoLive.Contracts;
 
 // ============ L1 内核接口（最小公共能力集 + 缓冲控制） ============
 // 主契约只含三端公共能力；ExoPlayer 与 Win 内核能力差异全部走 IPlayerKernelExtensions。
@@ -144,6 +144,9 @@ public interface IPlaybackSession : IAsyncDisposable
     long ChannelId { get; }
     PlaybackState State { get; }
     SourceInfo? CurrentSource { get; }
+    /// <summary>真实上屏账（整改红3，2026-12-09 老板令）：当前画面真实在屏的源——首帧上屏沿记，
+    /// 全停重装沿清；与 CurrentSource（装载账）区分，端壳探针/金字挂此账不挂装载账。</summary>
+    SourceInfo? OnScreenSource { get; }
     /// <summary>断流自救入口。换台请求与自救竞争时换台优先，自救随旧会话取消。</summary>
     Task RequestRecoveryAsync(RecoveryReason reason, CancellationToken ct);
 }

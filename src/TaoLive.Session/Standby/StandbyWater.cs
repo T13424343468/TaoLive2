@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using TaoLive.Contracts;
@@ -48,7 +48,6 @@ public sealed class StandbyWater : IAsyncDisposable
     private bool _ready;
     private bool _dead;
     private bool _disposed;
-    private string? _lastManifestBody;
     private string? _lastKeyLine;                       // 最近清单里的加密头（喂水清单重建用，改写指向本地）
     private int _targetDurationSec;                     // 喂水清单 TARGETDURATION（见过的最大分片秒数）
     private bool _depositChecked;                       // 共享水认证账：本路由是否已过源级认证闸（一源一验）
@@ -182,7 +181,6 @@ public sealed class StandbyWater : IAsyncDisposable
         // 永不就绪也永不死，白占池槽。清单必带 #EXTM3U（规范强约），缺即按抓取失败走三败判死补位。
         if (!body.Contains("#EXTM3U", StringComparison.Ordinal))
             throw new InvalidOperationException("standby manifest not m3u8 (ticket api url)");
-        _lastManifestBody = body;
         var baseUri = new Uri(_source.Url);
         var segments = HlsParser.ParseSegments(body, baseUri);
         if (segments.Count == 0) return false;

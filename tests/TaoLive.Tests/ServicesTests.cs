@@ -1,4 +1,4 @@
-extern alias app;
+﻿extern alias app;
 using System.Net;
 using System.Text;
 using TaoLive.Contracts;
@@ -843,6 +843,7 @@ internal sealed class FakeSessionManagerForPin : ISessionManager
         public long ChannelId => 0;
         public PlaybackState State => PlaybackState.Idle;
         public SourceInfo? CurrentSource => null;
+        public SourceInfo? OnScreenSource => null;
         public Task RequestRecoveryAsync(RecoveryReason reason, CancellationToken ct) => Task.CompletedTask;
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }

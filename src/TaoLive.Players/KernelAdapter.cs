@@ -1,4 +1,4 @@
-// 内核适配器（新写，2026-12-01 加速令）：旧 IPlayer 契约 → 新 IPlayerKernel（ExoPlayer 内核）。
+﻿// 内核适配器（新写，2026-12-01 加速令）：旧 IPlayer 契约 → 新 IPlayerKernel（ExoPlayer 内核）。
 // 老板 2026-12-01 令「ExoPlayer 回归任发动机」：Media3 绑定包本地实有（此前「无货」系包名误记），
 // 内核换 ExoPlayerKernel（真机 IllegalStateException 已修：内核全操作投递主线程）。
 // 界面层契约（ExoPlayerPlayer 名字与事件）逐字保留，实现全走新内核，旧 ExoPlayer 代码零复用。

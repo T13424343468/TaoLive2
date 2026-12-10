@@ -1,4 +1,4 @@
-// 适配层（新写，2026-12-01 加速令）：旧目录层界面触点 → 新底层。
+﻿// 适配层（新写，2026-12-01 加速令）：旧目录层界面触点 → 新底层。
 // 台单数据（ChannelTable）按老板素材口径逐字搬运（vc183 源与台标素材可用）；
 // 取票/预热在新底层归 L3 供给侧与探活调度，适配层保界面契约。
 namespace TaoLive.Catalog;
@@ -424,7 +424,9 @@ public class DeviceIdentity
                 var path = Path.Combine(_dir, "device_guid.txt");
                 if (File.Exists(path)) return _guid = File.ReadAllText(path).Trim();
                 _guid = Guid.NewGuid().ToString("N");
-                File.WriteAllText(path, _guid);
+                // 编码规范整改红2（2026-12-09 老板令「全部整改」）：先写 .tmp 再原子替换，防写一半断电丢标识
+                File.WriteAllText(path + ".tmp", _guid);
+                File.Move(path + ".tmp", path, overwrite: true);
                 return _guid;
             }
         }

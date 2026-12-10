@@ -1,4 +1,4 @@
-namespace TaoLive.Contracts;
+﻿namespace TaoLive.Contracts;
 
 // ============ 对外 DTO（L4 契约载荷，界面层只见这些） ============
 
