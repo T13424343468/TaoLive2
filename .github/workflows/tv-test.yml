@@ -52,6 +52,7 @@ jobs:
     needs: build-tv-apk
     timeout-minutes: 120
     steps:
+      - uses: actions/checkout@v4   # 矩阵脚本在仓内：装包作业补检出（run 48603847328 实锤 No such file）
       - name: Download built APK
         uses: actions/download-artifact@v4
         with:
