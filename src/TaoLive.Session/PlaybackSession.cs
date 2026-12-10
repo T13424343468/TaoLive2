@@ -63,7 +63,7 @@ public sealed class PlaybackSession : IPlaybackSession
     private int _retryCountOnCurrentSource;
     private PlaybackState _state = PlaybackState.Idle;
     private SourceInfo? _currentSource;
-    private SourceInfo? _onScreenSource;   // 整改红3：真实上屏账（首帧沿记、停装沿清）——正播金字/列表高亮读此账，不虚标
+    private volatile SourceInfo? _onScreenSource;   // 整改红3：真实上屏账（首帧沿记、停装沿清）——正播金字/列表高亮读此账，不虚标；volatile 保跨线程读最新（全量审核 2026-12-10）
     private long _watchStartMs;
     private bool _stopped;
     private bool _everDrawn;                       // 出画账：本会话出过首帧即 true（封顶换线判据）
@@ -666,6 +666,7 @@ public sealed class PlaybackSession : IPlaybackSession
                 _lastLoadedUrl = feedUrl;
                 _lastHeaders = headers;
                 _onScreenSource = newSource;   // 整改红3：原子切换激活沿=新画面已上屏，真实上屏账随记
+                Interlocked.Exchange(ref _bufferedStockMs, 0);   // 水位读数账随清（全量审核 2026-12-10 补沿）：激活沿即换源在播，旧源最后读数不再挂新源账，等新实例首个真实读数再记——与其余换源沿口径对齐
                 _preloadedRoute = null;   // 预热实例已转正
                 _preDecodeActive = false;   // 按需解码账随清（预热路已弃）
                 _chasing = false;

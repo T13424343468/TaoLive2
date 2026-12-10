@@ -471,7 +471,7 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
         private const double SilenceFloorDb = -60.0; // 低于此视为静音，增益冻结不抬
         private const double LimiterLin = 29202.0;   // -1dBTP 限幅（32767×0.891）
 
-        private double _gainDb; // 当前平滑增益（0dB 起，首块按实测直落不突跳过冲）
+        private double _gainDb; // 当前平滑增益（0dB 起，首块起按快落系数逐块收敛到目标，不突跳过冲）
 
         protected override AudioProcessorAudioFormat OnConfigure(AudioProcessorAudioFormat? inputAudioFormat)
             => inputAudioFormat ?? throw new ArgumentNullException(nameof(inputAudioFormat)); // 同规格进出
@@ -535,10 +535,16 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
 
         private double _mixGain; // 当前平滑混入增益（0 起，无声段不抬）
         private int _channels = 1; // 声道数（onConfigure 记，差分按声道独立防交错串扰）
+        // 差分历史样本跨块保持（全量审核 2026-12-10）：块边界重置会在接缝帧产生 d2=x 伪影
+        // （被当高频混入 _mixGain*x），改实例字段按声道持久化，跨块差分连续无缝
+        private double[] _diffPrev1 = new double[1];
+        private double[] _diffPrev2 = new double[1];
 
         protected override AudioProcessorAudioFormat OnConfigure(AudioProcessorAudioFormat? inputAudioFormat)
         {
             _channels = System.Math.Max(1, inputAudioFormat?.ChannelCount ?? 1);
+            // 声道数变化即重置差分历史（旧账按旧声道数存，跨格式沿用会串声道）
+            if (_diffPrev1.Length != _channels) { _diffPrev1 = new double[_channels]; _diffPrev2 = new double[_channels]; }
             return inputAudioFormat ?? throw new ArgumentNullException(nameof(inputAudioFormat)); // 同规格进出
         }
 
@@ -556,7 +562,7 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
             // 一阶差分=高通（+6dB/oct）估高频能量；全带 RMS 做归一分母。按声道独立（交错 PCM 差分跨声道会串）
             int frames = shorts / _channels;
             double hfSq = 0, fullSq = 0;
-            var prevCh = new double[_channels];
+            var prevCh = _diffPrev1;   // 差分历史跨块保持（全量审核 2026-12-10）：接缝帧不再产生 d=x 伪影
             for (int f = 0; f < frames; f++)
             {
                 for (int ch = 0; ch < _channels; ch++)
@@ -586,8 +592,8 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
             }
             // 逐样本：二阶差分（+12dB/oct 高频延伸）按平滑增益混入，按声道独立；后级限幅兜底，本级钳位防溢出
             var dst = outBuf.Order(Java.Nio.ByteOrder.NativeOrder()!)!.AsShortBuffer();
-            var p1 = new double[_channels];
-            var p2 = new double[_channels];
+            var p1 = _diffPrev1;   // 二阶差分历史跨块保持（全量审核 2026-12-10）：接缝帧 d2=x 伪影消除
+            var p2 = _diffPrev2;
             for (int f = 0; f < frames; f++)
             {
                 for (int ch = 0; ch < _channels; ch++)
