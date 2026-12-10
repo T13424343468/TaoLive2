@@ -8,6 +8,7 @@ import re
 import subprocess
 from pathlib import Path
 from harness import *  # noqa: F401,F403
+from harness import _nodes  # noqa: F401  显式补下划线名：import * 不带下划线，P29/P30/T20/T24/T25 实锤 NameError
 
 
 def _w():

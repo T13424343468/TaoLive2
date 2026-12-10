@@ -138,6 +138,8 @@ def run_items(items):
         try:
             verdict, detail, ev = fn()
         except Exception as e:  # 单项异常不拖垮整轮，按 FAIL 记
+            import traceback
+            traceback.print_exc()  # 全堆栈进日志：P04 ValueError 之类光凭消息定位不了
             verdict, detail, ev = "FAIL", f"驱动异常: {type(e).__name__}: {e}", []
         record(iid, name, verdict, detail, ev)
     # 落对账表

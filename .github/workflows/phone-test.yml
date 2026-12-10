@@ -258,6 +258,12 @@ jobs:
       - name: Full-function matrix (P01-P34 全功能全机制实弹)
         run: |
           pip3 install --quiet pillow numpy || true
+          # 矩阵跑净档：种子档（横屏锁+SdrEnhance）仅供前序步骤复现老板真机症状取证，
+          # 矩阵断言以净档为前提（P01 预期单击呼出控制栏），先清档重启再实弹（run 48607195053 实锤带种子跑矩阵全盘被症状污染）
+          adb shell pm clear com.taolive.phone || true
+          adb shell monkey -p com.taolive.phone -c android.intent.category.LAUNCHER 1 || true
+          sleep 90
+          python3 tests/cloud/matrix/anr_guard.py || true
           MATRIX_RANGE="${{ github.event.inputs.matrix_range }}" python3 tests/cloud/matrix/run_matrix.py com.taolive.phone phone
       - name: Upload matrix evidence
         uses: actions/upload-artifact@v4
