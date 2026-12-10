@@ -666,6 +666,7 @@ public sealed class PlaybackSession : IPlaybackSession
                 _lastLoadedUrl = feedUrl;
                 _lastHeaders = headers;
                 _onScreenSource = newSource;   // 整改红3：原子切换激活沿=新画面已上屏，真实上屏账随记
+                Interlocked.Exchange(ref _bufferedStockMs, 0);   // 水位读数账随清（全量审核 2026-12-10 补沿）：激活沿即换源在播，旧源最后读数不再挂新源账，等新实例首个真实读数再记——与其余换源沿口径对齐
                 _preloadedRoute = null;   // 预热实例已转正
                 _preDecodeActive = false;   // 按需解码账随清（预热路已弃）
                 _chasing = false;
