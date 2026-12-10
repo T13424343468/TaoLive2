@@ -12,7 +12,7 @@
     <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
     <AndroidApplication>true</AndroidApplication>
     <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
-    <_ExtraTrimmerArgs Condition="'$(Configuration)' == 'Release'">--action copy System.Collections --action copy System.Collections.Concurrent --action copy System.Collections.NonGeneric --action copy System.Collections.Specialized --action copy System.ComponentModel.TypeConverter --action copy System.Diagnostics.DiagnosticSource --action copy System.Diagnostics.Process --action copy System.IO.FileSystem.DriveInfo --action copy System.Linq --action copy System.Net.Http --action copy System.Net.HttpListener --action copy System.Net.NameResolution --action copy System.Net.Primitives --action copy System.Net.Requests --action copy System.Net.Security --action copy System.Net.WebProxy --action copy System.Private.Uri --action copy System.Private.Xml.Linq --action copy System.Security.Claims --action copy System.Security.Cryptography --action copy System.Text.Encodings.Web --action copy System.Text.Json --action copy System.Text.RegularExpressions --action copy System.Threading.Channels --action copy System.Runtime.Numerics</_ExtraTrimmerArgs>
+    <!-- 裁剪豁免清单已撤（2026-12-10 老板令「撤掉」）：与 TV 壳同口径全量裁剪，撤后需双测+真机验证 -->
     <!-- RID 口径（老板 2026-12-05 令「重出」砍 x86 系）：单 arm64——真机手机全覆盖，x86_64 仅模拟器/云机用不上；
          云测若需 x86_64 设备另出测试包，不走 -p: 命令行传分号（MSB1006/NETSDK1083 历史两轮坐实） -->
     <RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>
