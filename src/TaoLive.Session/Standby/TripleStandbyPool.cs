@@ -142,24 +142,16 @@ public sealed class TripleStandbyPool : IAsyncDisposable
         {
             if (_disposed) return;
             if (_routes.Any(r => r.Source.SourceId == source.SourceId)) return;   // 幂等：已在池
-        }
-        _ = Task.Run(async () =>
-        {
+            // 查重与入池同锁（全量审核 2026-12-10）：原查重在锁内、入池在另一锁段，并发收编同源
+            // 可各建一条攒水路双双入池白占槽；合并后同源并发收编只放一条。
             var route = CreateRoute(source);
-            bool disposed;
-            lock (_lock)
+            _routes.Add(route);
+            _ = Task.Run(async () =>
             {
-                disposed = _disposed;
-                if (!disposed) _routes.Add(route);
-            }
-            if (disposed)
-            {
-                await route.DisposeAsync().ConfigureAwait(false);
-                return;
-            }
-            try { await route.StartAsync(CancellationToken.None).ConfigureAwait(false); }
-            catch { /* 起跑失败交死亡账走补位 */ }
-        });
+                try { await route.StartAsync(CancellationToken.None).ConfigureAwait(false); }
+                catch { /* 起跑失败交死亡账走补位 */ }
+            });
+        }
     }
 
     private StandbyWater CreateRoute(SourceInfo source)

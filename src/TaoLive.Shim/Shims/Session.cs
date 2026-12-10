@@ -247,8 +247,8 @@ public class NetGuard
     public static Func<Task<bool>>? ControlProbe { get; set; }
     public bool OnFailure()
     {
-        _failStreak++;
-        if (!Offline && _failStreak >= OfflineAfterFails)
+        var streak = Interlocked.Increment(ref _failStreak);   // 原子自增（全量审核 2026-12-10）：并发失败沿不丢计数
+        if (!Offline && streak >= OfflineAfterFails)
         {
             Offline = true;
             if (ControlProbe is not null) _ = ConfirmWithProbeAsync();
@@ -258,7 +258,7 @@ public class NetGuard
     public bool OnSuccess()
     {
         bool wasOffline = Offline;
-        Offline = false; _failStreak = 0;
+        Offline = false; Interlocked.Exchange(ref _failStreak, 0);
         return wasOffline;
     }
     private async Task ConfirmWithProbeAsync()

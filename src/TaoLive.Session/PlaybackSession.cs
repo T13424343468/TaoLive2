@@ -63,7 +63,7 @@ public sealed class PlaybackSession : IPlaybackSession
     private int _retryCountOnCurrentSource;
     private PlaybackState _state = PlaybackState.Idle;
     private SourceInfo? _currentSource;
-    private SourceInfo? _onScreenSource;   // 整改红3：真实上屏账（首帧沿记、停装沿清）——正播金字/列表高亮读此账，不虚标
+    private volatile SourceInfo? _onScreenSource;   // 整改红3：真实上屏账（首帧沿记、停装沿清）——正播金字/列表高亮读此账，不虚标；volatile 保跨线程读最新（全量审核 2026-12-10）
     private long _watchStartMs;
     private bool _stopped;
     private bool _everDrawn;                       // 出画账：本会话出过首帧即 true（封顶换线判据）
