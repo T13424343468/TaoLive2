@@ -310,9 +310,13 @@ def i_T24():
     adb("svc", "wifi", "disable")
     wait(12)
     shot("T24-outage")
-    bad = [n for n in _nodes() if any(k in n["text"] for k in ("信号中断", "重试", "连接中"))]
+    nodes = _nodes()
+    blind = NODES_BLIND
+    bad = [n for n in nodes if any(k in n["text"] for k in ("信号中断", "重试", "连接中"))]
     adb("svc", "wifi", "enable")
     wait(10)
+    if blind:
+        return ("EVID", "探针盲区（播放中 UI 树采不到），无字判定留走查", ["T24-outage.png"])
     ok = alive() and not bad
     return ("PASS" if ok else "FAIL", "断网静默无字" if ok else f"违口径: 文案={bad[:2]}", ["T24-outage.png"])
 
@@ -321,10 +325,14 @@ def i_T25():
     adb("svc", "wifi", "disable")
     wait(45)
     shot("T25-final")
-    bad = [n for n in _nodes() if any(k in n["text"] for k in ("信号中断", "重试", "不可达", "失败"))]
+    nodes = _nodes()
+    blind = NODES_BLIND
+    bad = [n for n in nodes if any(k in n["text"] for k in ("信号中断", "重试", "不可达", "失败"))]
     a = alive()
     adb("svc", "wifi", "enable")
     wait(10)
+    if blind:
+        return ("EVID", "探针盲区（播放中 UI 树采不到），无字判定留走查", ["T25-final.png"])
     return ("PASS" if (a and not bad) else "FAIL", "长断网无字+存活" if (a and not bad) else f"违: 文案={bad[:2]} 存活={a}", ["T25-final.png"])
 
 
@@ -363,7 +371,7 @@ def _open_settings_tv():
 def i_T27():
     # 设置面板音画质增强行可见（电视版 AI 落地批 2026-12-04）
     if not _open_settings_tv():
-        return ("FAIL", "设置面板未呼出，前置不成立", ["T27-no-settings.png"])
+        return nf("设置面板未呼出，前置不成立", "T27-no-settings")
     shot("T27-settings")
     txt = _aura_row_text()
     return ("PASS" if txt else "EVID",
@@ -374,7 +382,7 @@ def i_T27():
 def i_T28():
     # 开关切换持久化：Center 切关→重启→行文案应为「关」
     if not _open_settings_tv():
-        return ("FAIL", "设置面板未呼出", ["T28-no-settings.png"])
+        return nf("设置面板未呼出", "T28-no-settings")
     before = _aura_row_text()
     if before is None:
         return ("EVID", "未检出音画质增强行", ["T28-no-row.png"])

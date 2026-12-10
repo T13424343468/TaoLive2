@@ -7,6 +7,7 @@
 退出码: 0=无 FAIL（EVID 允许），1=存在 FAIL
 """
 import json
+import re
 import subprocess
 import sys
 import time
@@ -48,23 +49,68 @@ def shot(name):
     return OUT / f"{name}.png"
 
 
-def _nodes():
-    adb("uiautomator", "dump", "/sdcard/ui.xml", timeout=30)
-    subprocess.run(["adb", "pull", "/sdcard/ui.xml", str(OUT / "_ui.xml")], capture_output=True)
-    try:
-        root = ET.parse(OUT / "_ui.xml").getroot()
-    except Exception:
-        return []
-    ns = []
-    for n in root.iter("node"):
-        ns.append({
-            "desc": n.get("content-desc") or "",
-            "text": n.get("text") or "",
-            "cls": n.get("class") or "",
-            "bounds": n.get("bounds") or "",
-            "focus": n.get("focused") or "",
-        })
+NODES_BLIND = False  # True=本轮 UI 树采不到（播放中 uiautomator 空闲等待失败，run 48611814896 实锤），find 结果不可作 FAIL 依据
+
+
+def _dump_ui_xml():
+    """uiautomator dump（播放中 UI 永不空闲会失败，重试一次后放弃）。"""
+    for _ in range(2):
+        adb("uiautomator", "dump", "/sdcard/ui.xml", timeout=40)
+        subprocess.run(["adb", "pull", "/sdcard/ui.xml", str(OUT / "_ui.xml")], capture_output=True)
+        try:
+            ET.parse(OUT / "_ui.xml")
+            return True
+        except Exception:
+            time.sleep(1.0)
+    return False
+
+
+def _dumpsys_classes():
+    """盲区兜底：dumpsys activity top 只取控件类名（无 text/desc，仅供 cls 类断言）。"""
+    out = adb("dumpsys", "activity", "top", timeout=60)
+    ns, in_hierarchy = [], False
+    for line in out.splitlines():
+        s = line.strip()
+        if s == "View Hierarchy:":
+            in_hierarchy = True
+            continue
+        if in_hierarchy:
+            m = re.match(r"([\w.$]+)\{", s)
+            if m:
+                ns.append({"desc": "", "text": "", "cls": m.group(1), "bounds": "", "focus": ""})
+            elif ns and s and not s.startswith(("android.", "com.", "crc6", "androidx.", "maui.")):
+                break
     return ns
+
+
+def _nodes():
+    global NODES_BLIND
+    if _dump_ui_xml():
+        NODES_BLIND = False
+        root = ET.parse(OUT / "_ui.xml").getroot()
+        ns = []
+        for n in root.iter("node"):
+            ns.append({
+                "desc": n.get("content-desc") or "",
+                "text": n.get("text") or "",
+                "cls": n.get("class") or "",
+                "bounds": n.get("bounds") or "",
+                "focus": n.get("focused") or "",
+            })
+        return ns
+    NODES_BLIND = True
+    return _dumpsys_classes()
+
+
+def nf(msg, shot_name=None):
+    """未命中判定：探针盲区（UI 树采不到）时诚实降级 EVID 留走查，不误报 FAIL。"""
+    ev = []
+    if shot_name:
+        shot(shot_name)
+        ev = [f"{shot_name}.png"]
+    if NODES_BLIND:
+        return ("EVID", f"探针盲区（播放中 UI 树采不到），留走查：{msg}", ev)
+    return ("FAIL", msg, ev)
 
 
 def find(desc=None, text=None, cls=None, contains=False):
