@@ -31,11 +31,11 @@ public static class ContentCertify
     /// <summary>同画阈值：平均绝对差归一相似度 ≥0.90 算同画（老板令口径）。</summary>
     public const double SimilarityThreshold = 0.90;
 
-    /// <summary>换屏终检阈值（整改红3，2026-12-09 老板令）：源帧取自流头（MediaMetadataRetriever
-    /// 只能取最早段首帧），与在屏当前帧天然有时间差，直播有动态相似度必掉 0.90 线——系统性误杀热备
-    /// 换屏。终检只挡「确认异内容」（彩条/广告位，64 宽灰度相似度远低于 0.60），同频道不同时刻帧
-    /// 通常高于 0.60；入库认证闸（三帧两票带时序投票）维持 0.90 不动。</summary>
-    public const double VerifyThreshold = 0.60;
+    /// <summary>换屏终检阈值（2026-12-10 老板令「只拦明显异内容」）：0.60 线仍系统性误杀热备换屏
+    /// （对准偏移估偏/直播动态即掉线，热备水满不上岗、手动点源秒出画的不对称实锤）。放宽到 0.30——
+    /// 只拦彩条/广告位等确认异内容（64 宽灰度相似度远低于 0.30），同频道不同时刻帧远高于此线；
+    /// 入库认证闸（三帧两票带时序投票）维持 0.90 不动。</summary>
+    public const double VerifyThreshold = 0.30;
 
     private const int CertifyFrameCount = 3;      // 三帧两票
     private const int CertifyPassVotes = 2;
