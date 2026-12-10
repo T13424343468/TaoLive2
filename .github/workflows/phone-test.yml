@@ -264,7 +264,13 @@ jobs:
           adb shell monkey -p com.taolive.phone -c android.intent.category.LAUNCHER 1 || true
           sleep 90
           python3 tests/cloud/matrix/anr_guard.py || true
+          # ANR 不止冷启动：播放中 ARM 转译拖慢主线程照样弹（48616822870 实锤 P01 水位 10 秒仍 ANR），
+          # 守护全程陪跑，弹窗秒点 Wait，防 P18 式 Close app 误按杀进程
+          python3 tests/cloud/matrix/anr_guard.py --loop &
+          GUARD_PID=$!
+          trap "kill $GUARD_PID 2>/dev/null" EXIT
           MATRIX_RANGE="${{ github.event.inputs.matrix_range }}" python3 tests/cloud/matrix/run_matrix.py com.taolive.phone phone
+          kill $GUARD_PID 2>/dev/null || true
       - name: Upload matrix evidence
         uses: actions/upload-artifact@v4
         if: always()

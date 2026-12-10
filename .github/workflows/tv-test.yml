@@ -228,7 +228,12 @@ jobs:
           pip3 install --quiet pillow numpy || true
           # ANR 守护：云机 ARM 转译冷启动偶发输入超时系统弹窗，压屏会吃掉全部交互断言（手机端 48607195053 实锤）
           python3 tests/cloud/matrix/anr_guard.py || true
+          # ANR 不止冷启动：播放中 ARM 转译拖慢主线程照样弹（手机端 48616822870 实锤），守护全程陪跑
+          python3 tests/cloud/matrix/anr_guard.py --loop &
+          GUARD_PID=$!
+          trap "kill $GUARD_PID 2>/dev/null" EXIT
           MATRIX_RANGE="${{ github.event.inputs.matrix_range }}" python3 tests/cloud/matrix/run_matrix.py com.taolive.tv tv
+          kill $GUARD_PID 2>/dev/null || true
       - name: Upload matrix evidence
         uses: actions/upload-artifact@v4
         if: always()
