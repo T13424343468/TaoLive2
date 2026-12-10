@@ -516,6 +516,7 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
                 dst.Put(i, (short)System.Math.Clamp(y, -LimiterLin, LimiterLin));
             }
             input.Position(input.Limit()); // 输入吃干（AudioProcessor 契约）
+            outBuf.Position(shorts * 2); // 视图绝对写不推进父 position，先同步父 position 再 Flip（Run#94 S7 播放链路死根因：漏此步 Flip 后 remaining=0，音频渲染器永不了绪=不出画）
             outBuf.Flip();
         }
     }
@@ -607,6 +608,7 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
                 }
             }
             input.Position(input.Limit()); // 输入吃干（AudioProcessor 契约）
+            outBuf.Position(shorts * 2); // 视图绝对写不推进父 position，先同步父 position 再 Flip（同响度级 Run#94 根因修复）
             outBuf.Flip();
         }
     }
