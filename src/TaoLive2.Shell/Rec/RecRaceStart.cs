@@ -1,0 +1,87 @@
+using TaoLive.Contracts;
+
+namespace TaoLive2.Shell.Rec;
+
+/// <summary>
+/// 竞速起录（老板 2026-12-11 令「录制能用的好机制可以直接用：双网协同、三备竞速，但最终留片必须单源」）：
+/// 起录阶段对一批 ≤3 备源并行试连——每路独立取票→钉码率档→媒体清单就绪，谁先就绪谁独占录制，
+/// 其余路即撤。串行换源的「源2取票空地址干等」被竞速天然消解（Run#48751095779 实锤）。
+/// 留片单源铁律：冠军宣布后锁源录制，录制中不换源；中途源死保留已录部分（口径不变）。
+/// 换源只发生在「一帧未录」阶段：竞速批次全败或冠军起录即败时换下一批（≤3 源/批，与播放三备同口径）。
+/// 双网协同缝：SecondTicketResolver 端壳接线后同源第二网并行取本网卡票（防盗链绑 IP 不共用，
+/// 与播放双网抢水同口径）；未接线按单网跑（模拟器/单网设备口径，机制不空转）。
+/// </summary>
+public static class RecRaceStart
+{
+    /// <summary>每批竞速路数上限（三备竞速录制版）。</summary>
+    public const int BatchSize = 3;
+
+    /// <summary>双网协同缝（端壳接线；null=单网）：同源第二网取票口，返回本网流地址或 null。</summary>
+    public static Func<SourceInfo, long, CancellationToken, Task<string?>>? SecondTicketResolver { get; set; }
+
+    /// <summary>竞速冠军：获胜源与其就绪媒体清单地址（留片单源，录制全程只用这一路）。</summary>
+    public sealed record Winner(SourceInfo Source, string MediaUrl);
+
+    /// <summary>一批源并行竞速；全败返回 null（各路败因已落 trace）。外层 ct 取消直接上抛。</summary>
+    public static async Task<Winner?> RaceAsync(IReadOnlyList<SourceInfo> batch, ITicketGate tickets,
+        long channelId, CancellationToken ct, Action<string> trace)
+    {
+        if (batch.Count == 0) return null;
+        using var raceCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var raceCt = raceCts.Token;
+        var pending = new List<Task<Winner?>>();
+        for (int i = 0; i < batch.Count; i++)
+        {
+            var label = $"源{i + 1}";
+            pending.Add(RacerAsync(batch[i], label, tickets, channelId, raceCt, trace));
+            if (SecondTicketResolver is not null)
+                pending.Add(SecondNetRacerAsync(batch[i], label, raceCt, trace));   // 双网协同：同源第二网并行
+        }
+
+        Exception? last = null;
+        while (pending.Count > 0)
+        {
+            var done = await Task.WhenAny(pending).ConfigureAwait(false);
+            pending.Remove(done);
+            Winner? w;
+            try
+            {
+                w = await done.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (raceCt.IsCancellationRequested && !ct.IsCancellationRequested)
+            { continue; }   // 败者被撤，不计败因
+            catch (OperationCanceledException) { throw; }   // 外层取消：整场竞速收口
+            catch (Exception ex) { last = ex; trace($"[竞速] 一路出局：{ex.Message}"); continue; }
+            if (w is not null)
+            {
+                raceCts.Cancel();   // 冠军宣布，败者即撤
+                try { await Task.WhenAll(pending).ConfigureAwait(false); }
+                catch { /* 败者撤销异常一律忽略，防未观察异常账 */ }
+                return w;
+            }
+        }
+        _ = last;   // 全败：败因已逐路落 trace，上层按批次换源记账
+        return null;
+    }
+
+    private static async Task<Winner?> RacerAsync(SourceInfo src, string label, ITicketGate tickets,
+        long channelId, CancellationToken ct, Action<string> trace)
+    {
+        var url = await tickets.ResolveAsync(src, channelId, ct).ConfigureAwait(false);
+        if (string.IsNullOrEmpty(url)) { trace($"[竞速] {label} 取票空，出局"); return null; }
+        var media = await HlsRecorder.PinVariantAsync(url, ct, RecTestParams.BitrateBps, trace).ConfigureAwait(false);
+        trace($"[竞速] {label} 就绪，宣布冠军（留片单源锁 {label}）");
+        return new Winner(src, media);
+    }
+
+    private static async Task<Winner?> SecondNetRacerAsync(SourceInfo src, string label,
+        CancellationToken ct, Action<string> trace)
+    {
+        var resolver = SecondTicketResolver!;
+        var url = await resolver(src, 0, ct).ConfigureAwait(false);
+        if (string.IsNullOrEmpty(url)) { trace($"[竞速] {label} 第二网取票空，出局"); return null; }
+        var media = await HlsRecorder.PinVariantAsync(url, ct, RecTestParams.BitrateBps, trace).ConfigureAwait(false);
+        trace($"[竞速] {label} 第二网就绪，宣布冠军（留片单源锁 {label}）");
+        return new Winner(src, media);
+    }
+}

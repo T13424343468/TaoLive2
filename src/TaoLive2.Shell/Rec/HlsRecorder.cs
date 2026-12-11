@@ -60,7 +60,7 @@ public sealed class HlsRecorder
         if (RecTestParams.BitrateBps is long tb)
             _trace($"[录制] 测试码率参数生效：{tb / 1_000_000.0:F1}Mbps（云测钩子，交付包无此文件=满档）");
         // 先连后录（PRD 4.2）：宁可早连多录——调用方在 st−提前量即进本流程
-        var mediaUrl = await PinHighestVariantAsync(playlistUrl, ct, RecTestParams.BitrateBps).ConfigureAwait(false);
+        var mediaUrl = await PinVariantAsync(playlistUrl, ct, RecTestParams.BitrateBps, _trace).ConfigureAwait(false);
         var segs = new List<Seg>();
         long bytesTotal = 0;
         var nextSeq = -1L;
@@ -161,7 +161,7 @@ public sealed class HlsRecorder
     /// 有测试码率（老板令 2026-12-11 云测带宽受限）钉「不超测试码率的最大档」，全超则钉最低档（受限带宽下低档最稳）；
     /// 单清单原样返回。
     /// </summary>
-    private async Task<string> PinHighestVariantAsync(string url, CancellationToken ct, long? maxBitrate = null)
+    internal static async Task<string> PinVariantAsync(string url, CancellationToken ct, long? maxBitrate = null, Action<string>? trace = null)
     {
         var body = await FetchTextAsync(url, ct).ConfigureAwait(false);
         if (!body.Contains("#EXT-X-STREAM-INF", StringComparison.Ordinal)) return url;   // 直接是媒体清单
@@ -184,12 +184,12 @@ public sealed class HlsRecorder
         {
             var under = variants.Where(v => v.Bandwidth <= cap).OrderByDescending(v => v.Bandwidth).ToList();
             pick = under.Count > 0 ? under[0] : variants.OrderBy(v => v.Bandwidth).First();
-            _trace($"[录制] 测试码率选档：钉 {pick.Bandwidth / 1_000_000.0:F1}Mbps 档（上限 {cap / 1_000_000.0:F1}Mbps）");
+            trace?.Invoke($"[录制] 测试码率选档：钉 {pick.Bandwidth / 1_000_000.0:F1}Mbps 档（上限 {cap / 1_000_000.0:F1}Mbps）");
         }
         else
         {
             pick = variants.OrderByDescending(v => v.Bandwidth).First();
-            _trace($"[录制] 钉最高码率变体：{pick.Bandwidth / 1_000_000.0:F1}Mbps");
+            trace?.Invoke($"[录制] 钉最高码率变体：{pick.Bandwidth / 1_000_000.0:F1}Mbps");
         }
         return pick.Url;
     }
@@ -282,10 +282,10 @@ public sealed class HlsRecorder
 
     // ---------- HTTP ----------
 
-    private async Task<string> FetchTextAsync(string url, CancellationToken ct)
+    private static async Task<string> FetchTextAsync(string url, CancellationToken ct)
     {
         using var req = new HttpRequestMessage(HttpMethod.Get, url);
-        ApplyHeaders(req);
+        ApplyFallbackUa(req);   // 静态化（竞速起录选档共用）：实例头账在录制主循环，选档只补兜底 UA
         using var resp = await Http.SendAsync(req, ct).ConfigureAwait(false);
         resp.EnsureSuccessStatusCode();
         return await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
@@ -314,6 +314,11 @@ public sealed class HlsRecorder
         if (_headers is not null)
             foreach (var kv in _headers)
                 req.Headers.TryAddWithoutValidation(kv.Key, kv.Value);
+        ApplyFallbackUa(req);
+    }
+
+    private static void ApplyFallbackUa(HttpRequestMessage req)
+    {
         if (!req.Headers.Contains("User-Agent"))
             req.Headers.TryAddWithoutValidation("User-Agent", FallbackUserAgent);
     }

@@ -586,8 +586,8 @@ public sealed class PlaybackSession : IPlaybackSession
     {
         _sources.Clear();
         var list = await _sourceReader.GetSourcesAsync(ChannelId, ct).ConfigureAwait(false);
-        // 统一选源排序（SourceOrdering）：判死沉底，质量分高在前，链路序在前
-        foreach (var s in SourceOrdering.Order(list))
+        // 按优先级+质量分排序：主源在前，质量分高在前（播放自有口径，老板 12-11 令「播放和录制各走各的」）
+        foreach (var s in list.OrderByDescending(s => s.QualityScore).ThenBy(s => s.Priority))
             _sources.Add(s);
         _sourceIndex = 0;
         _retryCountOnCurrentSource = 0;
@@ -1099,7 +1099,7 @@ public sealed class PlaybackSession : IPlaybackSession
             try
             {
                 var fresh = await _sourceReader.GetSourcesAsync(ChannelId, ct).ConfigureAwait(false);
-                foreach (var s in SourceOrdering.Order(fresh))
+                foreach (var s in fresh.OrderByDescending(s => s.QualityScore).ThenBy(s => s.Priority))
                     if (!_sources.Any(x => x.SourceId == s.SourceId))
                         _sources.Add(s);
             }

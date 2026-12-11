@@ -152,22 +152,26 @@ public sealed class RecScheduler
             {
                 var storage = RecStorage.Open(_ctx) ?? throw new IOException("录制总目录未设置");
                 var albumHandle = storage.EnsureAlbum(t.Album);
-                // 源级失败换源重试（Run#48748056915 实锤：第三方死源清单 200 分片全 404，原口径
-                // 换源只覆盖取票阶段，录制中源死直接判停）——一帧未录的源不可用异常换下一源重试，
-                // 已录到分片的中途失败不换源（已录部分保留口径不变）
+                // 竞速起录（老板 2026-12-11 令「录制能用的好机制可以直接用：双网协同、三备竞速，
+                // 但最终留片必须单源」）：每批 ≤3 源并行试连（取票→钉档→清单就绪），谁先就绪谁独占
+                // 录制，其余路即撤；冠军锁源录到停，中途源死保留已录部分不换源（留片单源铁律）。
+                // 批次换源只发生在「一帧未录」阶段：批次全败或冠军起录即败换下一批。
                 var (ordered, channelId) = await ResolveSourcesAsync(t, cts.Token).ConfigureAwait(false);
                 var tickets = AppHost.Services.GetRequiredService<ITicketGate>();
                 Exception? last = null;
-                for (int attempt = 0; attempt < Math.Min(3, ordered.Count); attempt++)
+                for (int batchStart = 0; batchStart < ordered.Count; batchStart += RecRaceStart.BatchSize)
                 {
+                    var batchNo = batchStart / RecRaceStart.BatchSize + 1;
+                    var batch = ordered.Skip(batchStart).Take(RecRaceStart.BatchSize).ToList();
+                    Trace($"[录制] 竞速起录：第{batchNo}批 {batch.Count} 源并行试连");
+                    var winner = await RecRaceStart.RaceAsync(batch, tickets, channelId, cts.Token, Trace)
+                        .ConfigureAwait(false);
+                    if (winner is null) { last = new IOException($"第{batchNo}批竞速全败"); continue; }
                     try
                     {
-                        var src = ordered[attempt];
-                        var url = await tickets.ResolveAsync(src, channelId, cts.Token).ConfigureAwait(false);
-                        if (string.IsNullOrEmpty(url)) { last = new IOException($"源{attempt + 1}取流空地址"); continue; }
-                        var headers = ParseHeaders(src.Headers);
+                        var headers = ParseHeaders(winner.Source.Headers);
                         var recorder = new HlsRecorder(storage, albumHandle, headers, Trace);
-                        var (manifest, bitrate, recordedSec) = await recorder.RecordAsync(url, t.StartEpoch, t.EndEpoch, cts.Token,
+                        var (manifest, bitrate, recordedSec) = await recorder.RecordAsync(winner.MediaUrl, t.StartEpoch, t.EndEpoch, cts.Token,
                             onTrimStart: () =>
                             {
                                 // 进裁剪沿（2026-12-09 反馈批）：任务页「裁剪中」态亮出，停录到出产物不再黑箱
@@ -185,7 +189,7 @@ public sealed class RecScheduler
                         return;
                     }
                     catch (OperationCanceledException) { throw; }
-                    catch (SourceUnavailableException ex) { last = ex; Trace($"[录制] 源{attempt + 1}不可用换下一源：{ex.Message}"); }
+                    catch (SourceUnavailableException ex) { last = ex; Trace($"[录制] 冠军源起录即败换下一批：{ex.Message}"); }
                 }
                 throw last ?? new IOException("全部源不可用");
             }
@@ -230,8 +234,14 @@ public sealed class RecScheduler
         var channelId = MainPlaybackManagerChannelId(t.ChannelName) ?? throw new IOException("频道未收录");
         var sources = await AppHost.Services.GetRequiredService<ISourceService>()
             .GetSourcesAsync(channelId, ct).ConfigureAwait(false);
-        // 统一选源排序（SourceOrdering，与播放同口径）：判死沉底、质量分降序、链路序升序
-        var ordered = SourceOrdering.Order(sources).ToList();
+        // 录制自有选源排序（老板 12-11 令「播放和录制各走各的」：不与播放共用，录制保障机制独立落码）：
+        // 判死源沉底（Run#48751095779 实锤：盗播死源清单 200 分片全 404，探活只看清单看不出分片死活）、
+        // 质量分降序、链路序升序；分片级死活由竞速起录+冠军锁源实锤
+        var ordered = sources
+            .OrderBy(s => s.Status == SourceStatus.Dead ? 1 : 0)
+            .ThenByDescending(s => s.QualityScore)
+            .ThenBy(s => s.Priority)
+            .ToList();
         if (ordered.Count == 0) throw new IOException("频道无可用源");
         return (ordered, channelId);
     }
