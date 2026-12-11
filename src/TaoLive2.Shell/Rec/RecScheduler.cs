@@ -38,6 +38,9 @@ public sealed class RecScheduler
         _ = RecoverAsync();
     }
 
+    /// <summary>外部唤醒拍泵（闹钟到点进程解冻后立即起录，不等下一拍；Run#48770084754 实锤补）。</summary>
+    public void Poke() => Pump();
+
     /// <summary>重启恢复（PRD 4.1）：开机扫描「预约中/录制中」——未过期重新调度（保持预约中），
     /// 已错过标记失败原因；录制中被杀的会话清取消账回预约中。</summary>
     private async Task RecoverAsync()

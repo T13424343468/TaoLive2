@@ -91,6 +91,9 @@ public sealed class RecLedger
             }
         }
         try { Changed?.Invoke(); } catch { }
+        // 到点起录闹钟跟随账本（Run#48770084754 实锤：进程冻结时纯计时器泵不跑，预约落账即设
+        // SetAlarmClock 精确闹钟，到点唤醒进程起录）；Monitor 同线程可重入，All 快照无死锁
+        try { RecAlarm.Reschedule(global::Android.App.Application.Context, this); } catch { }
     }
 
     /// <summary>重复预约判定（PRD 4.1）：同频道同 st 任务已存在则不重复建。</summary>
