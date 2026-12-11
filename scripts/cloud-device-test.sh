@@ -350,7 +350,20 @@ tapo S6 "已预约" 2; shot 07b-guide-booked
 # Run#48 实锤：「录制任务」入口在主页顶栏，当前停在节目单页 → MISS。先返回主页再进录制任务
 adb shell input keyevent 4; sleep 2
 tap S6 "录制任务" 2
-find_txt "预约中" && grn S6 "预约落账" || { red S6 "预约未落账"; shot diag-S6-after-fail; adb logcat -d | grep -E "TaoTVShell" > shots/logcat-S6.txt 2>&1 || true; adb logcat -d > shots/logcat-S6-full.txt 2>&1 || true; }
+if find_txt "预约中"; then grn S6 "预约落账"; else
+  # 账本权威复核（Run#48760759185 实锤：UI「预约中」a11y 滞后假阴性，账本实有预约——JSON 中文转义须解码判）
+  S6_LEDGER=$(adb shell su 0 cat /data/user/0/com.taotv.shell/files/rec_tasks.json 2>/dev/null | tr -d '\r')
+  S6_BOOKED=$(printf '%s' "$S6_LEDGER" | python3 -c "
+import sys, json
+try:
+    d = json.load(sys.stdin)
+    print('yes' if any(t.get('State') == '预约中' for t in d) else 'no')
+except Exception:
+    print('no')" 2>/dev/null || echo no)
+  if [ "$S6_BOOKED" = "yes" ]; then grn S6 "预约落账（账本权威实锤，UI a11y 滞后）"; else
+    red S6 "预约未落账"; shot diag-S6-after-fail; adb logcat -d | grep -E "TaoTVShell" > shots/logcat-S6.txt 2>&1 || true; adb logcat -d > shots/logcat-S6-full.txt 2>&1 || true
+  fi
+fi
 shot 07c-task-booked
 adb shell input keyevent 4; sleep 2
 evd S6
@@ -502,11 +515,24 @@ echo "CLOCK[S8]: $(adb shell date | tr -d '\r')（拨 08:00 保可预约档）"
 # 主路径：S6 已预约落账（每趟必绿）——直接进录制任务页读预约卡起时刻，拨钟到点真录；
 # Run#495522b/5275aa5 实锤 S8 重进节目单找档两轮全败（EPG 页 4-5KB 空态，找档链路 flaky），不再依赖二次找档。
 adb shell input keyevent 4; sleep 2
-tap S8 "录制任务" 2
+tap S8 "录制任务" 2 || true
 sleep 2
 dump
-STIME=$(grep -oE '[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}-' ui.xml 2>/dev/null | head -1 | grep -oE '[0-9]{2}:[0-9]{2}' | head -1)
-if [ -z "$STIME" ]; then
+# 账本优先（Run#48760759185 实锤：「录制任务」入口 tap 不稳 MISS 致误走节目单兜底，账本实有 S6 预约）：
+# 账本有「预约中」直接走主路径，不再依赖任务页 UI 卡
+S8_LEDGER=$(adb shell su 0 cat /data/user/0/com.taotv.shell/files/rec_tasks.json 2>/dev/null | tr -d '\r')
+S8_HAS=$(printf '%s' "$S8_LEDGER" | python3 -c "
+import sys, json
+try:
+    d = json.load(sys.stdin)
+    print('yes' if any(t.get('State') == '预约中' for t in d) else 'no')
+except Exception:
+    print('no')" 2>/dev/null || echo no)
+STIME=""
+if [ "$S8_HAS" != "yes" ]; then
+  STIME=$(grep -oE '[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}-' ui.xml 2>/dev/null | head -1 | grep -oE '[0-9]{2}:[0-9]{2}' | head -1)
+fi
+if [ -z "$STIME" ] && [ "$S8_HAS" != "yes" ]; then
   # 兜底：任务页无卡（S6 预约丢失，如进程重启账本未持久化）→ 走节目单找档预约（原流程）
   echo "S8: 任务页无预约卡，走节目单找档兜底"
   adb shell input keyevent 4; sleep 2
@@ -571,7 +597,7 @@ except Exception:
   sleep 2
   dump
 else
-  grn S8 "读 S6 预约任务（任务页预约卡在账）"
+  grn S8 "读 S6 预约任务（账本或任务页卡在账）"
 fi
 # 起时刻权威来源＝账本 rec_tasks.json（Run#48738831956 实锤：S8 段「录制任务」入口 tap 不稳，
 # 任务卡读不到；账本已落盘且含 StartEpoch，直接算拨钟时刻，不再依赖 UI）
@@ -628,7 +654,11 @@ shot 09b-recording
 if [ -n "$RECMIN" ] && [ "$RECMIN" -ge 1 ]; then
   grn S8 "真录分片实锤（已录 ${RECMIN} 分钟，海外取票真出流）"
 else
-  red S8 "录制中但 100s 无分片落账（已录=0，取流/写盘疑点，见 logcat）"
+  # 失败点取证（Run#48760759185 实锤：logcat-S8 只采到起录线前 2 分钟，录制窗口全盲）：
+  # 此刻全量 logcat + 应用诊断账（SessionTrace/取票 Reporter 同账落盘）
+  adb logcat -d > shots/logcat-S8-noseg.txt 2>&1 || true
+  echo "DIAG[S8-noSeg]: $(adb shell su 0 cat /data/user/0/com.taotv.shell/files/taotv_crash.log 2>/dev/null | tr -d '\r' | tail -c 3500)"
+  red S8 "录制中但 100s 无分片落账（已录=0，取流/写盘疑点，见 logcat-S8-noseg 与诊断账）"
 fi
 # 停止录制：先确保在任务页（Run#48745273065 实锤：起录判定走 logcat 时页面可能停在主页，
 # 停止按钮在任务页上，直接 tap 扑空）——回主页再进任务页，找不到按钮才记红
