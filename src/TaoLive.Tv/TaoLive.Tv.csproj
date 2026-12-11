@@ -11,7 +11,9 @@
     <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
     <AndroidApplication>true</AndroidApplication>
     <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
-    <_ExtraTrimmerArgs Condition="'$(Configuration)' == 'Release'">--action copy System.Collections --action copy System.Collections.Concurrent --action copy System.Collections.NonGeneric --action copy System.Collections.Specialized --action copy System.ComponentModel.TypeConverter --action copy System.Diagnostics.DiagnosticSource --action copy System.Diagnostics.Process --action copy System.IO.FileSystem.DriveInfo --action copy System.Linq --action copy System.Net.Http --action copy System.Net.HttpListener --action copy System.Net.NameResolution --action copy System.Net.Primitives --action copy System.Net.Requests --action copy System.Net.Security --action copy System.Net.WebProxy --action copy System.Private.Uri --action copy System.Private.Xml.Linq --action copy System.Security.Claims --action copy System.Security.Cryptography --action copy System.Text.Encodings.Web --action copy System.Text.Json --action copy System.Text.RegularExpressions --action copy System.Threading.Channels --action copy System.Runtime.Numerics</_ExtraTrimmerArgs>
+    <!-- 全量裁剪口径（老板 2026-12-10 令「撤掉」＋2026-12-11 令「电视32包不是全量裁剪的」）：
+         撤 _ExtraTrimmerArgs 25 库强制整包保留清单，与手机工程 d20fa004 同口径全量裁剪；
+         反射裁坏风险由真机验收兜底 -->
     <!-- RID 口径（老板 2026-12-05 令「重出」砍 x86 系）：默认单出 android-arm——arm 真机电视全覆盖，x86 电视几乎不存在；
          64 位电视走 TAOLIVE_TV_RIDS=android-arm64 单出；环境变量 TAOLIVE_TV_RIDS 保留为 CI 覆盖口——
          不走 -p: 命令行传分号（MSBuild 命令行解析器拆值报 MSB1006，%3B 转义后仍 NETSDK1083，历史两轮失败坐实） -->

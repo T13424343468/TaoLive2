@@ -200,15 +200,23 @@ public sealed class PlaybackSession : IPlaybackSession
         StartStateLoop();   // 状态循环（老板 12-11 令）：随会话起、随停机停，幂等
         await LoadSourceListAsync(ct).ConfigureAwait(false);
         // 指定源起播（老板令 12-02 19:2x 手动选源）：点名 URL 在队列中则定位到该线，找不到按评分序兜底
+        var pinnedIdx = -1;
         if (!string.IsNullOrWhiteSpace(pinUrl))
         {
             var idx = _sources.FindIndex(s => string.Equals(s.Url, pinUrl, StringComparison.Ordinal));
-            if (idx >= 0) _sourceIndex = idx;
+            if (idx >= 0) { _sourceIndex = idx; pinnedIdx = idx; }
         }
-        // 三备竞速起播（铁律 5）：多源台全员竞速谁先就绪谁上画面；单源台与点名源走顺序装载。
-        // 双网抢水令 1「单源=2 路」：单源台接了双网钩子也建池（主网/第二网各一路）；测试无钩子不受影响
-        if (string.IsNullOrWhiteSpace(pinUrl)
-            && (_sources.Count >= 2 || _networkHooks?.SecondNetFetcherFactory is not null))
+        // 三备竞速起播（铁律 5）：多源台全员竞速谁先就绪谁上画面。
+        // 老板 12-11 令「所有源都应该是双网，取决于旋钮」：指定源不再绕开建池——
+        // 有双网钩子即建池，点名命中只放点名源（尊重点名语义，断流不漂移到别的源），
+        // 未命中按评分序兜底＝普通台全源池；第二网起不起路由既有旋钮（SecondNetGateOpen 端壳闸）管。
+        // 双网抢水令 1「单源=2 路」：点名源 net0/net1 各一路；无钩子（测试/旧口径）维持顺序装载不变。
+        if (_networkHooks?.SecondNetFetcherFactory is not null)
+        {
+            await StartTripleStandbyRaceAsync(ct, pinnedIdx >= 0 ? _sources[pinnedIdx] : null).ConfigureAwait(false);
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(pinUrl) && _sources.Count >= 2)
         {
             await StartTripleStandbyRaceAsync(ct).ConfigureAwait(false);
             return;
@@ -219,8 +227,9 @@ public sealed class PlaybackSession : IPlaybackSession
     /// <summary>三备竞速起播（铁律 1/4/5＋双网抢水令 1/3/6/7）：建池起跑 ≤cap 路族互斥候选，
     /// 冠军就绪即装载上屏；池起跑即回不堵换台闸；起跑异常回退顺序装载路径，不因新机制起播失败。
     /// 双网接线：cap=min(源数×2, 6)（令 3），net1 用第二网抓取器与第二取票口（令 6/7）；
+    /// 指定源（老板 12-11 令「所有源都应该是双网」）：pinnedSource 非空时池内只放点名源（cap=2 双网各一路）；
     /// 单网（无钩子）cap 走既有 IDecoderCapacity 档，行为完全不变。</summary>
-    private async Task StartTripleStandbyRaceAsync(CancellationToken ct)
+    private async Task StartTripleStandbyRaceAsync(CancellationToken ct, SourceInfo? pinnedSource = null)
     {
         var standbyOpts = CloneStandbyOptions();   // 防跨会话闭包污染：逐属性拷贝，不写共享注入实例
         // 双网抢水令 3「共享水池按源分池，8MB/池」：备路进水默认入本源池（StandbyWater ctor
@@ -230,10 +239,12 @@ public sealed class PlaybackSession : IPlaybackSession
         // 设备开启期间水位不低于起播水位线（旋钮值=端壳下发可调，出厂 1.2s），不追 24MB 全满
         if (StandbyWaterOptions.MaintainDefaultStandby && standbyOpts.WaterMaintainMs == 0)
             standbyOpts.WaterMaintainMs = standbyOpts.ReadyWaterMs;
-        // 双网接线（令 1/3/6/7）：钩子在位→cap=min(源数×2, 6)；无钩子→既有 IDecoderCapacity 档
+        // 双网接线（令 1/3/6/7）：钩子在位→cap=min(源数×2, 6)；无钩子→既有 IDecoderCapacity 档。
+        // 指定源（老板 12-11 令）：池内只放点名源，cap=min(1×2, 6)=2，net0/net1 各一路
+        IReadOnlyList<SourceInfo> candidates = pinnedSource is null ? _sources : new[] { pinnedSource };
         var hooks = _networkHooks;
         var cap = hooks?.SecondNetFetcherFactory is not null
-            ? Math.Min(_sources.Count * 2, TripleStandbyPool.MaxCap)
+            ? Math.Min(candidates.Count * 2, TripleStandbyPool.MaxCap)
             : _kernel is IDecoderCapacity dc ? dc.DecoderInstanceCap : TripleStandbyPool.MaxCap;
         if (hooks is not null)
         {
@@ -250,7 +261,7 @@ public sealed class PlaybackSession : IPlaybackSession
                 return task ?? Task.FromResult<string?>(null);   // 无取票口=取票失败口径（null 票）
             };
         }
-        var pool = new TripleStandbyPool(_sources, [], cap, _fetcherFactory, _clock, standbyOpts);
+        var pool = new TripleStandbyPool(candidates, [], cap, _fetcherFactory, _clock, standbyOpts);
         pool.WinnerReady += OnRaceWinnerReady;
         pool.RaceTimedOut += OnRaceTimedOut;
         pool.PoolExhausted += OnPoolExhausted;

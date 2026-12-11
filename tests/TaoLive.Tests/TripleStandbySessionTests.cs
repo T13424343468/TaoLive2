@@ -834,6 +834,26 @@ public class TripleStandbySessionTests
     }
 
     [Fact]
+    public async Task 指定源_双网钩子_池内只放点名源两路()
+    {
+        // 老板 12-11 令「所有源都应该是双网，取决于旋钮」：点名命中 → 建池只放点名源，
+        // net0/net1 各一路（cap=min(1×2,6)=2），不把别的源抬上来（尊重点名语义，断流不漂移）
+        var kernel = new Playback.FakeKernel();
+        var sources = new FakeSourceService { Rows = [Src(1, "a.example"), Src(2, "b.example"), Src(3, "c.example")] };
+        var fetcher = new ScriptedFetcher();
+        var hooks = new FakeHooks();
+        var session = new L3PlaybackSession(1, kernel, sources, new FakeWatchStats(), TimeProvider.System,
+            fetcherFactory: _ => fetcher.Delegate, standbyOptions: FastOptions(), networkHooks: hooks.ToHooks());
+        await session.StartAsync(CancellationToken.None, "http://c.example/live.m3u8");   // 点名第 3 路
+        await WaitUntilAsync(() => kernel.LoadCount >= 1 && session.State == PlaybackState.Playing);
+
+        Assert.NotNull(session.Pool);
+        Assert.Equal(2, session.Pool!.Routes.Count);                    // 点名源 ×2 网
+        Assert.All(session.Pool.Routes, r => Assert.Equal(3, r.Source.SourceId));
+        Assert.Equal([0, 1], session.Pool.Routes.Select(r => r.NetworkIndex).OrderBy(i => i));
+    }
+
+    [Fact]
     public async Task 第二网闸沿_收闸弃装net1路_放行补装()
     {
         // 令 11/12：SetSecondNetAllowed 闸沿进退——收闸弃装全部 net1 路（net0 不动），放行补装（幂等）
