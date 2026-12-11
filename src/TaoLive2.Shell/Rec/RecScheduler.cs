@@ -162,39 +162,48 @@ public sealed class RecScheduler
                 var (ordered, channelId) = await ResolveSourcesAsync(t, cts.Token).ConfigureAwait(false);
                 var tickets = AppHost.Services.GetRequiredService<ITicketGate>();
                 Exception? last = null;
-                for (int batchStart = 0; batchStart < ordered.Count; batchStart += RecRaceStart.BatchSize)
+                // 断流不限制次数（老板 2026-12-11 令「不管是播放还是录制」）：全部批次试尽不放弃——
+                // 歇一口气从头再试（竞速换源机制不变），直到节目结束时间收口；期间任务保持录制中，
+                // 前台服务不撤（Run#48792501005 实锤：起录即败→任务判败→撤服务→进程冻结，换源无机会跑）
+                while (DateTimeOffset.Now.ToUnixTimeSeconds() < t.EndEpoch + RecPrefs.LagSec)
                 {
-                    var batchNo = batchStart / RecRaceStart.BatchSize + 1;
-                    var batch = ordered.Skip(batchStart).Take(RecRaceStart.BatchSize).ToList();
-                    Trace($"[录制] 竞速起录：第{batchNo}批 {batch.Count} 源并行试连");
-                    var winner = await RecRaceStart.RaceAsync(batch, tickets, channelId, cts.Token, Trace)
-                        .ConfigureAwait(false);
-                    if (winner is null) { last = new IOException($"第{batchNo}批竞速全败"); continue; }
-                    try
+                    for (int batchStart = 0; batchStart < ordered.Count; batchStart += RecRaceStart.BatchSize)
                     {
-                        var headers = ParseHeaders(winner.Source.Headers);
-                        var recorder = new HlsRecorder(storage, albumHandle, headers, Trace);
-                        var (manifest, bitrate, recordedSec) = await recorder.RecordAsync(winner.MediaUrl, t.StartEpoch, t.EndEpoch, cts.Token,
-                            onTrimStart: () =>
-                            {
-                                // 进裁剪沿（2026-12-09 反馈批）：任务页「裁剪中」态亮出，停录到出产物不再黑箱
-                                t.State = RecTaskEntity.Trimming;
-                                ledger.Persist();
-                            }).ConfigureAwait(false);
-                        t.State = RecTaskEntity.Done;
-                        t.FilePath = manifest;
-                        t.FilePathIsSaf = storage.IsSaf;
-                        t.BitrateBps = bitrate;
-                        t.RecordedSec = recordedSec;
-                        ledger.Persist();
-                        Trace($"[录制] 完成：{t.Program}（{recordedSec / 60} 分钟，{bitrate / 1_000_000.0:F1}Mbps）");
-                        if (RecPrefs.NotifyOnDone) RecForegroundService.NotifyDone(_ctx, t);
-                        return;
+                        var batchNo = batchStart / RecRaceStart.BatchSize + 1;
+                        var batch = ordered.Skip(batchStart).Take(RecRaceStart.BatchSize).ToList();
+                        Trace($"[录制] 竞速起录：第{batchNo}批 {batch.Count} 源并行试连");
+                        var winner = await RecRaceStart.RaceAsync(batch, tickets, channelId, cts.Token, Trace)
+                            .ConfigureAwait(false);
+                        if (winner is null) { last = new IOException($"第{batchNo}批竞速全败"); continue; }
+                        try
+                        {
+                            var headers = ParseHeaders(winner.Source.Headers);
+                            var recorder = new HlsRecorder(storage, albumHandle, headers, Trace);
+                            var (manifest, bitrate, recordedSec) = await recorder.RecordAsync(winner.MediaUrl, t.StartEpoch, t.EndEpoch, cts.Token,
+                                onTrimStart: () =>
+                                {
+                                    // 进裁剪沿（2026-12-09 反馈批）：任务页「裁剪中」态亮出，停录到出产物不再黑箱
+                                    t.State = RecTaskEntity.Trimming;
+                                    ledger.Persist();
+                                }).ConfigureAwait(false);
+                            t.State = RecTaskEntity.Done;
+                            t.FilePath = manifest;
+                            t.FilePathIsSaf = storage.IsSaf;
+                            t.BitrateBps = bitrate;
+                            t.RecordedSec = recordedSec;
+                            ledger.Persist();
+                            Trace($"[录制] 完成：{t.Program}（{recordedSec / 60} 分钟，{bitrate / 1_000_000.0:F1}Mbps）");
+                            if (RecPrefs.NotifyOnDone) RecForegroundService.NotifyDone(_ctx, t);
+                            return;
+                        }
+                        catch (OperationCanceledException) { throw; }
+                        catch (SourceUnavailableException ex) { last = ex; Trace($"[录制] 冠军源起录即败换下一批：{ex.Message}"); }
                     }
-                    catch (OperationCanceledException) { throw; }
-                    catch (SourceUnavailableException ex) { last = ex; Trace($"[录制] 冠军源起录即败换下一批：{ex.Message}"); }
+                    // 全部源试尽：不放弃（断流不限制次数），10 秒后回头从第一批再试
+                    Trace($"[录制] 全部源试尽，10 秒后从头再试（断流不限制次数）：{last?.Message}");
+                    await Task.Delay(TimeSpan.FromSeconds(10), cts.Token).ConfigureAwait(false);
                 }
-                throw last ?? new IOException("全部源不可用");
+                throw last ?? new IOException("到节目结束未能录到任何分片");
             }
             catch (OperationCanceledException)
             {
