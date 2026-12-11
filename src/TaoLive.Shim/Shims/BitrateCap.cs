@@ -109,9 +109,15 @@ public sealed class SmartBitrate
     private long _waterPeakMs;   // 快跌窗峰值水位
     private long _waterPeakAtMs;
     private bool _waterAbundant; // 水位满格（自适应步长账）：最近一拍水位≥满格线，爬升跳台阶
+    private long _freezeUntilMs; // 出画稳定窗（老板 2026-12-11 令「出画必须稳」）：出画沿起冻结爬升——
+                                 // 升档=画质档位跳变=硬解重配置，出画后 1 秒内连升即卡。窗内画面先稳，画质晚几秒到位
 
     /// <summary>爬升封顶台阶索引（手动档=该档锚点；智能档=顶档 32M 锚点）。</summary>
     public int CeilingIndex { get; private set; }
+
+    /// <summary>出画稳定窗冻结（老板 2026-12-11 令「出画必须稳」）：首帧出画沿起窗内爬升全停——
+    /// 升档致硬解重配置卡画面；窗满自解，降档兆头照判（冻结只停升不停降）。</summary>
+    public void FreezeRamp(long durationMs, long nowMs) => _freezeUntilMs = nowMs + durationMs;
 
     /// <summary>手动档=true：坏兆头只冻结爬升不降档（手动优先，档位归老板定）。</summary>
     public bool HoldOnly { get; private set; }
@@ -173,6 +179,7 @@ public sealed class SmartBitrate
     {
         if (SingleLane) return false;                              // 本源一路：无台阶可爬
         if (_index >= CeilingIndex) return false;                  // 已到设定档位：停升
+        if (nowMs < _freezeUntilMs) return false;                  // 出画稳定窗：爬升冻结，画面先稳（老板 12-11 令）
         if (nowMs - _lastDropAtMs < SettleToRaiseMs) return false; // 智能闸：近期有坏兆头，保持当前
         if (_waterAbundant)
         {
@@ -223,6 +230,7 @@ public sealed class SmartBitrate
     {
         if (SingleLane) return false;                                       // 本源一路：无台阶可爬
         if (_index >= CeilingIndex) return false;                           // 已到设定档位
+        if (nowMs < _freezeUntilMs) return false;                           // 出画稳定窗：爬升冻结（老板 12-11 令）
         if (nowMs - _lastDropAtMs < SettleToRaiseMs) return false;          // 降档后冷静期未满
         if (nowMs - _lastRaiseAtMs < RaiseIntervalMs) return false;         // 距上次回升未满间隔
         _index++;

@@ -6,7 +6,7 @@ namespace TaoLive.Playback;
 /// 可测试内核：不依赖平台解码器，按脚本模拟装载/出画/错误/缓冲，
 /// 供单元与集成测试注入（真实内核在端壳工程，真机编译）。
 /// </summary>
-public sealed class FakeKernel : KernelBase, IPlayerKernelExtensions, IDecoderCapacity, IPlaybackSpeedKernel, IPreloadCapableKernel
+public sealed class FakeKernel : KernelBase, IPlayerKernelExtensions, IDecoderCapacity, IPlaybackSpeedKernel, IPreloadCapableKernel, IFrameAccountKernel, IDisposable
 {
     private KernelState _state = KernelState.Idle;
     private BufferStats _stats = new();
@@ -21,6 +21,21 @@ public sealed class FakeKernel : KernelBase, IPlayerKernelExtensions, IDecoderCa
     /// <summary>装载成功后是否自动出画（默认 true）；false 模拟假活源：装载成功不出画，
     /// 首帧由 EmitFirstFrame 手动触发（整改红3回归测试用）。</summary>
     public bool AutoFirstFrame { get; set; } = true;
+
+    // ============ 解码帧账（状态循环判定输入测试账，老板 2026-12-11 令） ============
+
+    /// <summary>帧流账：true=播放期帧节拍在跳（默认）；false=模拟「白屏只出声」帧停。
+    /// 状态循环帧停自愈测试用：出画后置 false，4 秒无帧循环自愈。</summary>
+    public bool FramesFlowing { get; set; } = true;
+
+    private long _renderedFrames;
+    private readonly System.Threading.Timer _framePump;
+
+    /// <summary>累计出帧数（IFrameAccountKernel）：播放且帧流在跳时每 100ms 自增一拍。</summary>
+    public long RenderedFrames => Interlocked.Read(ref _renderedFrames);
+
+    /// <summary>测试内核构造：帧泵随内核装配（100ms 一拍，Dispose 释放）。</summary>
+    public FakeKernel() => _framePump = new System.Threading.Timer(PumpFrame, null, 100, 100);
 
     public BufferConfig CurrentConfig => _config;
     public string? LastLoadedUrl { get; private set; }
@@ -121,4 +136,13 @@ public sealed class FakeKernel : KernelBase, IPlayerKernelExtensions, IDecoderCa
         _stats = new BufferStats { BufferedDurationMs = bufferedMs };
         RaiseBuffering(_stats, isBuffering);
     }
+
+    /// <summary>帧泵：播放且帧流在跳时每 100ms 计一帧（状态循环按差值判帧活）。</summary>
+    private void PumpFrame(object? state)
+    {
+        if (FramesFlowing && _state == KernelState.Playing)
+            Interlocked.Increment(ref _renderedFrames);
+    }
+
+    public void Dispose() => _framePump.Dispose();
 }

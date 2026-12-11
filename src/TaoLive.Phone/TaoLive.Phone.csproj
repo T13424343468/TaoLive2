@@ -10,7 +10,9 @@
          应用身份（ApplicationId/版本/签名）由壳工程接管，本工程不再独立出包 -->
     <AndroidApplication>false</AndroidApplication>
     <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
-    <!-- RID 口径（老板 2026-12-05 令「重出」砍 x86 系）：单 arm64 -->
+    <!-- 裁剪豁免清单已撤（2026-12-10 老板令「撤掉」）：与 TV 壳同口径全量裁剪，撤后需双测+真机验证 -->
+    <!-- RID 口径（老板 2026-12-05 令「重出」砍 x86 系）：单 arm64——真机手机全覆盖，x86_64 仅模拟器/云机用不上；
+         云测若需 x86_64 设备另出测试包，不走 -p: 命令行传分号（MSB1006/NETSDK1083 历史两轮坐实） -->
     <RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>
   </PropertyGroup>
   <ItemGroup>

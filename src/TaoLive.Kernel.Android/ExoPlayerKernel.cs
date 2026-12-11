@@ -31,7 +31,7 @@ namespace TaoLive.Kernel.Android;
 /// 引擎挂点（AI 版基线纠偏批 2026-12-03，老板令「拿历史版本去做」）：宿主注入 VideoSinkFactory 时，
 /// 解码输出经引擎管线（AI 优化→音画质收尾→上屏）；工厂未注入/挂点失败/失活=直出，播放永不被引擎挡住。
 /// </summary>
-public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelExtensions, IPreloadCapableKernel, IPlaybackSpeedKernel, IPositionSeekKernel, IDecoderCapacity, IVideoSinkDiagnostics, IFingerprintCapableKernel, IPreloadDecodeControlKernel, ISourceLadderKernel, IDisposable
+public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelExtensions, IPreloadCapableKernel, IPlaybackSpeedKernel, IPositionSeekKernel, IDecoderCapacity, IVideoSinkDiagnostics, IFingerprintCapableKernel, IPreloadDecodeControlKernel, ISourceLadderKernel, IFrameAccountKernel, IDisposable
 {
     private readonly Context _context;
     private readonly Handler _main = new Handler(Looper.MainLooper!);
@@ -1777,6 +1777,19 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
                     || name.StartsWith("c2.android", StringComparison.Ordinal);
                 ExoPlayerKernel.DiagSink?.Invoke(
                     $"[DecoderInit] {name}（{(software ? "软解" : "硬解")}，初始化 {initializationDurationMs}ms）");
+            }
+            catch { /* 打点不致命 */ }
+        }
+
+        /// <summary>音频断供打点（老板 2026-12-11 令「出画必须稳」三嫌疑定罪用）：AudioTrack underrun
+        /// =音频时钟卡实锤——播放时钟跟音频走，音频断供画面跟着冻。只落账不改行为，真机日志据此定罪。</summary>
+        public void OnAudioUnderrun(AnalyticsListenerEventTime? eventTime, int underrunCount,
+            long audioBufferDurationUs, bool isRecoveringAfterUnderRun)
+        {
+            try
+            {
+                ExoPlayerKernel.DiagSink?.Invoke(
+                    $"[AudioUnderrun] 第{underrunCount}次断供，音频缓冲 {audioBufferDurationUs / 1000}ms，恢复中={isRecoveringAfterUnderRun}");
             }
             catch { /* 打点不致命 */ }
         }

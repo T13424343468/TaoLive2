@@ -1,25 +1,32 @@
 ﻿using Android.Content;
 using Android.Net;
 using TaoLive.Contracts;
+using TaoLive.Foundation;
 using TaoLive.Session.Standby;
 
 namespace TaoLive.Phone;
 
 /// <summary>
-/// 蜂窝辅助泵（多源叠加加速定稿六条·条 2/3/4，老板 2026-12-03 拍板）：手机专属。
-/// - 双网在线优先 WiFi：蜂窝道只在 WiFi 供水不足（水位涨不动）时出手补拉，WiFi 缓过来退下；
-/// - 用量可见：蜂窝拉流字节记账，设置页读数；总闸（多源叠加加速开关）随时关；
+/// 蜂窝辅助泵（双网抢水·蜂窝退勤统一口径，老板 2026-12-10 深夜令＋12-11 增补令）：手机专属。
+/// - 7 秒闸唯一口径：以起播水位（设置项「缓冲攒几秒才出画面」，AdvancedTuning.StartWatermarkMs，
+///   出厂 7 秒）为唯一闸——水位低于该线＝双网齐上（蜂窝出手）；高于该线＝蜂窝退后台。
+///   全阶段统一：起播、续水、播放中同一口径。废止旧「出手线 8s/退下线 15s」独立锚点（12-11 令）。
+/// - 总闸唯一（老板 12-11 令「只要多源叠加加速一个开关」）：设置页「双网协同」开关
+///   （SharedSegmentLibrary.MasterEnabled）关＝蜂窝完全不参与；开＝按 7 秒闸进退。
+/// - 断流重连独立（12-11 令）：蜂窝路断流按自己那条静默重连，不依赖 WiFi 路状态，无唤醒花活——
+///   攒水路（StandbyWater）自带失败自判重连，退勤后网恢复由下一拍水位采样重新起路。
+/// - 用量可见：蜂窝拉流字节记账，设置页读数。
 /// - 兼容性（老板令）：电视/电脑端没有蜂窝——本类只在手机工程存在，无蜂窝能力的设备
 ///   （平板/电视 ROM）HasCellular 探测为假，整条链路惰性旁路，绝不触发流量相关逻辑。
+///   电视端双网（以太＋WiFi）常驻不退勤，不走本类（TV 分支无蜂窝概念，天然不受 7 秒闸限）。
 /// 蜂窝道是一条独立的攒水路（StandbyWater + 蜂窝绑定抓取器），拉到的段进共享段库喂主画面，
-/// 不进三备池、不当换屏目标（蜂窝只做辅助，定稿条 3）。
+/// 不进三备池、不当换屏目标（蜂窝只做辅助）。
 /// </summary>
 public sealed class CellularAssist : IAsyncDisposable
 {
-    /// <summary>出手线（毫秒）：水位低于此线且 WiFi 供水不足 → 蜂窝补拉。</summary>
-    public const long AssistOnWaterMs = 8_000;
-    /// <summary>退下线（毫秒）：水位回到此线以上 → WiFi 缓过来了，蜂窝退下。</summary>
-    public const long AssistOffWaterMs = 15_000;
+    /// <summary>7 秒闸（毫秒）：读设置项「缓冲攒几秒才出画面」实时值（出厂 7 秒）。
+    /// 唯一闸口径（老板 2026-12-11 令）：低于＝双网齐上；高于＝蜂窝退后台。全阶段统一。</summary>
+    public static long GateWaterMs => AdvancedTuning.StartWatermarkMs;
 
     private readonly Func<SourceInfo?> _sourceReader;      // 当前源（会话层读数）
     private readonly SharedSegmentLibrary _library;
@@ -129,19 +136,19 @@ public sealed class CellularAssist : IAsyncDisposable
     /// <summary>isPlaying 上升沿账（双网并发取水，老板 2026-12-06 令）：起播沿主动并发取水。</summary>
     private bool _wasPlaying;
 
-    /// <summary>水位采样（读数泵秒级一拍）：按水位档决定蜂窝出手/退下（定稿条 3 滞回口径）。</summary>
+    /// <summary>水位采样（读数泵秒级一拍）：7 秒闸唯一口径（老板 12-11 令）——
+    /// 水位低于闸线（或读不出）＝双网齐上；高于＝蜂窝退后台。全阶段统一，无独立出手/退下锚点。</summary>
     public void OnWaterSample(long? waterMs, bool isPlaying)
     {
-        // 上升沿（双网并发取水令）：起播即主动并发取水，不等水位跌破出手线；滞回线照旧
+        // 上升沿（双网并发取水令）：起播即主动并发取水，不等水位跌破闸线
         var rising = isPlaying && !_wasPlaying;
         _wasPlaying = isPlaying;
         if (_disposed || !SharedSegmentLibrary.MasterEnabled || !HasCellular) { StopRoute(); return; }
         if (rising && CellularNetworkOnline) _ = EnsureRouteAsync();   // 起播主动并发（单飞）
         if (!isPlaying) { StopRoute(); return; }
-        var water = waterMs ?? AssistOffWaterMs;   // 读不出按有水走：不因读数缺口误开流量
-        if (water >= AssistOffWaterMs) { StopRoute(); return; }   // WiFi 缓过来了，退下
-        if (water >= AssistOnWaterMs) return;                      // 带内观察：不动
-        // 供水不足：蜂窝出手（蜂窝网实际不在线时起不了路，静默等——跳系统页开流量由设置页引导）
+        var water = waterMs ?? GateWaterMs;   // 读不出按闸线以下走：起播期读数缺口不误退（与 SecondNetAllowed 同口径）
+        if (water >= GateWaterMs) { StopRoute(); return; }   // 水位过 7 秒闸：WiFi 供得上，蜂窝退后台
+        // 水位低于 7 秒闸：蜂窝出手（蜂窝网实际不在线时起不了路，静默等——跳系统页开流量由设置页引导）
         if (!CellularNetworkOnline) { StopRoute(); return; }
         _ = EnsureRouteAsync();   // 单飞：起路异常自吞（辅助不致命，下一拍重试）
     }

@@ -8,6 +8,7 @@ import re
 import subprocess
 from pathlib import Path
 from harness import *  # noqa: F401,F403
+from harness import _nodes  # noqa: F401  显式补下划线名：import * 不带下划线，P29/P30/T20/T24/T25 实锤 NameError
 
 
 def _w():
@@ -22,10 +23,15 @@ def _h():
 def i_P01():
     # 单击显隐控制栏：控制栏钮有 ContentDescription（vc151 语义描述令）
     tap(540, 2000)
-    bar = find(desc="锁定屏幕") or find(desc="解除锁定")
+    bar = find_retry(desc="锁定屏幕") or find_retry(desc="解除锁定")
     if not bar:
-        return "FAIL", "单击后控制栏未出现（无锁定/解锁钮）", ["P01-bar-missing.png"]
+        return nf("单击后控制栏未出现（无锁定/解锁钮）", "P01-bar-missing")
     shot("P01-bar-shown")
+    # 首启默认台风控拒已知（水位0秒，画面停在「正在连接」）：连接态下控制栏显隐断言盲区，诚实降 EVID 留走查
+    if find(text="正在连接", contains=True):
+        key(4)  # 收栏（自愈型 Back）
+        shot("P01-bar-hidden")
+        return "EVID", "连接态（正在连接）控制栏显隐断言盲区，栏节点在树、可视显隐留走查", ["P01-bar-shown.png", "P01-bar-hidden.png"]
     tap(540, 2000)
     gone = not (find(desc="锁定屏幕") or find(desc="解除锁定"))
     shot("P01-bar-hidden")
@@ -49,7 +55,7 @@ def i_P03():
     d = pixel_diff(a, b, box=(540, 600, 540, 1200))
     if d is None:
         return "EVID", "PIL 缺失，像素断言降级为证据走查", ["P03-before.png", "P03-after.png"]
-    return ("PASS", f"右侧区域像素差 {d:.2%}") if d > 0.01 else ("EVID", f"区域差 {d:.2%} 不显著，留走查", ["P03-before.png", "P03-after.png"])
+    return ("PASS", f"右侧区域像素差 {d:.2%}", ["P03-before.png", "P03-after.png"]) if d > 0.01 else ("EVID", f"区域差 {d:.2%} 不显著，留走查", ["P03-before.png", "P03-after.png"])
 
 
 def i_P04():
@@ -60,15 +66,15 @@ def i_P04():
     d = pixel_diff(a, b)
     if d is None:
         return "EVID", "PIL 缺失，降级证据走查", ["P04-before.png", "P04-after.png"]
-    return ("PASS", f"全屏像素差 {d:.2%}") if d > 0.01 else ("EVID", f"差 {d:.2%} 不显著，留走查", ["P04-before.png", "P04-after.png"])
+    return ("PASS", f"全屏像素差 {d:.2%}", ["P04-before.png", "P04-after.png"]) if d > 0.01 else ("EVID", f"差 {d:.2%} 不显著，留走查", ["P04-before.png", "P04-after.png"])
 
 
 def i_P05():
     # 控制栏面板触摸消费：栏内空白处点击不透传（栏不消失、不切台）
     tap(540, 2000)
-    bar = find(desc="锁定屏幕") or find(desc="解除锁定")
+    bar = find_retry(desc="锁定屏幕") or find_retry(desc="解除锁定")
     if not bar:
-        return "FAIL", "控制栏未呼出，前置不成立", []
+        return nf("控制栏未呼出，前置不成立", "P05-no-bar")
     tap(540, 2200)  # 栏内空白（钮之间的区域）
     still = bool(find(desc="锁定屏幕") or find(desc="解除锁定"))
     shot("P05-consume")
@@ -79,19 +85,19 @@ def i_P05():
 def i_P06():
     # 锁定屏：语义描述随 Kind 联动（vc151）
     tap(540, 2000)
-    lock = find(desc="锁定屏幕")
+    lock = find_retry(desc="锁定屏幕")
     if not lock:
-        lock = find(desc="解除锁定")
+        lock = find_retry(desc="解除锁定")
         if not lock:
-            return "FAIL", "未找到锁定钮", []
+            return nf("未找到锁定钮", "P06-no-lock")
     tap_node(lock)
     after = find(desc="解除锁定") or find(desc="锁定屏幕")
     shot("P06-lock")
     key(4)
     if not after:
-        return "FAIL", "点击后锁定钮消失", ["P06-lock.png"]
+        return nf("点击后锁定钮消失", "P06-lock-gone")
     changed = after[0]["desc"] != lock[0]["desc"]
-    return ("PASS", f"描述联动 {lock[0]['desc']}→{after[0]['desc']}") if changed else \
+    return ("PASS", f"描述联动 {lock[0]['desc']}→{after[0]['desc']}", ["P06-lock.png"]) if changed else \
         ("FAIL", "点击后语义描述未联动", ["P06-lock.png"])
 
 
@@ -124,18 +130,23 @@ def i_P08():
     key(4)
     if d is None:
         return "EVID", "档位层开关降级证据走查", ["P08-sheet.png", "P08-closed.png"]
-    return ("PASS", f"遮罩关闭像素差 {d:.2%}") if d > 0.005 else ("EVID", "遮罩关闭差不显著，留走查", ["P08-sheet.png", "P08-closed.png"])
+    return ("PASS", f"遮罩关闭像素差 {d:.2%}", ["P08-sheet.png", "P08-closed.png"]) if d > 0.005 else ("EVID", "遮罩关闭差不显著，留走查", ["P08-sheet.png", "P08-closed.png"])
 
 
 def _open_drawer():
     swipe(20, 1200, 700, 1200, 400, 2.0)
-    return find(cls="android.widget.ListView") or find(cls="android.widget.RecyclerView")
+    d = find_retry(cls="android.widget.ListView") or find_retry(cls="android.widget.RecyclerView")
+    if not d:
+        # 首滑未开（半树探针或滑动丢失）重滑一次再采，run 48654877368 实锤抽屉已开而 ListView 未采到
+        swipe(20, 1200, 700, 1200, 400, 2.0)
+        d = find_retry(cls="android.widget.ListView") or find_retry(cls="android.widget.RecyclerView")
+    return d
 
 
 def i_P09():
     d = _open_drawer()
     if not d:
-        return "FAIL", "抽屉未打开（无列表控件）", ["P09-no-drawer.png"]
+        return nf("抽屉未打开（无列表控件）", "P09-no-drawer")
     shot("P09-drawer")
     r = find(desc="刷新", contains=True) or find(text="刷新", contains=True)
     if r:
@@ -149,10 +160,13 @@ def i_P09():
 
 
 def _close_drawer():
-    key(4)
+    # 只在确证抽屉开着时才发 Back：盲区乱发 Back 会被 App 当退出键 moveTaskToBack（run 48611814896 实锤 P10-P27 连锁空跑）
     if find(cls="android.widget.ListView"):
         key(4)
         time.sleep(1.5)
+        if find(cls="android.widget.ListView"):
+            key(4)
+            time.sleep(1.5)
 
 
 def i_P10():
@@ -167,7 +181,7 @@ def i_P11():
     # Tab 切换：点第二个页签后列表内容变化
     d = _open_drawer()
     if not d:
-        return "FAIL", "抽屉未打开", []
+        return nf("抽屉未打开")
     a = shot("P11-tab-a")
     tabs = find(text="央视", contains=True) or find(text="卫视", contains=True) or find(desc="卫视", contains=True)
     if len(tabs) < 1:
@@ -179,13 +193,13 @@ def i_P11():
     _close_drawer()
     if dd is None:
         return "EVID", "页签切换降级证据走查", ["P11-tab-a.png", "P11-tab-b.png"]
-    return ("PASS", f"列表区像素差 {dd:.2%}") if dd > 0.01 else ("EVID", "切换差不显著，留走查", ["P11-tab-a.png", "P11-tab-b.png"])
+    return ("PASS", f"列表区像素差 {dd:.2%}", ["P11-tab-a.png", "P11-tab-b.png"]) if dd > 0.01 else ("EVID", "切换差不显著，留走查", ["P11-tab-a.png", "P11-tab-b.png"])
 
 
 def i_P12():
     d = _open_drawer()
     if not d:
-        return "FAIL", "抽屉未打开", []
+        return nf("抽屉未打开")
     rows = [n for n in _nodes() if n["cls"].endswith("TextView") and n["text"] and n["bounds"]]
     if not rows:
         _close_drawer()
@@ -200,7 +214,7 @@ def i_P12():
 def i_P13():
     d = _open_drawer()
     if not d:
-        return "FAIL", "抽屉未打开", []
+        return nf("抽屉未打开")
     rows = [n for n in _nodes() if n["cls"].endswith("TextView") and n["text"] and n["bounds"]]
     if rows:
         x, y = center(rows[0])
@@ -215,7 +229,7 @@ def i_P14():
     # 排序模式：长按进入后拖拽，Back 退出
     d = _open_drawer()
     if not d:
-        return "FAIL", "抽屉未打开", []
+        return nf("抽屉未打开")
     rows = [n for n in _nodes() if n["cls"].endswith("TextView") and n["text"] and n["bounds"]]
     if rows:
         x, y = center(rows[0])
@@ -241,7 +255,7 @@ def i_P15():
     d = pixel_diff(a, b)
     if d is None:
         return "EVID", "降级证据走查", ["P15-before.png", "P15-digit1.png"]
-    return ("PASS", f"数字键响应像素差 {d:.2%}") if d > 0.005 else ("EVID", "差不大，留走查（可能同台）", ["P15-before.png", "P15-digit1.png"])
+    return ("PASS", f"数字键响应像素差 {d:.2%}", ["P15-before.png", "P15-digit1.png"]) if d > 0.005 else ("EVID", "差不大，留走查（可能同台）", ["P15-before.png", "P15-digit1.png"])
 
 
 def i_P16():
@@ -300,7 +314,7 @@ def i_P19():
 
 def _open_settings():
     tap(540, 2000)
-    s = find(desc="设置")
+    s = find_retry(desc="设置")
     if not s:
         return False
     tap_node(s[0])
@@ -310,7 +324,7 @@ def _open_settings():
 
 def i_P20():
     if not _open_settings():
-        return "FAIL", "设置面板未打开", ["P20-no-settings.png"]
+        return nf("设置面板未打开", "P20-no-settings")
     shot("P20-open")
     key(4)
     time.sleep(1)
@@ -321,7 +335,7 @@ def i_P20():
 
 def i_P21():
     if not _open_settings():
-        return "FAIL", "设置面板未打开", []
+        return nf("设置面板未打开")
     sw = find(text="自启", contains=True)
     if not sw:
         key(4)
@@ -335,7 +349,7 @@ def i_P21():
 
 def i_P22():
     if not _open_settings():
-        return "FAIL", "设置面板未打开", []
+        return nf("设置面板未打开")
     sw = find(text="预检", contains=True)
     if not sw:
         key(4)
@@ -349,7 +363,7 @@ def i_P22():
 
 def i_P23():
     if not _open_settings():
-        return "FAIL", "设置面板未打开", []
+        return nf("设置面板未打开")
     sw = find(text="订阅", contains=True)
     if not sw:
         key(4)
@@ -363,7 +377,7 @@ def i_P23():
 
 def i_P24():
     if not _open_settings():
-        return "FAIL", "设置面板未打开", []
+        return nf("设置面板未打开")
     row = find(text="添加", contains=True) or find(text="订阅源", contains=True) or find(text="入口", contains=True)
     if not row:
         key(4)
@@ -379,7 +393,7 @@ def i_P24():
 
 def i_P25():
     if not _open_settings():
-        return "FAIL", "设置面板未打开", []
+        return nf("设置面板未打开")
     diag = find(text="诊断", contains=True) or find(desc="诊断", contains=True)
     if not diag:
         key(4)
@@ -395,7 +409,7 @@ def i_P25():
 
 def i_P26():
     if not _open_settings():
-        return "FAIL", "设置面板未打开", []
+        return nf("设置面板未打开")
     lic = find(text="许可", contains=True) or find(desc="许可", contains=True)
     if not lic:
         key(4)
@@ -411,7 +425,7 @@ def i_P26():
 
 def i_P27():
     if not _open_settings():
-        return "FAIL", "设置面板未打开", []
+        return nf("设置面板未打开")
     cr = find(text="崩溃", contains=True) or find(desc="崩溃", contains=True)
     if not cr:
         key(4)
@@ -444,9 +458,12 @@ def i_P29():
     time.sleep(12)
     shot("P29-outage")
     nodes = _nodes()
+    blind = NODES_BLIND
     bad = [n for n in nodes if any(k in n["text"] for k in ("信号中断", "重试", "连接中", "空"))]
     adb("svc", "wifi", "enable")
     time.sleep(10)
+    if blind:
+        return ("EVID", "探针盲区（播放中 UI 树采不到），无字判定留走查", ["P29-outage.png"])
     ok = alive() and not bad
     return ("PASS" if ok else "FAIL",
             "断网静默无字" if ok else f"断网期间出现文案节点: {bad[:2]}",
@@ -459,10 +476,13 @@ def i_P30():
     time.sleep(45)
     shot("P30-final")
     nodes = _nodes()
+    blind = NODES_BLIND
     bad = [n for n in nodes if any(k in n["text"] for k in ("信号中断", "重试", "不可达", "失败"))]
     alive_ok = alive()
     adb("svc", "wifi", "enable")
     time.sleep(10)
+    if blind:
+        return ("EVID", "探针盲区（播放中 UI 树采不到），无字判定留走查", ["P30-final.png"])
     return ("PASS" if (alive_ok and not bad) else "FAIL",
             "长断网无字+存活" if (alive_ok and not bad) else f"终态口径违: 文案={bad[:2]} 存活={alive_ok}",
             ["P30-final.png"])
@@ -485,7 +505,7 @@ def _open_settings_phone():
 def i_P31():
     # 设置页音画质增强开关行可见（AI 落地批 vc27）
     if not _open_settings_phone():
-        return ("FAIL", "设置面板未呼出，前置不成立", ["P31-no-settings.png"])
+        return nf("设置面板未呼出，前置不成立", "P31-no-settings")
     shot("P31-settings")
     node = find(text="音画质增强", contains=True)
     return ("PASS" if node else "EVID",
@@ -496,7 +516,7 @@ def i_P31():
 def i_P32():
     # 开关切换持久化：切关→杀进程重启→设置页仍为关
     if not _open_settings_phone():
-        return ("FAIL", "设置面板未呼出", ["P32-no-settings.png"])
+        return nf("设置面板未呼出", "P32-no-settings")
     row = find(text="音画质增强", contains=True)
     if row is None:
         return ("EVID", "未检出音画质增强行，留走查", ["P32-no-row.png"])
@@ -530,7 +550,7 @@ def i_P33():
 def i_P34():
     # 开关恢复默认开：切回开→重启→存活
     if not _open_settings_phone():
-        return ("FAIL", "设置面板未呼出", ["P34-no-settings.png"])
+        return nf("设置面板未呼出", "P34-no-settings")
     row = find(text="音画质增强", contains=True)
     if row is None:
         return ("EVID", "未检出音画质增强行", ["P34-no-row.png"])

@@ -61,6 +61,9 @@ public partial class MainActivity : Activity
     private readonly TaoLive.Session.NetGuard _netGuard = new();
     private readonly Handler _main = new(Looper.MainLooper!);
     private bool _onPlayerPage;
+    private bool _surfaceAttachConfirmed; // 挂面守卫：本台输出面已确认出画（帧节拍/首帧沿置真，换台/换面清零）
+    private long _surfaceGuardSinceMs = System.Environment.TickCount64; // 挂面守卫：起算时刻（换台/换面重置，满窗未见出画即补挂）
+    private int _attachTriesStateEdge, _attachTriesShowPlayer, _attachTriesTexture; // 挂面守卫取证：三挂面沿尝试计数（与手机同口径）
     private bool _listOpen; // vc53 抽屉口径：抽屉开着=列表键位，画面在面板下继续
     private int _currentIndex;
     private string _digits = "";
@@ -204,6 +207,14 @@ public partial class MainActivity : Activity
         // WiFi 辅路套接字显式绑 WiFi 网，两条物理通道一起拉流；进程级一份，守卫泵喂水位账
         _wifiAssist = new WifiAssist(() => _manager.Current?.CurrentSource,
             SharedSegmentLibrary.Shared);   // 进程级共享库：主画面取水、三备进水、WiFi 辅路进水同吃一本账
+        // 双网抢水端壳钩子（老板 12-10 深夜口述令 12「电视端双网常驻」）：三备池 net1 路接 WiFi
+        // 绑定抓取器（以太走默认路由做主网，WiFi 做第二网），常驻放行不受 7 秒闸限（TV 无 CellularAssist）。
+        // 票种源 net1 无第二取票口不起路（令 7 防盗链绑 IP，池侧口径）。
+        TaoLive.Session.Standby.StandbyNetworkHooks.Provider = () => new TaoLive.Session.Standby.StandbyNetworkHooks
+        {
+            SecondNetFetcherFactory = _ => WifiAssist.CreateBoundFetcher().Fetcher,
+            SecondNetAllowed = _ => WifiAssist.WifiNetworkOnline,
+        };
         // 日志瘦身令 2026-12-06：换台耗时埋点撤线（正常流水不落账）
         _subEnabled = _prefs.GetBoolean("sub_enabled", true); // 默认开令 2026-12-04 重申：与手机端一比一
         // 引擎装配（电视版 AI 落地批 2026-12-04，老板令「电视版Ai版落地，功能全面对齐手机端」）：
@@ -227,12 +238,14 @@ public partial class MainActivity : Activity
             _prefs.GetInt("adv_live_lag_sec", AdvancedTuning.DefaultLiveLagSec), // 落后目标旋钮（老板令 2026-11-16）
             _prefs.GetInt("adv_failover_cap", AdvancedTuning.DefaultFailoverCapPerMin), // 防快切闸第 7 旋钮（老板 2026-11-17 拍板接通）
             _prefs.GetInt("adv_starve_probe_s", AdvancedTuning.DefaultStarveProbeSec), // 统一发令处饥饿阈值（老板 2026-12-02 拍板加旋钮）
-            _prefs.GetInt("adv_starve_preheat_s", AdvancedTuning.DefaultStarvePreheatSec));
+            _prefs.GetInt("adv_starve_preheat_s", AdvancedTuning.DefaultStarvePreheatSec),
+            _prefs.GetInt("adv_state_loop_ms", AdvancedTuning.DefaultStateLoopTickMs), // 状态循环两判据读档（老板 12-11 令「有旋钮的必须用旋钮值」；装载推进线已按令摘除）
+            _prefs.GetInt("adv_heal_ms", (int)AdvancedTuning.DefaultDrawnNoFrameHealMs));
         AdvancedTuning.ApplyBuffer( // 缓冲三档读档（老板令 2026-12-01）：起播/播放中/上限接进内核
             _prefs.GetInt("adv_buf_start_ms", (int)AdvancedTuning.DefaultStartWatermarkMs),
             _prefs.GetInt("adv_buf_ongoing_ms", (int)AdvancedTuning.DefaultOngoingWatermarkMs),
             _prefs.GetInt("adv_buf_max_ms", (int)AdvancedTuning.DefaultMaxBufferMs));
-        PushTuningToRuntime(); // 旋钮下发 L3（老板 2026-12-02 令「没接线的全部接线」）：防快切闸/弱灌线/饥饿阈值
+        PushTuningToRuntime(); // 旋钮下发 L3（老板 2026-12-02 令「没接线的全部接线」）：防快切闸/弱灌线/饥饿阈值/状态循环两判据
         CrashNet.Install(); // 未捕获异常先落日志再放行（崩溃日志页可查可清）
 
         // 真机反馈批#15：进程级壳引用先立（内核/会话回调经它路由到当前实例）
@@ -380,6 +393,10 @@ public partial class MainActivity : Activity
             {
                 if (_manager.Current is not { } c || !ReferenceEquals(c.Kernel, kernel)) return;
                 _gateDot = GateDotState.Opened;
+                _surfaceAttachConfirmed = true; // 挂面守卫：首帧真渲染=输出面在班实锤（12-11 令与手机同口径）
+                // 出画稳定窗（老板 2026-12-11 令「出画必须稳」，与手机同口径）：首帧起 5 秒冻结爬升——
+                // 升档=硬解重配置卡画面。窗内画面先稳，画质晚几秒到位；降档兆头照判不受冻结影响
+                _smartBitrate?.FreezeRamp(5_000, System.Environment.TickCount64);
             });
             kernel.ErrorOccurred += (_, _) => _main.Post(() =>
             {
@@ -424,6 +441,7 @@ public partial class MainActivity : Activity
                     return;
                 }
                 _lastVideoFrameAtMs = System.Environment.TickCount64; // #75 音画同出兜底：视频帧活着，账随帧走
+                _surfaceAttachConfirmed = true; // 挂面守卫：帧节拍在跳=输出面在班实锤（帧回调只认当前会话内核；12-11 令与手机同口径）
                 pulse.Record(atUtc);
                 // 实测帧率滑窗（老板 12-04 令「不要码率 要帧率FPS」，电视端同步手机）：2 秒窗实测出帧率。
                 // 12-04 真机实锤（老板点破）：账必须数内核全量出帧（每帧自增），不能数本事件 10Hz 节流拍——
@@ -810,6 +828,13 @@ public partial class MainActivity : Activity
         e.Session.WeakFillDetected += _weakFillRelay;
         if (e.Session != _manager.Current) return;
         if (e.State == PlaybackState.Playing) _backupPrefill?.Dispose(); // 灌水版：当前源出画即停灌水（与 Phone 包7 同步）
+        // 出音不出画根治（12-11 老板令拍板，手机 vc11 同口径移植）：换台入口异步建会话（400ms 防抖+串行闸），
+        // 壳层 ShowPlayer/OnTextureAvailable 两个挂面点都抢在会话存在之前挂空——新内核装载时
+        // _surfaceHandle=0，纯音频渲染零帧，遮罩永挂。补挂点收口到状态沿：当前会话每次迁移
+        // 都补挂一次（幂等，重复 SetVideoSurface 无害），会话一存在面就到位，
+        // 先于装载则装载直接带上，后于装载则对在播播放器补挂即出画。
+        AttachSurfaceIfShown();
+        _attachTriesStateEdge++; // 挂面守卫取证：状态沿挂面尝试计数
         if (e.State == PlaybackState.Failed)
         {
             // 全量审核 2026-12-08（老板令「假性全线路不可达」）：打点从失败沿挪到终态沿——
@@ -1362,6 +1387,7 @@ public partial class MainActivity : Activity
         _listPage.Visibility = ViewStates.Gone;
         _playerPage.Visibility = ViewStates.Visible;
         _onPlayerPage = true;
+        _attachTriesShowPlayer++; // 挂面守卫取证：显面沿挂面尝试计数
         EnsureWatchdog();
         EnsureWaterPump(); // vc85 水位跟手令：1 秒独立秒泵（抽屉开着才刷数字）
         // 播放页已就绪而 Surface 就绪（返回再进场景）：补挂输出面
@@ -1715,6 +1741,9 @@ public partial class MainActivity : Activity
         var ch = _channels[_currentIndex];
         WatchSeal(); // 观看时长记账（刀三）：换台即封上一段账（账本口径=真实观看时长）
         _lastVideoFrameAtMs = System.Environment.TickCount64; // #75：换台即续账，防旧台陈帧误触只出声兜底
+        _surfaceAttachConfirmed = false; // 挂面守卫：换台清出画确认账，新台未见出画前守卫在班
+        _surfaceGuardSinceMs = System.Environment.TickCount64;
+        _attachTriesStateEdge = 0; _attachTriesShowPlayer = 0; _attachTriesTexture = 0; // 挂面守卫取证：换台重新计数
         _stallRebuildCount = 0;
         _videoW = 0; _videoH = 0; // 换台清视频宽高账（老板 2026-12-02 令）：新台探得前回落 16:9
         _gateDot = GateDotState.Accumulating; // 换台圆点回灰（攒流中），首帧到沿变绿
@@ -1920,6 +1949,7 @@ public partial class MainActivity : Activity
     {
         _textureSurface?.Release();
         _textureSurface = new Surface(texture);
+        _attachTriesTexture++; // 挂面守卫取证：纹理沿挂面尝试计数
         AttachSurfaceIfShown();
     }
 
@@ -2055,6 +2085,24 @@ public partial class MainActivity : Activity
     /// ②遮罩挂起期（出画倒计时中）同样值守——音频先出视频死时立刻走递进，不再干等安全网掀盖露黑；
     /// ③计数只认用户换台与帧恢复归零（Buffering 过渡清账缺陷已修），2 次重建→切线路→线路走完强制进换源队列，
     ///   备源耗尽即全线路不可达终态（空态文案接管），全程递进不原地打转。</summary>
+    /// <summary>挂面守卫（12-11 老板令拍板，手机 2026-12-09 反馈批同口径，3 秒泵节拍内调）：
+    /// 会话在播、输出面在手、人在播放页，起播满 10 秒仍未见出画（帧节拍/首帧沿均未确认）→ 补挂输出面。
+    /// 根因=挂面沿丢失（ShowPlayer/OnTextureAvailable 抢在会话存在之前挂空后无人补，12-10 查实）。
+    /// 补挂幂等（AttachSurface 重复调无害），自愈+台账落账双收；补挂后重新起算，仍未出画 10 秒后再补，不连发；
+    /// 真零帧断供仍交只出声兜底递进，本守卫不掺和。</summary>
+    private void PumpSurfaceGuard()
+    {
+        if (_surfaceAttachConfirmed) return;
+        if (!_onPlayerPage || _textureSurface is null) return;
+        if (_manager.Current is not { } cur
+            || cur.State is not (PlaybackState.Playing or PlaybackState.Buffering)
+            || cur.CurrentChannel is null) return;
+        if (System.Environment.TickCount64 - _surfaceGuardSinceMs < 10_000) return;
+        _surfaceGuardSinceMs = System.Environment.TickCount64;
+        CrashNet.Record($"[挂面守卫] 起播未见出画，补挂输出面（出音不出画自愈）台={cur.CurrentChannel?.Name} 会话={cur.State} 挂面沿计数 状态沿={_attachTriesStateEdge} 显面={_attachTriesShowPlayer} 纹理={_attachTriesTexture}");
+        AttachSurfaceIfShown();
+    }
+
     private void PumpAudioOnlyGuard()
     {
         if (_manager.Current is not { } cur
@@ -2120,14 +2168,7 @@ public partial class MainActivity : Activity
         var sp = new Android.Text.SpannableString($"● {q}  {body}");
         sp.SetSpan(new Android.Text.Style.ForegroundColorSpan(Android.Graphics.Color.ParseColor(GateDotColor())),
             0, 1, Android.Text.SpanTypes.ExclusiveInclusive);
-        // 画质小字：圆点后 q 段缩号降灰（主行字号不动，只加画质）
-        int qStart = 2, qLen = q.Length;
-        if (qLen > 0)
-        {
-            sp.SetSpan(new Android.Text.Style.RelativeSizeSpan(0.72f), qStart, qStart + qLen, Android.Text.SpanTypes.ExclusiveInclusive);
-            sp.SetSpan(new Android.Text.Style.ForegroundColorSpan(Android.Graphics.Color.ParseColor("#9FB3C0")),
-                qStart, qStart + qLen, Android.Text.SpanTypes.ExclusiveInclusive);
-        }
+        // 画质小字（2026-12-10 老板令：色号字号全部对齐水位行——不再降灰、不再缩号，跟水位文字同色同大）
         return sp;
     }
 
@@ -2149,8 +2190,8 @@ public partial class MainActivity : Activity
             // 2 秒滑窗有账用实测账；实测未成形（起播头几秒）才用解码器自报值过渡
             float fps = _measuredFps > 0 ? _measuredFps : (srcFps ?? 0f);
             if (w <= 0 && fps <= 0) return "—";
-            // 2026-12-05 老板令改口径：长边超 1080 用 K 制（长边÷1000 一位小数、整去 .0，1580→1.6K）；
-            // 长边 ≤1080 仍按短边 P 制（888P/720P/1080P）（电视端同步手机）
+            // 2026-12-10 老板令改口径：K 制按短边定档（1080→1K、1440→2K、2160→4K、4320→8K）；
+            // 短边 <1080 仍按 P 制（888P/720P）（电视端同步手机）
             string res = w > 0 ? ResLabel(Math.Max(w, h), Math.Min(w, h)) : "";
             string fr = fps > 0 ? ((int)Math.Round(fps)).ToString(System.Globalization.CultureInfo.InvariantCulture) + "FPS" : "";
             string core = res.Length == 0 ? fr : (fr.Length == 0 ? res : $"{res}·{fr}");
@@ -2159,11 +2200,15 @@ public partial class MainActivity : Activity
         catch { return "—"; }
     }
 
-    /// <summary>分辨率档标签（2026-12-05 老板令改口径：长边 &gt;1080 用 K 制=长边÷1000 一位小数、
-    /// 四舍五入整除去 .0（1580→1.6K、2160→2.2K、4320→4.3K、2000→2K，3840→3.8K 不取整）；
-    /// 长边 ≤1080 仍按短边 P 制（888P/720P/1080P，1080 本身不显 1.08K）。</summary>
+    /// <summary>分辨率档标签（2026-12-10 老板令改口径：K 制按短边定档、与 Win 端对齐——
+    /// 1080→1K、1440→2K、2160→4K、4320→8K；短边 &lt;1080 仍按 P 制，1080 本身不显 1.08K）。
+    /// 旧口径（12-05 长边÷1000，1920→1.9K）已废——1080p 误标 1.9K 即此根因。</summary>
     private static string ResLabel(int longSide, int shortSide)
-        => longSide > 1080 ? (longSide / 1000.0).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "K" : $"{shortSide}P";
+        => shortSide >= 4320 ? "8K"
+         : shortSide >= 2160 ? "4K"
+         : shortSide >= 1440 ? "2K"
+         : shortSide >= 1080 ? "1K"
+         : $"{shortSide}P";
 
     private string _lastEpgClock = "";  // 上一拍节目单条画面时刻：读数不可靠期间保持显示（老板令 2026-11-17 EPG 播放页联动）
     private string? _epgNowTitle;       // 当前节目名：null=官方缺表降级（节目单条只显画面时刻）
@@ -2492,6 +2537,7 @@ public partial class MainActivity : Activity
                 if (_watchdogStopped) return; // OnDestroy 后停泵（闪退镜黄⑦）：不泄漏 Activity
                 // 抽屉开着画面也在播：自救泵跟会话走，不跟面板键位走（vc53 画面常驻口径）
                 PumpAudioOnlyGuard(); // #75 音画同出兜底：播放中 5 秒零视频帧即介入（内核 READY 态看门狗覆盖不到）
+                PumpSurfaceGuard(); // 挂面守卫（12-11 老板令拍板，手机 2026-12-09 反馈批同口径）：起播满窗未见出画即补挂输出面
                 PumpBitrateCap(); // 画质档位（接线4）：换源对账+智能档信号喂账（3 秒拍同口径）
                 PumpWifiAssist(); // 双通道竞速（老板 2026-12-03 拍板）：WiFi 辅路按水位档出手/退下
                 Pump();

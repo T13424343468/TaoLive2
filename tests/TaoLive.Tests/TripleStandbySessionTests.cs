@@ -56,10 +56,23 @@ public class TripleStandbySessionTests
                 Interlocked.Increment(ref ManifestHits);
                 var body = WaterlessPrefixes.Any(raw.StartsWith)
                     ? "#EXTM3U\n#EXT-X-TARGETDURATION:4\n"
+                    : GrowingManifest ? GrowingManifestBody()
                     : "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4.0,\nseg.ts\n";
                 return Task.FromResult(System.Text.Encoding.UTF8.GetBytes(body));
             }
             return Task.FromResult(new byte[] { 1, 2, 3 });
+        }
+
+        /// <summary>动态清单：每次刷新追加新段（累积最近 3 段防追边重置）——模拟水位持续在涨的真活源。</summary>
+        public bool GrowingManifest;
+        private int _manifestSeq;
+        private string GrowingManifestBody()
+        {
+            var seq = Interlocked.Increment(ref _manifestSeq);
+            var sb = new System.Text.StringBuilder("#EXTM3U\n#EXT-X-TARGETDURATION:4\n");
+            for (var i = Math.Max(1, seq - 2); i <= seq; i++)
+                sb.Append($"#EXTINF:4.0,\nseg{i}.ts\n");
+            return sb.ToString();
         }
     }
 
@@ -560,6 +573,97 @@ public class TripleStandbySessionTests
         Assert.Equal(2, winners[1].Source.SourceId);                // 后续就绪路照常上岗
     }
 
+    // ============ 19'. 竞速水位账判活（12-11 老板令「状态+循环判定」「等就是白等」） ============
+
+    [Fact]
+    public async Task 竞速全池零水增长_观察窗提前判死不等满封顶()
+    {
+        var fetcher = new ScriptedFetcher();
+        // 封顶 10 秒远未到；观察窗 200ms（帧停自愈线旋钮注入）、拍间隔 50ms——
+        // 全池零水增长应在观察窗内提前报超时，而不是干等 10 秒封顶
+        var pool = new L3TripleStandbyPool([Src(1, "a.example")], [], 3,
+            _ => fetcher.Delegate,
+            options: new L3StandbyWaterOptions
+            {
+                PollIntervalMs = 50,
+                ReadyWaterMs = 1_200,
+                RaceTimeout = TimeSpan.FromSeconds(10),
+                StateLoopTickMs = 50,
+                DrawnNoFrameHealMs = 200,
+            });
+        fetcher.WaterlessPrefixes.Add("http://a.example/");   // 断水：无水无就绪，全池零增长
+        var timedOut = false;
+        pool.RaceTimedOut += (_, _) => timedOut = true;
+
+        await pool.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => timedOut, 3000);
+
+        Assert.True(timedOut);   // 提前判死：远小于 10 秒封顶即报（旧口径一次性干等满窗）
+    }
+
+    [Fact]
+    public async Task 竞速水位在涨_不提前判死_封顶收口()
+    {
+        var fetcher = new ScriptedFetcher();
+        // 就绪线抬高到永远够不着：水位持续在涨（真活）但永不就绪、冠军不宣布——
+        // 水位账判活不得误报，只吃竞速超时封顶（1 秒）
+        fetcher.GrowingManifest = true;
+        var pool = new L3TripleStandbyPool([Src(1, "a.example")], [], 3,
+            _ => fetcher.Delegate,
+            options: new L3StandbyWaterOptions
+            {
+                PollIntervalMs = 50,
+                ReadyWaterMs = 500_000,
+                RaceTimeout = TimeSpan.FromSeconds(1),
+                StateLoopTickMs = 50,
+                DrawnNoFrameHealMs = 200,
+            });
+        var timedOutAt = (DateTime.MinValue, false);
+        pool.RaceTimedOut += (_, _) => timedOutAt = (DateTime.UtcNow, true);
+
+        var start = DateTime.UtcNow;
+        await pool.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => timedOutAt.Item2, 5000);
+
+        Assert.True(timedOutAt.Item2);
+        var elapsed = timedOutAt.Item1 - start;
+        Assert.True(elapsed.TotalMilliseconds >= 600,
+            $"水位在涨不得提前判死：实际 {elapsed.TotalMilliseconds}ms（观察窗 200ms 若误判会更早）");   // 封顶收口而非观察窗判死
+    }
+
+    [Fact]
+    public async Task 竞速全员就绪无可涨账_只吃封顶不吃观察窗()
+    {
+        var fetcher = new ScriptedFetcher();
+        // 水到就绪线即停涨（全员就绪后无可涨账）：冠军宣布后竞速已定，
+        // 剩余问题交会话帧账——池看护不得拿水位观察窗误杀，只吃封顶（1 秒）
+        var pool = new L3TripleStandbyPool([Src(1, "a.example")], [], 3,
+            _ => fetcher.Delegate,
+            options: new L3StandbyWaterOptions
+            {
+                PollIntervalMs = 50,
+                ReadyWaterMs = 1_200,
+                RaceTimeout = TimeSpan.FromSeconds(1),
+                StateLoopTickMs = 50,
+                DrawnNoFrameHealMs = 200,
+            });
+        var winnerFired = false;
+        var timedOutAt = (DateTime.MinValue, false);
+        pool.WinnerReady += (_, _) => winnerFired = true;
+        pool.RaceTimedOut += (_, _) => timedOutAt = (DateTime.UtcNow, true);
+
+        var start = DateTime.UtcNow;
+        await pool.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => winnerFired, 3000);
+        await WaitUntilAsync(() => timedOutAt.Item2, 5000);
+
+        Assert.True(winnerFired);
+        Assert.True(timedOutAt.Item2);
+        var elapsed = timedOutAt.Item1 - start;
+        Assert.True(elapsed.TotalMilliseconds >= 600,
+            $"全员就绪只吃封顶：实际 {elapsed.TotalMilliseconds}ms（观察窗 200ms 若误杀会更早）");
+    }
+
     [Fact]
     public async Task 竞速超时判据_冠军宣布未确认装载照报超时()
     {
@@ -723,5 +827,150 @@ public class TripleStandbySessionTests
         await WaitUntilAsync(() => kernel.LoadCount >= 2);
 
         Assert.Equal(0, session.BufferedStockMs);                       // 换屏沿清账（旧缺陷：旧源 9 秒假读数一直挂到新源首个读数沿）
+    }
+
+    // ============ 23. 双网抢水（老板 12-10 深夜口述令 1/3/4/6/11/12） ============
+
+    /// <summary>双网钩子：第二网抓取器与放行闸可编程（测试注入）。</summary>
+    private sealed class FakeHooks
+    {
+        public bool Allowed = true;
+        public Func<long?, bool> SecondNetAllowed { get; set; } = _ => true;
+        public List<int> Net1Fetches = [];
+
+        public L3Session.Standby.StandbyNetworkHooks ToHooks() => new()
+        {
+            SecondNetFetcherFactory = _ => { lock (Net1Fetches) Net1Fetches.Add(1); return FetcherOf("net1"); },
+            SecondNetAllowed = water => Allowed && SecondNetAllowed(water),
+        };
+    }
+
+    private static L3SegmentFetcher FetcherOf(string tag) => (url, headers, ct) =>
+        Task.FromResult(System.Text.Encoding.UTF8.GetBytes(
+            "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4.0,\nseg.ts\n")) is { } body
+            ? Task.FromResult(System.Text.Encoding.UTF8.GetBytes(
+                "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4.0,\nseg.ts\n"))
+            : throw new InvalidOperationException();
+
+    [Fact]
+    public async Task 双网钩子_两源四路_每源主网第二网各一路()
+    {
+        // 令 1/3「单源=2 路，多源=源数×2」：双网放行时 2 源 4 路（net0+net1 同源成对）
+        var kernel = new Playback.FakeKernel();
+        var sources = new FakeSourceService { Rows = [Src(1, "a.example"), Src(2, "b.example")] };
+        var fetcher = new ScriptedFetcher();
+        var hooks = new FakeHooks();
+        var session = new L3PlaybackSession(1, kernel, sources, new FakeWatchStats(), TimeProvider.System,
+            fetcherFactory: _ => fetcher.Delegate, standbyOptions: FastOptions(), networkHooks: hooks.ToHooks());
+        await session.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => kernel.LoadCount >= 1 && session.State == PlaybackState.Playing);
+
+        Assert.NotNull(session.Pool);
+        Assert.True(session.Pool!.SecondNetActive);
+        Assert.Equal(4, session.Pool.Routes.Count);                     // 2 源 × 2 网 = 4 路
+        foreach (var group in session.Pool.Routes.GroupBy(r => r.Source.SourceId))
+            Assert.Equal([0, 1], group.Select(r => r.NetworkIndex).OrderBy(i => i));   // 同源两路各挂各的网
+    }
+
+    [Fact]
+    public async Task 指定源_双网钩子_池内只放点名源两路()
+    {
+        // 老板 12-11 令「所有源都应该是双网，取决于旋钮」：点名命中 → 建池只放点名源，
+        // net0/net1 各一路（cap=min(1×2,6)=2），不把别的源抬上来（尊重点名语义，断流不漂移）
+        var kernel = new Playback.FakeKernel();
+        var sources = new FakeSourceService { Rows = [Src(1, "a.example"), Src(2, "b.example"), Src(3, "c.example")] };
+        var fetcher = new ScriptedFetcher();
+        var hooks = new FakeHooks();
+        var session = new L3PlaybackSession(1, kernel, sources, new FakeWatchStats(), TimeProvider.System,
+            fetcherFactory: _ => fetcher.Delegate, standbyOptions: FastOptions(), networkHooks: hooks.ToHooks());
+        await session.StartAsync(CancellationToken.None, "http://c.example/live.m3u8");   // 点名第 3 路
+        await WaitUntilAsync(() => kernel.LoadCount >= 1 && session.State == PlaybackState.Playing);
+
+        Assert.NotNull(session.Pool);
+        Assert.Equal(2, session.Pool!.Routes.Count);                    // 点名源 ×2 网
+        Assert.All(session.Pool.Routes, r => Assert.Equal(3, r.Source.SourceId));
+        Assert.Equal([0, 1], session.Pool.Routes.Select(r => r.NetworkIndex).OrderBy(i => i));
+    }
+
+    [Fact]
+    public async Task 第二网闸沿_收闸弃装net1路_放行补装()
+    {
+        // 令 11/12：SetSecondNetAllowed 闸沿进退——收闸弃装全部 net1 路（net0 不动），放行补装（幂等）
+        var fetcher = new ScriptedFetcher();
+        var options = FastOptions();
+        options.SecondNetFetcherFactory = _ => fetcher.Delegate;
+        options.SecondNetAllowed = _ => false;                          // 初始收闸
+        var pool = new L3TripleStandbyPool([Src(1, "a.example"), Src(2, "b.example")], [], 6,
+            _ => fetcher.Delegate, options: options);
+        await pool.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => pool.Routes.Count >= 2);
+        Assert.False(pool.SecondNetActive);
+        Assert.Equal(2, pool.Routes.Count);                             // 单网口径：2 路
+
+        pool.SetSecondNetAllowed(true);                                 // 放行：补装 net1
+        await WaitUntilAsync(() => pool.Routes.Count >= 4);
+        Assert.Equal(4, pool.Routes.Count);
+        pool.SetSecondNetAllowed(true);                                 // 幂等：不动
+        Assert.Equal(4, pool.Routes.Count);
+
+        pool.SetSecondNetAllowed(false);                                // 收闸：net1 全弃装
+        await WaitUntilAsync(() => pool.Routes.Count == 2);
+        Assert.All(pool.Routes, r => Assert.Equal(0, r.NetworkIndex));  // 只剩 net0 路
+    }
+
+    [Fact]
+    public async Task 备路掉线_先同源同网静默重连_超封顶再晋升()
+    {
+        // 令 6「哪张网断了重连哪张（同源同网）」：死槽先原源原网重建，超封顶才走补位晋升
+        var fetcher = new ScriptedFetcher();
+        var pool = new L3TripleStandbyPool(
+            [Src(1, "a.example"), Src(2, "b.example"), Src(3, "c.example"), Src(4, "d.example")], [], 3,
+            _ => fetcher.Delegate, options: FastOptions());
+        await pool.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => pool.Routes.Count >= 3);
+
+        var bDied = new TaskCompletionSource();
+        pool.RouteDied += (_, r) => { if (r.Source.SourceId == 2) bDied.TrySetResult(); };
+        fetcher.DeadPrefixes.Add("http://b.example/");                  // 杀热备 b
+        await bDied.Task.WaitAsync(TimeSpan.FromSeconds(8));            // 死沿除账
+        fetcher.DeadPrefixes.Remove("http://b.example/");               // 断流恢复：静默重连原源原网
+        await WaitUntilAsync(() => pool.Routes.Any(r => r.Source.SourceId == 2 && r.IsReady), 8000);
+
+        // 静默重连：原源原网重建（候选 4 不动——留给后续真耗尽）
+        Assert.Contains(pool.Routes, r => r.Source.SourceId == 2);
+        Assert.DoesNotContain(pool.Routes, r => r.Source.SourceId == 4);
+
+        // 超封顶：静默重连名额（2 次）耗尽后才走补位晋升——候选 4 顶上，b 除账
+        fetcher.DeadPrefixes.Add("http://b.example/");
+        await WaitUntilAsync(() => pool.Routes.Any(r => r.Source.SourceId == 4 && r.IsReady), 8000);
+        Assert.DoesNotContain(pool.Routes, r => r.Source.SourceId == 2);
+    }
+
+    [Fact]
+    public async Task 换台清场_连接路照收_备好的水留池切回白得()
+    {
+        // 令 4「换台清场：连接路/票路照收，备好的水不收」＋令 8「切回立即从池接着播不重攒」：
+        // 停机弃装池路与代理，共享池不 Clear——留池按 90 秒存活窗自然过期，切回直接命中
+        var (session, kernel, _, _) = MakeSession(1, new FakeWatchStats(), Src(1, "a.example"), Src(2, "b.example"));
+        await session.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => kernel.LoadCount >= 1 && session.State == PlaybackState.Playing);
+
+        var poolUrl = "http://a.example/live.m3u8";
+        var pool = L3Session.Standby.SharedSegmentLibrary.ForSource(poolUrl);
+        var old = L3Session.Standby.SharedSegmentLibrary.MasterEnabled;
+        L3Session.Standby.SharedSegmentLibrary.MasterEnabled = true;
+        try
+        {
+            pool.Deposit("http://a.example/seg1.ts", [1, 2, 3], 4_000, pdtStartSec: 1000.0);   // 备好的水
+            await session.StopInternalAsync();                              // 换台清场：连接路照收
+
+            Assert.Null(session.Pool);                                      // 连接路已弃装
+            Assert.True(pool.TryTake("http://a.example/seg1.ts", out _));   // 备好的水不收：留池白得
+        }
+        finally
+        {
+            L3Session.Standby.SharedSegmentLibrary.MasterEnabled = old;
+            L3Session.Standby.SharedSegmentLibrary.ClearAllPools();
+        }
     }
 }

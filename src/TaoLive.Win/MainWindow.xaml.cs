@@ -200,7 +200,7 @@ public sealed partial class MainWindow : Window
         {
             var on = ((ToggleSwitch)sender).IsOn;
             TaoLive.Session.Standby.SharedSegmentLibrary.MasterEnabled = on;
-            if (!on) TaoLive.Session.Standby.SharedSegmentLibrary.Shared.Clear();   // 关=回单链路：库清账一点不多拉
+            if (!on) TaoLive.Session.Standby.SharedSegmentLibrary.ClearAllPools();   // 关=回单链路：全池清账一点不多拉（令 3 按源分池：全局池＋全部按源池）
             if (_settings is not null)
                 await _settings.SetSettingAsync("multisource_boost", on ? "1" : "0", CancellationToken.None);
         }

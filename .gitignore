@@ -9,4 +9,8 @@ dist/
 **/bin/
 **/obj/
 __pycache__/
+<<<<<<< HEAD
+.tmp/
+=======
+>>>>>>> 9ffd3ff0
 .tmp/
