@@ -229,14 +229,13 @@ public partial class MainActivity : Activity
             _prefs.GetInt("adv_failover_cap", AdvancedTuning.DefaultFailoverCapPerMin), // 防快切闸第 7 旋钮（老板 2026-11-17 拍板接通）
             _prefs.GetInt("adv_starve_probe_s", AdvancedTuning.DefaultStarveProbeSec), // 统一发令处饥饿阈值（老板 2026-12-02 拍板加旋钮）
             _prefs.GetInt("adv_starve_preheat_s", AdvancedTuning.DefaultStarvePreheatSec),
-            _prefs.GetInt("adv_state_loop_ms", AdvancedTuning.DefaultStateLoopTickMs), // 状态循环三判据读档（老板 12-11 令「有旋钮的必须用旋钮值」）
-            _prefs.GetInt("adv_load_advance_ms", (int)AdvancedTuning.DefaultLoadNoDrawAdvanceMs),
+            _prefs.GetInt("adv_state_loop_ms", AdvancedTuning.DefaultStateLoopTickMs), // 状态循环两判据读档（老板 12-11 令「有旋钮的必须用旋钮值」；装载推进线已按令摘除）
             _prefs.GetInt("adv_heal_ms", (int)AdvancedTuning.DefaultDrawnNoFrameHealMs));
         AdvancedTuning.ApplyBuffer( // 缓冲三档读档（老板令 2026-12-01）：起播/播放中/上限接进内核
             _prefs.GetInt("adv_buf_start_ms", (int)AdvancedTuning.DefaultStartWatermarkMs),
             _prefs.GetInt("adv_buf_ongoing_ms", (int)AdvancedTuning.DefaultOngoingWatermarkMs),
             _prefs.GetInt("adv_buf_max_ms", (int)AdvancedTuning.DefaultMaxBufferMs));
-        PushTuningToRuntime(); // 旋钮下发 L3（老板 2026-12-02 令「没接线的全部接线」）：防快切闸/弱灌线/饥饿阈值/状态循环三判据
+        PushTuningToRuntime(); // 旋钮下发 L3（老板 2026-12-02 令「没接线的全部接线」）：防快切闸/弱灌线/饥饿阈值/状态循环两判据
         CrashNet.Install(); // 未捕获异常先落日志再放行（崩溃日志页可查可清）
 
         // 真机反馈批#15：进程级壳引用先立（内核/会话回调经它路由到当前实例）
