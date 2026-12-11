@@ -438,7 +438,9 @@ seg S8 "实弹录制：预约→拨钟到点→真录一集"
 # 强杀重启后任务页账本空（rec_tasks.json 存疑），故本段加 run-as 账本文件诊断取证。
 adb shell monkey -p com.taotv.shell -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
 sleep 2
-echo "LEDGER[S8]: $(adb shell run-as com.taotv.shell cat files/rec_tasks.json 2>/dev/null | head -c 300 || echo '(读不到/不存在)')"
+ledger_dump(){ adb shell su 0 sh -c "ls -la /data/user/0/com.taotv.shell/files/ 2>&1 | head -6; echo ---; cat /data/user/0/com.taotv.shell/files/rec_tasks.json 2>&1 | head -c 300"; echo; }
+echo "LEDGER[S8]: $(ledger_dump | tr '\n' ' ' | head -c 400)"
+echo "DISK[S8]: $(adb shell df -h /data 2>/dev/null | tr -d '\r' | tail -1)（预约估算 16Mbps≈2MB/s，长档需数 GB）"
 dump; tapo S8 "☰" 6
 # 预约第一档可预约节目（同 S6 口径：拨钟 08:00 保证有未播档）
 D=$(adb shell date +%m%d%Y | tr -d '\r')
@@ -455,11 +457,21 @@ done
 [ "$BOOKED" = "1" ] || { red S8 "无可预约档（拨钟后仍无）"; evd S8; return 0; }
 dump; BAT=$(python3 scripts/tapfind.py "ALLOW" 2>/dev/null || python3 scripts/tapfind.py "允许" 2>/dev/null || true)
 if [ -n "$BAT" ]; then adb shell input tap $BAT; sleep 2; echo "TAPO[S8]: 电池白名单"; fi
-# 预约落账验证（Run#48720645075 实锤：预约后账本可能空，先验再走）：节目单该档应变「已预约」
+# 预约落账验证（Run#48723166018 实锤：预约被拒页面无变化——疑「空间不足」toast，16Mbps 长档需数 GB）：
+# 先从 dump 抓 toast 文案（2s 内可见），再验「已预约」态
 dump
+TOAST=""
+if python3 scripts/tapfind.py "空间不足" >/dev/null 2>&1; then TOAST="空间不足"; fi
+if [ -z "$TOAST" ] && python3 scripts/tapfind.py "先选择录制总目录" >/dev/null 2>&1; then TOAST="未选录制目录"; fi
+if [ -n "$TOAST" ]; then
+  red S8 "预约被拒：$TOAST（估算 16Mbps×档长，模拟器盘装不下属环境约束，如实上报）"
+  echo "DISK[S8]: $(adb shell df -h /data 2>/dev/null | tr -d '\r' | tail -1)"
+  echo "LEDGER[S8]: $(ledger_dump | tr '\n' ' ' | head -c 400)"
+  shot diag-S8-nobook; evd S8; return 0
+fi
 if ! python3 scripts/tapfind.py "已预约" >/dev/null 2>&1; then
-  red S8 "预约未落账（节目单无「已预约」态）"
-  echo "LEDGER[S8]: $(adb shell run-as com.taotv.shell cat files/rec_tasks.json 2>/dev/null | head -c 300 || echo '(读不到/不存在)')"
+  red S8 "预约未落账（节目单无「已预约」态，toast 未捕获）"
+  echo "LEDGER[S8]: $(ledger_dump | tr '\n' ' ' | head -c 400)"
   shot diag-S8-nobook; evd S8; return 0
 fi
 grn S8 "预约落账（节目单「已预约」实锤）"
@@ -469,7 +481,7 @@ tap S8 "录制任务" 2
 sleep 2
 dump
 STIME=$(grep -oE '[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}-' ui.xml 2>/dev/null | head -1 | grep -oE '[0-9]{2}:[0-9]{2}' | head -1)
-if [ -z "$STIME" ]; then red S8 "预约卡无起时刻（dump 无 MM-dd HH:mm-）"; echo "LEDGER[S8]: $(adb shell run-as com.taotv.shell cat files/rec_tasks.json 2>/dev/null | head -c 300 || echo '(读不到/不存在)')"; shot diag-S8-notime; evd S8; return 0; fi
+if [ -z "$STIME" ]; then red S8 "预约卡无起时刻（dump 无 MM-dd HH:mm-）"; echo "LEDGER[S8]: $(ledger_dump | tr '\n' ' ' | head -c 400)"; shot diag-S8-notime; evd S8; return 0; fi
 echo "S8: 预约起时刻=$STIME"
 shot 09-task-booked
 # 拨钟到起录线：StartEpoch-90s 提前量再留 3 分钟余量；auto_time 已关防授时回拨
