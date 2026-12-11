@@ -102,6 +102,9 @@ public sealed class ChannelAdapter : BaseAdapter<object>
     public override int Count => _rows.Count;
     public override long GetItemId(int position) => position;
 
+    /// <summary>行号→频道（节目单随屏拉取用；表头行/越界返回 null）。</summary>
+    public Channel? ChannelAt(int position) => position >= 0 && position < _rows.Count ? _rows[position].Ch : null;
+
     public override View GetView(int position, View? convertView, ViewGroup? parent)
     {
         var row = _rows[position];
@@ -372,7 +375,11 @@ public sealed class ChannelAdapter : BaseAdapter<object>
             var probeChar = cjk >= 0 ? probe[cjk].ToString() : "节";
             text.Paint.GetTextBounds(probeChar, 0, probeChar.Length, glyph); // 代表字字面框（相对基线）
             float opticalCenter = baseline + (glyph.Top + glyph.Bottom) / 2f;
-            dot.TranslationY = opticalCenter - text.Height / 2f;
+            // 视觉补偿（12-11 老板令「绿点还是偏上」）：真机截图实测绿点/蓝字/⟳/菜单钮四方墨迹中心偏差
+            // ≤1px，几何已齐仍觉点偏高——小实心圆挨着文字的错觉，人眼把字行中心读得比墨迹心低半拍；
+            // 按圆点直径 15%（约 1dp）下移补偿，密度无关；未布局时退字号 8% 估径
+            float dotSize = dot.Width > 0 ? dot.Width : text.Paint.TextSize * 0.55f;
+            dot.TranslationY = opticalCenter - text.Height / 2f + dotSize * 0.15f;
         }
         catch { /* 对齐失败退回几何居中，不外溢 */ }
     }

@@ -32,7 +32,6 @@ public sealed class PlaybackSession : IPlaybackSession
     private const int MaxReissuePerPlay = 2;
     /// <summary>后台恢复重接阈值（毫秒）：后台超过此时长重接直播边缘（Shim ResumeAfterBackground 口径）。</summary>
     private const long ResumeRebuildThresholdMs = 10_000;
-    /// <summary>源冷却窗（毫秒）：内核报错后此时长内视为源已知断供（vc177 断粮快切口径）。</summary>
     /// <summary>断流硬上限（老板 12-03 令「判据与提示同吃一个真实设置变量，不写死」）：
     /// 出画后连续致命错误达此数停止重试、终态收口提示。端壳经 PushTuningToRuntime 下发
     /// 「断流重试次数」旋钮（AdvancedTuning.SelfHealFailGate，出厂不限制）；未下发按出厂值。
@@ -872,7 +871,6 @@ public sealed class PlaybackSession : IPlaybackSession
         _currentSource = newSource;
         _retryCountOnCurrentSource = 0;
         _reissueCount = 0;
-        _lastKernelErrorAtMs = 0;
         _failoverCount++;
         RaiseLineAdvanced(from, newSource, _failoverCount, reason);
         // 喂水窗口对齐与对准准备已前置到终检前（对齐口径 2026-12-09）：alignOffsetMs/alignBackMs 直接沿用

@@ -4,7 +4,7 @@ using TaoLive.Contracts;
 using Xunit;
 using L3PlaybackSession = l3session::TaoLive.Session.PlaybackSession;
 
-namespace TaoLive.Tests;
+namespace TaoTV.Tests;
 
 /// <summary>
 /// L3 会话层实战口径测试（vc8 主链切换令 2026-12-02，Shim 验证过逻辑归位配套）：

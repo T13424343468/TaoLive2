@@ -96,6 +96,7 @@ public class MainActivity : Activity
         _root.SetOnApplyWindowInsetsListener(new SafeInsetListener(ApplySafeInsets));
 
         _pages["home"] = BuildHome();
+        _paneRefresh["home"] = RefillMain; // 进列表即刷第一屏节目单（12-11 老板令「进入列表应该刷新第一屏」）：启动与逐级返回都过这里
         _pages["guide"] = BuildGuide();
         _pages["settings"] = BuildSettings();
         // 老板令（2026-12-08）：设置页全部子页面真实化，统一壳自绘玻璃风格（不再 toast 占位）
@@ -345,6 +346,8 @@ public class MainActivity : Activity
     // 正式 EPG（2026-12-08 老板令）：官方节目单内存缓存（台名+日期 → 全天档），灌首页正播行与节目单页
     private readonly Dictionary<string, List<Epg.Item>> _epgCache = new();
     private int _epgSeq;
+    private readonly HashSet<string> _epgTried = new();  // 已发起过拉取的台（台名|日期记账）：滚动反复停稳不重复打接口
+    private readonly SemaphoreSlim _epgGate = new(2, 2); // 拉取并发上限 2：第一屏十来行不一次全打出去
 
     // 首页频道表对账（2026-12-09 老板令「首页列表和播放页列表数据分类对不上」）：播放页会从库重灌频道表
     // （ApplyDbChannelTable）并并入订阅新收录（MergeSubscriptionChannels），首页此前只在启动灌一次静态兜底表、
@@ -456,6 +459,10 @@ public class MainActivity : Activity
         ad.LiveLookup = ch => _epgCache.TryGetValue($"{ch.Name}|{DateTime.Now:yyyyMMdd}", out var items)
             ? items.FirstOrDefault(e => e.IsLive)?.Name : null;
         _list.Adapter = ad;
+        // 节目单随屏拉取（12-11 老板令「滑到哪里就更新到哪里」）：滚动停稳/滑动中取可见行拉官方节目单，
+        // 去重账保证每台只发一次；拖动排序态不拉（OnTouchEvent 已吃掉手势，滚动事件也不来）
+        _list.ScrollStateChanged += (_, e) => { if (e.ScrollState == ScrollState.Idle) PrefetchVisibleEpg(); };
+        _list.Scroll += (_, _) => PrefetchVisibleEpg();
         _list.OnDragMove = y => ad.DragMove(y);
         _list.OnDragEnd = () => ad.DragEnd();
         // 空态（初始隐藏，RefillMain 按页签状态显隐；装饰「⌕」删除——无功能纯误导，老板令）
@@ -477,6 +484,47 @@ public class MainActivity : Activity
         _emptyBox!.Visibility = empty ? ViewStates.Visible : ViewStates.Gone;
         _list.Visibility = empty ? ViewStates.Gone : ViewStates.Visible;
         if (empty) ((TextView)_emptyBox!.GetChildAt(0)!).Text = ad.EmptyText; // 空态盒仅剩文案一个子控件（装饰⌕已删，0 号位）
+        _list.Post(PrefetchVisibleEpg); // 进列表/换页签即刷第一屏节目单（12-11 老板令）；Post 等布局落地再取可见行
+    }
+
+    /// <summary>节目单随屏拉取（12-11 老板令「进入列表刷新第一屏，滑到哪里就更新到哪里」）：
+    /// 进列表/换页签/滚动停稳时，把当前可见行的台逐个拉官方节目单入缓存。去重账（已缓存/已发起跳过）
+    /// 保证滑来滑去只发一次；并发限 2；回来只刷可见区，没滑到的行不打接口不刷屏。</summary>
+    private void PrefetchVisibleEpg()
+    {
+        if (_list.Visibility != ViewStates.Visible || _list.Adapter is not ChannelAdapter ad) return;
+        int last = Math.Min(_list.LastVisiblePosition, ad.Count - 1);
+        for (int i = _list.FirstVisiblePosition; i <= last; i++)
+            if (ad.ChannelAt(i) is { } ch) PrefetchEpg(ch);
+    }
+
+    private void PrefetchEpg(Channel ch)
+    {
+        var dayKey = DateTime.Now.ToString("yyyyMMdd");
+        var key = $"{ch.Name}|{dayKey}";
+        if (_epgCache.ContainsKey(key) || !_epgTried.Add(key)) return; // 已缓存/已发起即跳过
+        Task.Run(async () =>
+        {
+            // 当天落盘账先吃（12-11 老板令「当天只用取一次，持久化」）：重启后内存空但盘上有当天账，不再打接口
+            List<Epg.Item>? items = EpgStore.Load(ch.Name, dayKey);
+            if (items is null)
+            {
+                var cid = CntvEpg.CntvId(ch);
+                if (cid is not null)
+                {
+                    await _epgGate.WaitAsync();
+                    try { var entries = CntvEpg.Fetch(cid); if (entries is not null) items = Epg.FromCntv(ch.Name, entries); }
+                    finally { _epgGate.Release(); }
+                }
+                if (items is not null) EpgStore.Save(ch.Name, dayKey, items); // 当天落盘，重启免取
+            }
+            if (items is null) return; // 未覆盖/暂无数据：不缓存不刷屏，行内保持点重试提示
+            RunOnUiThread(() =>
+            {
+                _epgCache[key] = items;
+                if (_current == "home") RefillMain(); // 数据回来正播行即时吃上
+            });
+        });
     }
 
     /// <summary>功能入口（老板令改横排：图标左文字右，一行铺开不再上下叠；录制任务角标=账本真实待办数，账变即刷）。</summary>
@@ -562,14 +610,19 @@ public class MainActivity : Activity
         {
             List<Epg.Item>? items = null;
             string? note = null;
-            var cid = CntvEpg.CntvId(ch);
-            if (cid is not null)
+            // 当天落盘账先吃（12-11 老板令「当天只用取一次，持久化」）：重启后内存空但盘上有，不再打接口
+            items = EpgStore.Load(ch.Name, cacheKey.Split('|')[1]);
+            if (items is null)
             {
-                var entries = CntvEpg.Fetch(cid);
-                if (entries is not null) items = Epg.FromCntv(ch.Name, entries);
-                else note = "官方接口暂无本台数据";
+                var cid = CntvEpg.CntvId(ch);
+                if (cid is not null)
+                {
+                    var entries = CntvEpg.Fetch(cid);
+                    if (entries is not null) { items = Epg.FromCntv(ch.Name, entries); EpgStore.Save(ch.Name, cacheKey.Split('|')[1], items); }
+                    else note = "官方接口暂无本台数据";
+                }
+                else note = "官方接口未覆盖本台";
             }
-            else note = "官方接口未覆盖本台";
             RunOnUiThread(() =>
             {
                 if (seq != _epgSeq) return; // 换台后旧节目单作废（源码代数口径）

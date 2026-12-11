@@ -7,7 +7,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="TaoLive.Tests" />
+    <InternalsVisibleTo Include="TaoTV.Tests" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../TaoLive.Contracts/TaoLive.Contracts.csproj" />

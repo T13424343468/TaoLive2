@@ -2,7 +2,7 @@
 using TaoLive.Contracts;
 using Xunit;
 
-namespace TaoLive.Tests;
+namespace TaoTV.Tests;
 
 /// <summary>
 /// L0 数据层测试：每仓储基本 CRUD + 去重 + 滚动清理 + 种子幂等。

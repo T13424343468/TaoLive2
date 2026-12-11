@@ -6,7 +6,7 @@ using TaoLive.Services;
 using Xunit;
 using PlaybackService = app::TaoLive.App.PlaybackService;
 
-namespace TaoLive.Tests;
+namespace TaoTV.Tests;
 
 // ============ 假仓储（内存实现） ============
 

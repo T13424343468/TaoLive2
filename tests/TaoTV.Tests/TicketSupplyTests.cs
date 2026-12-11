@@ -1,7 +1,7 @@
 ﻿using TaoLive.Catalog;
 using Xunit;
 
-namespace TaoLive.Tests;
+namespace TaoTV.Tests;
 
 /// <summary>
 /// 取票协议对拍测试：cKey 本地签名与参考实现逐字节一致（固定随机源黄金向量，

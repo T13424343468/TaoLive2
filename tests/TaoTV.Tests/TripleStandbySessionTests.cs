@@ -9,7 +9,7 @@ using L3StandbyWaterOptions = l3session::TaoLive.Session.Standby.StandbyWaterOpt
 using L3SegmentFetcher = l3session::TaoLive.Session.Standby.SegmentFetcher;
 using L3ContentCertify = l3session::TaoLive.Session.Standby.ContentCertify;
 
-namespace TaoLive.Tests;
+namespace TaoTV.Tests;
 
 /// <summary>
 /// 三备热备回归（方案档八口径，2026-12-02 落码班）：起播竞速、对帧换屏、补位、保水、
@@ -97,10 +97,10 @@ public class TripleStandbySessionTests
         }
     }
 
-    private static (L3PlaybackSession Session, Playback.FakeKernel Kernel, FakeSourceService Sources, ScriptedFetcher Fetcher)
+    private static (L3PlaybackSession Session, TaoLive.Playback.FakeKernel Kernel, FakeSourceService Sources, ScriptedFetcher Fetcher)
         MakeSession(long channelId, FakeWatchStats stats, params SourceInfo[] sources)
     {
-        var kernel = new Playback.FakeKernel();
+        var kernel = new TaoLive.Playback.FakeKernel();
         var sources_ = new FakeSourceService { Rows = [.. sources] };
         var fetcher = new ScriptedFetcher();
         var session = new L3PlaybackSession(channelId, kernel, sources_, stats, TimeProvider.System,
@@ -244,7 +244,7 @@ public class TripleStandbySessionTests
     [Fact]
     public async Task 竞速超时_报频道暂不可用_后台补就绪仍上屏()
     {
-        var kernel = new Playback.FakeKernel();
+        var kernel = new TaoLive.Playback.FakeKernel();
         var sources = new FakeSourceService { Rows = [Src(1, "a.example"), Src(2, "b.example")] };
         var fetcher = new ScriptedFetcher();
         fetcher.WaterlessPrefixes.Add("http://a.example/");   // 断水：三路 300ms 均未就绪→竞速超时
@@ -271,7 +271,7 @@ public class TripleStandbySessionTests
     [Fact]
     public async Task 补位池耗尽_竞速未出画回退顺序装载()
     {
-        var kernel = new Playback.FakeKernel { DecoderInstanceCap = 1 };   // 单路档：池只装 1 路
+        var kernel = new TaoLive.Playback.FakeKernel { DecoderInstanceCap = 1 };   // 单路档：池只装 1 路
         var sources = new FakeSourceService { Rows = [Src(1, "a.example"), Src(2, "b.example")] };
         var fetcher = new ScriptedFetcher();
         fetcher.DeadPrefixes.Add("http://a.example/");
@@ -309,7 +309,7 @@ public class TripleStandbySessionTests
     [Fact]
     public async Task 切台_旧会话弃装三路新台竞速()
     {
-        var kernel = new Playback.FakeKernel();
+        var kernel = new TaoLive.Playback.FakeKernel();
         var sources = new FakeSourceService { Rows = [Src(1, "a.example"), Src(2, "b.example")] };
         var fetcher = new ScriptedFetcher();
         var manager = new L3Session.SessionManager(sources, kernel, new FakeWatchStats(),
@@ -766,7 +766,7 @@ public class TripleStandbySessionTests
     [Fact]
     public async Task 假活源装载成功不出画_竞速超时照报并静默重建()
     {
-        var kernel = new Playback.FakeKernel { AutoFirstFrame = false };   // 假活源：装载成功不出画
+        var kernel = new TaoLive.Playback.FakeKernel { AutoFirstFrame = false };   // 假活源：装载成功不出画
         var sources = new FakeSourceService { Rows = [Src(1, "a.example"), Src(2, "b.example")] };
         var fetcher = new ScriptedFetcher();
         var session = new L3PlaybackSession(1, kernel, sources, new FakeWatchStats(), TimeProvider.System,
@@ -792,7 +792,7 @@ public class TripleStandbySessionTests
     [Fact]
     public async Task 首帧沿确认装载账_出画后竞速不误报超时()
     {
-        var kernel = new Playback.FakeKernel();
+        var kernel = new TaoLive.Playback.FakeKernel();
         var sources = new FakeSourceService { Rows = [Src(1, "a.example"), Src(2, "b.example")] };
         var fetcher = new ScriptedFetcher();
         var session = new L3PlaybackSession(1, kernel, sources, new FakeWatchStats(), TimeProvider.System,
@@ -856,7 +856,7 @@ public class TripleStandbySessionTests
     public async Task 双网钩子_两源四路_每源主网第二网各一路()
     {
         // 令 1/3「单源=2 路，多源=源数×2」：双网放行时 2 源 4 路（net0+net1 同源成对）
-        var kernel = new Playback.FakeKernel();
+        var kernel = new TaoLive.Playback.FakeKernel();
         var sources = new FakeSourceService { Rows = [Src(1, "a.example"), Src(2, "b.example")] };
         var fetcher = new ScriptedFetcher();
         var hooks = new FakeHooks();
@@ -877,7 +877,7 @@ public class TripleStandbySessionTests
     {
         // 老板 12-11 令「所有源都应该是双网，取决于旋钮」：点名命中 → 建池只放点名源，
         // net0/net1 各一路（cap=min(1×2,6)=2），不把别的源抬上来（尊重点名语义，断流不漂移）
-        var kernel = new Playback.FakeKernel();
+        var kernel = new TaoLive.Playback.FakeKernel();
         var sources = new FakeSourceService { Rows = [Src(1, "a.example"), Src(2, "b.example"), Src(3, "c.example")] };
         var fetcher = new ScriptedFetcher();
         var hooks = new FakeHooks();

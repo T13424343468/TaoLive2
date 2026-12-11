@@ -8,7 +8,7 @@ using L3PlaybackSession = l3session::TaoLive.Session.PlaybackSession;
 using SourceLabels = app::TaoLive.App.SourceLabels;
 using ShimModel = TaoLive.Model;
 
-namespace TaoLive.Tests;
+namespace TaoTV.Tests;
 
 /// <summary>
 /// 源取名+展开选源批回归（老板令 12-02 19:2x）：种子 label 落库与回补（不覆盖用户名）、

@@ -4,7 +4,7 @@ using Xunit;
 using L3Contracts = TaoLive.Contracts;
 using L3Standby = l3session::TaoLive.Session.Standby;
 
-namespace TaoLive.Tests;
+namespace TaoTV.Tests;
 
 /// <summary>
 /// 多源叠加加速回归（定稿六条，老板 2026-12-03 拍板）：共享段库进水/取水/过期/总闸、

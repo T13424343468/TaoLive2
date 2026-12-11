@@ -1777,7 +1777,7 @@ public partial class MainActivity
             {
                 // vc119 老板令（触发点令）：标题与说明整块可点——说明行同样挂弹层，点哪儿都触发
                 var row = new TextView(this) { TextSize = UiScale.Item };
-                row.SetTextColor(Color.ParseColor("#F7F5EE"));
+                row.SetTextColor(InkTranslucency.TextPrimary(this)); // 12-11 看不清令：旋钮值行原硬编码 #F7F5EE（深底白字）浅色瓷釉底上不可见，改主题随动（浅=墨黑/深=纸白）
                 row.SetPadding(Dp(24), Dp(6), Dp(24), Dp(2)); // vc137 老板令（「每一行元素压缩一点 不要出现滚动条」）：行上下距 12/4→8/2；12-11 分块令再压 8→6 给分组标题腾空间
                 row.Focusable = true;
                 InkTranslucency.ApplyReadabilityShadow(row);
@@ -1793,7 +1793,8 @@ public partial class MainActivity
 
                 // vc120 老板令（2026-11-28「进阶调优那个选项页的横线」）：调优行间横线补回——
                 // vc119「只保留横线」令在此页同样执行走样成全去掉。档位弹层 OptLine 同款口径（#3A444D 1dp 全宽）
-                View TuningLine() => new View(this) { Background = new Android.Graphics.Drawables.ColorDrawable(Color.ParseColor("#3A444D")) };
+                // 12-11 看不清令：横线改主题随动 LineColor（深 #3A3F46 口径不变，浅=发丝墨线 #E8E8E8），不再硬编码深灰
+                View TuningLine() => new View(this) { Background = new Android.Graphics.Drawables.ColorDrawable(Color.ParseColor(InkTranslucency.LineColor)) };
                 body.AddView(TuningLine(), new LinearLayout.LayoutParams(-1, Dp(1)) { TopMargin = Dp(1) }); // vc137 老板令：横线上距 2→1
 
                 void Refresh() => row.Text = $"{valueText()} ›";
@@ -1806,7 +1807,7 @@ public partial class MainActivity
             void AddSectionHeader(string title)
             {
                 var head = new TextView(this) { Text = title, TextSize = UiScale.Caption };
-                head.SetTextColor(Color.ParseColor("#C9D6E2"));
+                head.SetTextColor(Color.ParseColor(InkTranslucency.IsDark ? "#C9D6E2" : "#767676")); // 12-11 看不清令：分组标题原硬编码 #C9D6E2（深底浅蓝灰）浅底上不可见，浅色改墨字三级 #767676（Ink3 同源），深色原值不动
                 InkTranslucency.ApplyReadabilityShadow(head);
                 head.SetPadding(Dp(24), Dp(6), Dp(24), Dp(2));
                 body.AddView(head);

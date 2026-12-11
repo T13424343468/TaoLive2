@@ -11,7 +11,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TaoLive.Services", "src\Tao
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TaoLive.Session", "src\TaoLive.Session\TaoLive.Session.csproj", "{A1000000-0000-0000-0000-000000000005}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TaoLive.Tests", "tests\TaoLive.Tests\TaoLive.Tests.csproj", "{A1000000-0000-0000-0000-000000000006}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TaoTV.Tests", "tests\TaoTV.Tests\TaoTV.Tests.csproj", "{A1000000-0000-0000-0000-000000000006}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TaoLive.App", "src\TaoLive.App\TaoLive.App.csproj", "{A1000000-0000-0000-0000-000000000007}"
 EndProject

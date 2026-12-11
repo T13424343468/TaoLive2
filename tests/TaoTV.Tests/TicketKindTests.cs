@@ -5,7 +5,7 @@ using TaoLive.Model;
 using TaoLive.Services;
 using Xunit;
 
-namespace TaoLive.Tests;
+namespace TaoTV.Tests;
 
 /// <summary>
 /// 取票方式归类与行为复核测试（2026-12-01 落码配套）：

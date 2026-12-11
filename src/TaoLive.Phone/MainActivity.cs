@@ -2683,7 +2683,7 @@ public partial class MainActivity : Activity
     {
         GateDotState.Opened => "#7ED182",  // 列表页同款绿
         GateDotState.Faulted => "#E97F7F", // 列表页同款红
-        _ => "#B5C4D0",                    // 列表页同款灰
+        _ => InkTranslucency.DotIdleColor,   // 12-11 看不清令：改主题随动（列表页 2026-12-09 看得清令同口径，浅色白底浅灰点看不清）
     };
 
     /// <summary>水位文案挂圆点（列表页同款「●」+着色）：圆点占首字符，正文跟后（竖屏横排口径）。

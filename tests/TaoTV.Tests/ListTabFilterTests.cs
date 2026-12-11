@@ -2,7 +2,7 @@
 using TaoLive.Model;
 using Xunit;
 
-namespace TaoLive.Tests;
+namespace TaoTV.Tests;
 
 /// <summary>
 /// 页签口径批（760f141）回归护栏（审查 Y2，2026-12-03）：
