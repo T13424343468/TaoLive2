@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Text;
 
 namespace TaoLive2.Shell.Rec;
@@ -8,6 +9,13 @@ namespace TaoLive2.Shell.Rec;
 public sealed class SourceUnavailableException : IOException
 {
     public SourceUnavailableException(string message) : base(message) { }
+}
+
+/// <summary>分片永久丢失（老板 2026-12-11 令「不允许丢」）：单片失败原地重试到拿上为止，
+/// 分片被直播窗口滑出（404/410）或重试超窗=永久丢失，完整性破坏即停——已录部分保留，任务单注明。</summary>
+public sealed class SegmentLostException : IOException
+{
+    public SegmentLostException(string message) : base(message) { }
 }
 
 /// <summary>
@@ -69,6 +77,37 @@ public sealed class HlsRecorder
                                  // 原口径只在清单拉不到时换源，坏源被死磕到录完——连续失败即快速换源）
         var sw = System.Diagnostics.Stopwatch.StartNew();
 
+        // 单片原地重试（不允许丢口径）：退避重试到拿上为止；分片被直播窗口滑出（404/410）
+        // 或重试超窗=永久丢失返回 true（调用方停录保已录），拿上返回 false
+        async Task<bool> RetrySegmentAsync(MediaSeg seg, Exception first, CancellationToken rct)
+        {
+            var segSw = System.Diagnostics.Stopwatch.StartNew();
+            var delay = TimeSpan.FromSeconds(2);
+            var ex = first;
+            while (true)
+            {
+                if (ex is HttpRequestException hre && hre.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
+                    return true;   // 分片已被服务器滑出直播窗口，等不来
+                if (segSw.Elapsed > RecConst.ReconnectWindow)
+                    return true;   // 超窗：分片必然已滑出窗口，永久丢失
+                _trace($"[录制] 分片 {seg.Seq} 原地重试（不允许丢）：{ex.Message}");
+                await Task.Delay(delay, rct).ConfigureAwait(false);
+                delay = TimeSpan.FromMilliseconds(Math.Min(delay.TotalMilliseconds * 2, 10_000));
+                try
+                {
+                    var file = $"{sessionTag}_{seg.Seq:D6}.ts";
+                    using var stream = _storage.CreateWrite(_albumHandle, file);
+                    var bytes = await FetchBytesAsync(seg.Url, stream, rct).ConfigureAwait(false);
+                    bytesTotal += bytes;
+                    segs.Add(new Seg(seg.Seq, file, seg.DurSec, seg.Pdt, DateTime.Now));
+                    nextSeq = seg.Seq + 1;
+                    return false;
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex2) { ex = ex2; }
+            }
+        }
+
         while (true)
         {
             ct.ThrowIfCancellationRequested();
@@ -124,16 +163,20 @@ public sealed class HlsRecorder
                         _trace($"[录制] 取流诊断：media={mediaUrl}");
                         _trace($"[录制] 取流诊断：seg[{seg.Seq}]={seg.Url}");
                     }
-                    _trace($"[录制] 分片 {seg.Seq} 抓取失败跳过：{ex.Message}");   // 单片失败不致命，下轮清单补
-                    segFailStreak++;
-                    // 连续 8 片失败=源不可用（Run#48748056915 实锤：第三方死源清单 200 分片全 404，
-                    // 原口径只在清单拉不到时换源，坏源被死磕到录完）——一帧未录时抛源不可用换下一源
-                    if (segFailStreak >= 8)
+                    // 一帧未录（起录阶段）：快速失败交竞速换下一源，不为死源空耗（口径不变）
+                    if (segs.Count == 0)
                     {
-                        if (segs.Count == 0)
+                        segFailStreak++;
+                        if (segFailStreak >= 8)
                             throw new SourceUnavailableException($"分片连续{segFailStreak}片抓取失败，源不可用：{ex.Message}");
-                        throw new IOException($"分片连续{segFailStreak}片抓取失败：{ex.Message}（已录部分保留）");
+                        _trace($"[录制] 分片 {seg.Seq} 抓取失败跳过（起录阶段）：{ex.Message}");
+                        continue;
                     }
+                    // 不允许丢（老板 2026-12-11 令）：已录到分片后单片失败不跳过——原地退避重试到拿上为止；
+                    // 分片被直播窗口滑出（404/410）或重试超窗=永久丢失，完整性破坏即停（已录部分保留，任务单注明）
+                    if (await RetrySegmentAsync(seg, ex, ct).ConfigureAwait(false))
+                        throw new SegmentLostException($"分片 {seg.Seq} 永久丢失（不允许丢口径）：{ex.Message}（已录部分保留）");
+                    segFailStreak = 0;
                 }
             }
 
