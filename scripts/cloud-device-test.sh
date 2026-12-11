@@ -450,20 +450,35 @@ echo "DISK[S8]: $(adb shell df -h /data 2>/dev/null | tr -d '\r' | tail -1)（�
 # ---------- 带宽实测 + 测试码率注入（老板令 2026-12-11：拉满带宽前提下选合适码率做测试参数，出包再改回来） ----------
 # 云真机真实带宽先行实测（3 次取中位），按 70% 余量从常见档位选档，root 写入壳私有目录 test_bitrate.txt；
 # App 侧 RecTestParams 每次实读该文件：变体钉取按不超测试码率选档、预约空间估算按测试码率；
-# 交付包无此文件=16M 满档口径不变。设备无 curl 时按保守 2Mbps 兜底。
+# 交付包无此文件=16M 满档口径不变。设备无 curl/wget 时按保守 1Mbps 兜底。
 SPEEDS=""
-for i in 1 2 3; do
-  S=$(adb shell curl -s -o /dev/null -w '%{speed_download}' --max-time 12 'https://speed.cloudflare.com/__down?bytes=20000000' 2>/dev/null | tr -d '\r')
-  [ -n "$S" ] && SPEEDS="$SPEEDS $S"
-done
+METHOD=""
+if adb shell command -v curl >/dev/null 2>&1; then
+  for i in 1 2 3; do
+    S=$(adb shell curl -s -o /dev/null -w '%{speed_download}' --max-time 12 'https://speed.cloudflare.com/__down?bytes=20000000' 2>/dev/null | tr -d '\r')
+    [ -n "$S" ] && SPEEDS="$SPEEDS $S"
+  done
+  METHOD="curl 设备内实测"
+fi
+# Run#48729917601 实锤：模拟器无 curl。回退 toybox wget 设备内下载 + host 计时（写 /dev/null 不走 adb 传数据，计时准）
+if [ -z "$SPEEDS" ] && adb shell command -v wget >/dev/null 2>&1; then
+  for i in 1 2 3; do
+    T0=$(date +%s)
+    timeout 60 adb shell wget -q -O /dev/null 'http://speedtest.tele2.net/20MB.zip' >/dev/null 2>&1 || true
+    T1=$(date +%s)
+    DT=$((T1 - T0)); [ "$DT" -le 0 ] && DT=1
+    SPEEDS="$SPEEDS $(( 20000000 / DT ))"
+  done
+  METHOD="wget 设备内实测（host 计时）"
+fi
 BW_Mbps=$(printf '%s' "$SPEEDS" | python3 -c "
 import sys
 xs = sorted(float(x) for x in sys.stdin.read().split())
 print(f'{(xs[len(xs)//2] if xs else 0)*8/1_000_000:.1f}')" 2>/dev/null || echo 0)
 if [ -n "$SPEEDS" ]; then
-  echo "BANDWIDTH[S8]: 云真机实测 ${BW_Mbps}Mbps（3 次中位，cloudflare 20MB 下行）"
+  echo "BANDWIDTH[S8]: 云真机实测 ${BW_Mbps}Mbps（3 次中位，$METHOD）"
 else
-  echo "BANDWIDTH[S8]: 设备无 curl 无法实测，按保守 2Mbps 兜底"
+  echo "BANDWIDTH[S8]: 设备无 curl/wget 无法实测，按保守 1Mbps 兜底"
 fi
 TEST_BR=$(printf '%s' "$BW_Mbps" | python3 -c "
 import sys
