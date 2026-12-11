@@ -77,13 +77,18 @@ public sealed class RecLedger
 
     public event Action? Changed;
 
-    /// <summary>落盘（账本变更即存；失败不抛，下次变更重试）。</summary>
+    /// <summary>落盘（账本变更即存；失败不抛，下次变更重试；异常落 logcat 取证——
+    /// Run#48733381260 实锤 rec_tasks.json 从未落盘，异常被吞无法定位，此日志为下一轮实锤口）。</summary>
     private void Save()
     {
         lock (_gate)
         {
             try { File.WriteAllText(_path, JsonSerializer.Serialize(_live)); }
-            catch { /* 存储异常不致崩溃 */ }
+            catch (Exception ex)
+            {
+                // 存储异常不致崩溃，但必须留痕：路径、异常类型与消息全量落 logcat
+                Android.Util.Log.Error("RecLedger", $"Save failed path={_path} ex={ex.GetType().Name}: {ex.Message}");
+            }
         }
         try { Changed?.Invoke(); } catch { }
     }
