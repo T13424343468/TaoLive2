@@ -1066,6 +1066,10 @@ public partial class MainActivity
     private static readonly int[] AdvBufStartSteps = { 600, 800, 1000, 1200, 1500, 2000, 3000, 7000 };
     private static readonly int[] AdvBufOngoingSteps = { 8000, 15000, 30000, 45000, 60000 };
     private static readonly int[] AdvBufMaxSteps = { 60000, 120000, 240000, 0 }; // 0=不限制哨兵（Foundation.MaxBufferUnlimitedSentinelMs）
+    // 状态循环三判据（老板 2026-12-11 令「状态＋循环判定」+「有旋钮的必须用旋钮值」；毫秒存档，界面按秒展示；双线同步令：与手机端同口径）
+    private static readonly int[] AdvStateLoopSteps = { 250, 500, 1000 }; // 拍间隔：半秒一拍出厂，250ms 更勤/1s 更省
+    private static readonly int[] AdvLoadAdvanceSteps = { 4000, 6000, 8000, 10000, 12000, 15000 }; // 装载推进线
+    private static readonly int[] AdvHealSteps = { 2000, 3000, 4000, 6000, 8000, 10000 }; // 帧停自愈线
 
     /// <summary>毫秒→秒文案：整秒不带小数，非整秒保留一位（1.2 秒口径）。</summary>
     private static string MsSecText(long ms) => ms % 1000 == 0 ? $"{ms / 1000}" : (ms / 1000.0).ToString("0.#");
@@ -1081,6 +1085,9 @@ public partial class MainActivity
         PlaybackSession.FailoverCapOverride = AdvancedTuning.FailoverCapPerMin;
         PlaybackSession.WeakFillFloorOverride = Math.Min(7000, AdvancedTuning.LiveLagSec * 500);
         PlaybackSession.FatalErrorStreakCapOverride = AdvancedTuning.SelfHealFailGate; // 断流重试次数（老板 12-03 令：判据与提示同吃真实设置变量）
+        PlaybackSession.StateLoopTickOverride = AdvancedTuning.StateLoopTickMs; // 状态循环拍间隔（老板 12-11 令「有旋钮的必须用旋钮值」）
+        PlaybackSession.LoadNoDrawAdvanceOverride = AdvancedTuning.LoadNoDrawAdvanceMs; // 装载中无出画推进线
+        PlaybackSession.DrawnNoFrameHealOverride = AdvancedTuning.DrawnNoFrameHealMs; // 出画后无帧自愈线
         if (AppHost.Scheduler is { } sched)
         {
             sched.StarveProbeMs = AdvancedTuning.StarveProbeSec * 1000;
@@ -1239,6 +1246,23 @@ public partial class MainActivity
                 v => { AdvancedTuning.ApplyBuffer(AdvancedTuning.StartWatermarkMs, AdvancedTuning.OngoingWatermarkMs, v); PushBufferToKernel(); },
                 () => (int)AdvancedTuning.MaxBufferMs,
                 zeroAsUnlimited: true); // 本旋钮 0=「不限制」哨兵当最大档（其余旋钮 0 是真实最小档）
+            // 状态循环三判据（老板 2026-12-11 令「状态＋循环判定」+「有旋钮的必须用旋钮值」+ 12-02 令「没接线的全部接线」；双线同步令与手机端同口径）：
+            // 循环每拍读真实状态统一判定——装载挂太久换下一线、白屏停太久自愈；改档即时生效，下一拍即吃新值
+            AddPreset("默认 500 毫秒",
+                AdvStateLoopSteps,
+                () => $"状态巡检间隔：{MsSecText(AdvancedTuning.StateLoopTickMs)} 秒",
+                v => { AdvancedTuning.Apply(AdvancedTuning.SelfHealFailGate, AdvancedTuning.SelfHealReprobeMs, AdvancedTuning.ListCacheSec, AdvancedTuning.RetryBaseMs, AdvancedTuning.RetryMaxMs, AdvancedTuning.PrefetchWindowSec, AdvancedTuning.LiveLagSec, AdvancedTuning.FailoverCapPerMin, AdvancedTuning.StarveProbeSec, AdvancedTuning.StarvePreheatSec, v, AdvancedTuning.LoadNoDrawAdvanceMs, AdvancedTuning.DrawnNoFrameHealMs); PushTuningToRuntime(); },
+                () => AdvancedTuning.StateLoopTickMs);
+            AddPreset("默认 8 秒",
+                AdvLoadAdvanceSteps,
+                () => $"装载推进线：{MsSecText(AdvancedTuning.LoadNoDrawAdvanceMs)} 秒",
+                v => { AdvancedTuning.Apply(AdvancedTuning.SelfHealFailGate, AdvancedTuning.SelfHealReprobeMs, AdvancedTuning.ListCacheSec, AdvancedTuning.RetryBaseMs, AdvancedTuning.RetryMaxMs, AdvancedTuning.PrefetchWindowSec, AdvancedTuning.LiveLagSec, AdvancedTuning.FailoverCapPerMin, AdvancedTuning.StarveProbeSec, AdvancedTuning.StarvePreheatSec, AdvancedTuning.StateLoopTickMs, v, AdvancedTuning.DrawnNoFrameHealMs); PushTuningToRuntime(); },
+                () => (int)AdvancedTuning.LoadNoDrawAdvanceMs);
+            AddPreset("默认 4 秒",
+                AdvHealSteps,
+                () => $"帧停自愈线：{MsSecText(AdvancedTuning.DrawnNoFrameHealMs)} 秒",
+                v => { AdvancedTuning.Apply(AdvancedTuning.SelfHealFailGate, AdvancedTuning.SelfHealReprobeMs, AdvancedTuning.ListCacheSec, AdvancedTuning.RetryBaseMs, AdvancedTuning.RetryMaxMs, AdvancedTuning.PrefetchWindowSec, AdvancedTuning.LiveLagSec, AdvancedTuning.FailoverCapPerMin, AdvancedTuning.StarveProbeSec, AdvancedTuning.StarvePreheatSec, AdvancedTuning.StateLoopTickMs, AdvancedTuning.LoadNoDrawAdvanceMs, v); PushTuningToRuntime(); },
+                () => (int)AdvancedTuning.DrawnNoFrameHealMs);
 
             var tip = new TextView(this)
             {
@@ -1360,6 +1384,9 @@ public partial class MainActivity
             ?.PutInt("adv_buf_start_ms", (int)AdvancedTuning.StartWatermarkMs) // 缓冲三档（老板令 2026-12-01）
             ?.PutInt("adv_buf_ongoing_ms", (int)AdvancedTuning.OngoingWatermarkMs)
             ?.PutInt("adv_buf_max_ms", (int)AdvancedTuning.MaxBufferMs)
+            ?.PutInt("adv_state_loop_ms", AdvancedTuning.StateLoopTickMs) // 状态循环三判据（老板 12-11 令「有旋钮的必须用旋钮值」）
+            ?.PutInt("adv_load_advance_ms", (int)AdvancedTuning.LoadNoDrawAdvanceMs)
+            ?.PutInt("adv_heal_ms", (int)AdvancedTuning.DrawnNoFrameHealMs)
             ?.Apply();
     }
 }

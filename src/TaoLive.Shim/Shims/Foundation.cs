@@ -138,6 +138,11 @@ public static class AdvancedTuning
     public const int DefaultStarvePreheatSec = 60;
     /// <summary>缓冲上限「不限制」档哨兵：0=不设上限（内核转 int.MaxValue + 内存软顶兜底）。</summary>
     public const long MaxBufferUnlimitedSentinelMs = 0;
+    // 状态循环三判据（老板 2026-12-11 令「状态＋循环判定」+「有旋钮的必须用旋钮值，而不是写死」）：
+    // 进阶调优页可调（老板 12-02 令「没接线的全部接线」），毫秒存档、界面按秒展示（对齐缓冲三档口径）
+    public const int DefaultStateLoopTickMs = 500;          // 状态循环拍间隔（出厂 500ms）
+    public const long DefaultLoadNoDrawAdvanceMs = 8_000;   // 装载中无出画推进线（出厂 8 秒）
+    public const long DefaultDrawnNoFrameHealMs = 4_000;    // 出画后无帧自愈线（出厂 4 秒）
 
     public static int SelfHealFailGate { get; private set; } = DefaultFailGate;
     public static long SelfHealReprobeMs { get; private set; } = DefaultReprobeMs;
@@ -152,6 +157,9 @@ public static class AdvancedTuning
     public static long MaxBufferMs { get; private set; } = DefaultMaxBufferMs;
     public static int StarveProbeSec { get; private set; } = DefaultStarveProbeSec;
     public static int StarvePreheatSec { get; private set; } = DefaultStarvePreheatSec;
+    public static int StateLoopTickMs { get; private set; } = DefaultStateLoopTickMs;
+    public static long LoadNoDrawAdvanceMs { get; private set; } = DefaultLoadNoDrawAdvanceMs;
+    public static long DrawnNoFrameHealMs { get; private set; } = DefaultDrawnNoFrameHealMs;
 
     // 刀开关（vc160 刀②④ / vc160 刀④；默认开，诊断时可关回原口径）
     private static volatile bool _knifeZeroFrameGuard = true;
@@ -177,12 +185,18 @@ public static class AdvancedTuning
     public static void Apply(int failGate, long reprobeMs, int listCacheSec,
         long retryBaseMs, long retryMaxMs, int prefetchWindowSec, int liveLagSec, int failoverCapPerMin,
         int starveProbeSec, int starvePreheatSec)
+        => Apply(failGate, reprobeMs, listCacheSec, retryBaseMs, retryMaxMs, prefetchWindowSec, liveLagSec, failoverCapPerMin,
+            starveProbeSec, starvePreheatSec, StateLoopTickMs, LoadNoDrawAdvanceMs, DrawnNoFrameHealMs);
+    public static void Apply(int failGate, long reprobeMs, int listCacheSec,
+        long retryBaseMs, long retryMaxMs, int prefetchWindowSec, int liveLagSec, int failoverCapPerMin,
+        int starveProbeSec, int starvePreheatSec, int stateLoopTickMs, long loadNoDrawAdvanceMs, long drawnNoFrameHealMs)
     {
         SelfHealFailGate = failGate; SelfHealReprobeMs = reprobeMs; ListCacheSec = listCacheSec;
         RetryBaseMs = retryBaseMs; RetryMaxMs = retryMaxMs;
         PrefetchWindowSec = prefetchWindowSec; LiveLagSec = liveLagSec;
         FailoverCapPerMin = failoverCapPerMin;
         StarveProbeSec = starveProbeSec; StarvePreheatSec = starvePreheatSec;
+        StateLoopTickMs = stateLoopTickMs; LoadNoDrawAdvanceMs = loadNoDrawAdvanceMs; DrawnNoFrameHealMs = drawnNoFrameHealMs;
     }
     /// <summary>缓冲三档落值（端壳旋钮与启动读档共用）：顺序钳制 起播 ≤ 播放中 ≤ 上限——
     /// Media3 LoadControl 口径要求 min ≤ max 单调，乱序档位在此归位，端壳不必各自防。
@@ -197,7 +211,8 @@ public static class AdvancedTuning
     {
         Apply(DefaultFailGate, DefaultReprobeMs, DefaultListCacheSec, DefaultRetryBaseMs, DefaultRetryMaxMs,
             DefaultPrefetchWindowSec, DefaultLiveLagSec, DefaultFailoverCapPerMin,
-            DefaultStarveProbeSec, DefaultStarvePreheatSec);
+            DefaultStarveProbeSec, DefaultStarvePreheatSec,
+            DefaultStateLoopTickMs, DefaultLoadNoDrawAdvanceMs, DefaultDrawnNoFrameHealMs); // 状态循环三判据随还原回出厂
         ApplyBuffer(DefaultStartWatermarkMs, DefaultOngoingWatermarkMs, DefaultMaxBufferMs); // 缓冲三档随还原回出厂
     }
 }

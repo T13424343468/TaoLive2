@@ -154,4 +154,55 @@ public class StateLoopTests
         Assert.True(kernel.LoadCount >= 2,
             $"diag: state={session.State} loads={kernel.LoadCount} frames={kernel.RenderedFrames} flowing={kernel.FramesFlowing}");
     }
+
+    // ============ 端壳覆盖档（老板 12-11 令「有旋钮的必须用旋钮值」+「没接线的全部接线」） ============
+    // 端壳进阶调优页经 PushTuningToRuntime 下发 PlaybackSession 覆盖档（无注入档时生效）；
+    // 静态账用完即清（finally），不污染并行用例。
+
+    [Fact]
+    public async Task 装载推进线走端壳覆盖档_无注入档提前推进()
+    {
+        var kernel = new Playback.FakeKernel { AutoFirstFrame = false };
+        var sources = new FakeSourceService { Rows = [Src(1, "a.example")] };
+        var session = new L3PlaybackSession(1, kernel, sources, new FakeWatchStats(), TimeProvider.System,
+            fetcherFactory: _ => Fetch);   // 不注入 standbyOptions：走覆盖档链
+        var reasons = new List<string>();
+        session.StateChanged += (_, e) => reasons.Add(e.Reason);
+        L3PlaybackSession.LoadNoDrawAdvanceOverride = 1_000;
+        try
+        {
+            await session.StartAsync(CancellationToken.None);
+            await WaitUntilAsync(() => kernel.LoadCount >= 1 && session.State == PlaybackState.Loading, 3000);
+
+            await WaitUntilAsync(() => session.State == PlaybackState.Error, 5000);   // 1 秒覆盖线 + 拍间隔余量
+
+            Assert.True(session.State == PlaybackState.Error,
+                $"diag: state={session.State} loads={kernel.LoadCount}");
+            Assert.Contains(reasons, r => r.Contains("loop_load_stall", StringComparison.Ordinal));
+        }
+        finally { L3PlaybackSession.LoadNoDrawAdvanceOverride = null; }
+    }
+
+    [Fact]
+    public async Task 帧停自愈线走端壳覆盖档_无注入档提前自愈()
+    {
+        var kernel = new Playback.FakeKernel();
+        var sources = new FakeSourceService { Rows = [Src(1, "a.example"), Src(2, "b.example")] };
+        var session = new L3PlaybackSession(1, kernel, sources, new FakeWatchStats(), TimeProvider.System,
+            fetcherFactory: _ => Fetch);   // 不注入 standbyOptions：走覆盖档链
+        L3PlaybackSession.DrawnNoFrameHealOverride = 1_000;
+        try
+        {
+            await session.StartAsync(CancellationToken.None);
+            await WaitUntilAsync(() => kernel.LoadCount >= 1 && session.State == PlaybackState.Playing, 3000);
+            await Task.Delay(600);   // 让帧账先攒出读数（帧泵 100ms 一拍）
+            kernel.FramesFlowing = false;
+
+            await WaitUntilAsync(() => kernel.LoadCount >= 2, 4500);   // 1 秒覆盖线 + 自愈装载余量
+
+            Assert.True(kernel.LoadCount >= 2,
+                $"diag: state={session.State} loads={kernel.LoadCount} frames={kernel.RenderedFrames} flowing={kernel.FramesFlowing}");
+        }
+        finally { L3PlaybackSession.DrawnNoFrameHealOverride = null; }
+    }
 }

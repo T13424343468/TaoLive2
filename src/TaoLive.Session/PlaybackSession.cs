@@ -41,6 +41,15 @@ public sealed class PlaybackSession : IPlaybackSession
     public static int? FatalErrorStreakCapOverride { get; set; }
     public static int FatalErrorStreakCap => FatalErrorStreakCapOverride ?? DefaultFatalErrorStreakCap;
     internal const int DefaultFatalErrorStreakCap = 0; // 0=不限制哨兵（老板 12-04 令默认不限制）
+    // 状态循环三判据端壳下发覆盖（老板 2026-12-11 令「有旋钮的必须用旋钮值」+「没接线的全部接线」）：
+    // 端壳读进阶调优页三旋钮经 PushTuningToRuntime 赋值；null=出厂档（500ms/8s/4s，Foundation 同源）。
+    // 优先序：测试注入档（StandbyWaterOptions）> 端壳覆盖档 > 出厂档。
+    /// <summary>状态循环拍间隔覆盖档（毫秒，出厂 500）。</summary>
+    public static int? StateLoopTickOverride { get; set; }
+    /// <summary>装载中无出画推进线覆盖档（毫秒，出厂 8 秒）。</summary>
+    public static long? LoadNoDrawAdvanceOverride { get; set; }
+    /// <summary>出画后无帧自愈线覆盖档（毫秒，出厂 4 秒）。</summary>
+    public static long? DrawnNoFrameHealOverride { get; set; }
     /// <summary>弱灌预警线（毫秒，静默重连极致化拍板 D，老板 2026-12-03 令）：水位低于此线即预热
     /// 热备（第二实例解码到首帧待命），真换屏时激活零等待——介入动作从「检测后才开始」变「提前备好」。</summary>
     public const int PreWarnFloorMs = 3_000;
@@ -58,12 +67,12 @@ public sealed class PlaybackSession : IPlaybackSession
     // 判据旋钮（老板 12-11 令「有旋钮的必须用旋钮值」）：三线全走 StandbyWaterOptions
     // 注入档，出厂档兜底——判据不写死，测试与端壳按档注入。
 
-    /// <summary>状态循环判据旋钮（注入档优先，出厂档兜底）：拍间隔。</summary>
-    private int LoopTickMs => _standbyOptions?.StateLoopTickMs ?? 500;
+    /// <summary>状态循环判据旋钮（注入档优先，覆盖档次之，出厂档兜底）：拍间隔。</summary>
+    private int LoopTickMs => _standbyOptions?.StateLoopTickMs ?? StateLoopTickOverride ?? 500;
     /// <summary>状态循环判据旋钮：装载中无出画推进线（毫秒，出厂 8 秒）。</summary>
-    private long LoadNoDrawAdvance => _standbyOptions?.LoadNoDrawAdvanceMs ?? 8_000;
+    private long LoadNoDrawAdvance => _standbyOptions?.LoadNoDrawAdvanceMs ?? LoadNoDrawAdvanceOverride ?? 8_000;
     /// <summary>状态循环判据旋钮：出画后无帧自愈线（毫秒，出厂 4 秒）。</summary>
-    private long DrawnNoFrameHeal => _standbyOptions?.DrawnNoFrameHealMs ?? 4_000;
+    private long DrawnNoFrameHeal => _standbyOptions?.DrawnNoFrameHealMs ?? DrawnNoFrameHealOverride ?? 4_000;
 
     private readonly IPlayerKernel _kernel;
     private readonly ISourceService _sourceReader;
