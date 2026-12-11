@@ -230,7 +230,8 @@ public sealed class RecScheduler
         var channelId = MainPlaybackManagerChannelId(t.ChannelName) ?? throw new IOException("频道未收录");
         var sources = await AppHost.Services.GetRequiredService<ISourceService>()
             .GetSourcesAsync(channelId, ct).ConfigureAwait(false);
-        var ordered = sources.OrderByDescending(s => s.QualityScore).ThenBy(s => s.Priority).ToList();
+        // 统一选源排序（SourceOrdering，与播放同口径）：判死沉底、质量分降序、链路序升序
+        var ordered = SourceOrdering.Order(sources).ToList();
         if (ordered.Count == 0) throw new IOException("频道无可用源");
         return (ordered, channelId);
     }
