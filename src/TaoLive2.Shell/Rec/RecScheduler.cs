@@ -54,9 +54,12 @@ public sealed class RecScheduler
                     // 此处先赢初始化竞速也不再断壳层帧沿（原病根：播放页带接线工厂被幂等闸挡死永不执行）
                     await AppHost.InitAsync(() => new TaoLive.Kernel.Android.ExoPlayerKernel(_ctx),
                         Application.Context.FilesDir!.AbsolutePath).ConfigureAwait(false);
-                // 频道映射由播放侧装配加载；录制侧等就绪即可（未就绪起录时按「频道未收录」记账）
-                for (int i = 0; i < 30 && !TaoLive.App.MainPlaybackManager.ChannelIdMap.Loaded; i++)
-                    await Task.Delay(1000).ConfigureAwait(false);
+                // 频道映射装配（Run#48740250174 实锤「频道未收录」根因）：LoadAsync 只在旧 Phone/TV 工程
+                // MainActivity 调过，TaoTV 新壳从未装配——录制侧到点必败。此处自装（幂等，Loaded 即跳过），
+                // 不再依赖播放侧先行；播放侧装配后 Loaded 同样幂等不重复拉。
+                if (!TaoLive.App.MainPlaybackManager.ChannelIdMap.Loaded)
+                    await TaoLive.App.MainPlaybackManager.ChannelIdMap.LoadAsync(
+                        TaoLive.App.AppHost.Hub.Channels, System.Threading.CancellationToken.None).ConfigureAwait(false);
             }).ConfigureAwait(false);
         }
         catch (Exception ex) { Trace($"[录制] 恢复扫描前置失败：{ex.Message}"); }
