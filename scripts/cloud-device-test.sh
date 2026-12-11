@@ -611,8 +611,8 @@ try:
 except Exception:
     print('')" 2>/dev/null || echo "")
 if [ -n "$START_EPOCH" ]; then
-  read -r TH TM <<< "$(python3 -c "import datetime; dt=datetime.datetime.fromtimestamp($START_EPOCH-180, tz=datetime.timezone.utc); print(f'{dt:%H} {dt:%M}')")"
-  grn S8 "预约起时刻账本实锤（StartEpoch=$START_EPOCH，拨钟 $(printf '%02d:%02d' $((10#$TH)) $((10#$TM)))）"
+  read -r TH TM TS <<< "$(python3 -c "import datetime; dt=datetime.datetime.fromtimestamp($START_EPOCH-180, tz=datetime.timezone.utc); print(f'{dt:%H} {dt:%M} {dt:%S}')")"
+  grn S8 "预约起时刻账本实锤（StartEpoch=$START_EPOCH，拨钟 $(printf '%02d:%02d:%02d' $((10#$TH)) $((10#$TM)) $((10#$TS)))）"
 else
   # 兜底：任务卡 UI 读 MM-dd HH:mm-
   STIME=$(grep -oE '[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}-' ui.xml 2>/dev/null | head -1 | grep -oE '[0-9]{2}:[0-9]{2}' | head -1)
@@ -623,12 +623,14 @@ else
 fi
 shot 09-task-booked
 # 拨钟到起录线：StartEpoch-90s 提前量再留 3 分钟余量；auto_time 已关防授时回拨
-adb shell date "${D:0:2}${D:2:2}${TH}${TM}${D:4:4}.00" >/dev/null 2>&1 || adb shell su 0 date "${D:0:2}${D:2:2}${TH}${TM}${D:4:4}.00" >/dev/null 2>&1 || true
+# Run#48787644762 实锤：拨钟按分钟截断丢秒（10:17:55→10:17:00），120s 判定窗在闹钟
+# 触发（起录线-5s=StartEpoch-95s）前 20s 收口误报红——拨钟带准确秒数，判定窗加长到 200s
+adb shell date "${D:0:2}${D:2:2}${TH}${TM}${D:4:4}.${TS}" >/dev/null 2>&1 || adb shell su 0 date "${D:0:2}${D:2:2}${TH}${TM}${D:4:4}.${TS}" >/dev/null 2>&1 || true
 echo "CLOCK[S8]: $(adb shell date | tr -d '\r')（起录线 ${TH}:${TM}）"
 # 等调度泵起录：轮询任务页「录制中」或 logcat「[录制] 测试码率参数生效」（起录即有，免 UI 依赖）
 adb logcat -c 2>/dev/null || true
 RECORDING=0
-for i in $(seq 1 12); do
+for i in $(seq 1 20); do
   sleep 10
   dump
   if python3 scripts/tapfind.py "录制中" >/dev/null 2>&1; then RECORDING=1; echo "S8: 起录（第${i}拍，任务页）"; break; fi
@@ -641,7 +643,7 @@ if [ "$RECORDING" != "1" ]; then
   if adb logcat -d 2>/dev/null | tr -d '\r' | grep -q "\[录制\] 失败"; then
     red S8 "起录即败（[录制] 失败，见 logcat-S8-nostart）"
   else
-    red S8 "拨钟到点 120s 未起录（调度泵未触发或授时回拨）"
+    red S8 "拨钟到点 200s 未起录（调度泵未触发或授时回拨）"
   fi
   evd S8; return 0
 fi
