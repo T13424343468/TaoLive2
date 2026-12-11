@@ -565,31 +565,48 @@ except Exception:
   else
     grn S8 "预约落账（节目单「已预约」实锤）"
   fi
-  # 兜底路径预约完，回主页进任务页读卡
+  # 兜底路径预约完，回主页进任务页读卡（仅作证据；起时刻以账本为准）
   adb shell input keyevent 4; sleep 2
-  tap S8 "录制任务" 2
+  tap S8 "录制任务" 2 || true
   sleep 2
   dump
-  STIME=$(grep -oE '[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}-' ui.xml 2>/dev/null | head -1 | grep -oE '[0-9]{2}:[0-9]{2}' | head -1)
 else
   grn S8 "读 S6 预约任务（任务页预约卡在账）"
 fi
-if [ -z "$STIME" ]; then red S8 "预约卡无起时刻（dump 无 MM-dd HH:mm-）"; echo "LEDGER[S8]: $(ledger_dump | tr '\n' ' ' | head -c 700)"; shot diag-S8-notime; evd S8; return 0; fi
-echo "S8: 预约起时刻=$STIME"
+# 起时刻权威来源＝账本 rec_tasks.json（Run#48738831956 实锤：S8 段「录制任务」入口 tap 不稳，
+# 任务卡读不到；账本已落盘且含 StartEpoch，直接算拨钟时刻，不再依赖 UI）
+LEDGER_JSON=$(adb shell su 0 cat /data/user/0/com.taotv.shell/files/rec_tasks.json 2>/dev/null | tr -d '\r')
+START_EPOCH=$(printf '%s' "$LEDGER_JSON" | python3 -c "
+import sys, json
+try:
+    d = json.load(sys.stdin)
+    ts = [t['StartEpoch'] for t in d if t.get('State') == '预约中']
+    print(min(ts) if ts else '')
+except Exception:
+    print('')" 2>/dev/null || echo "")
+if [ -n "$START_EPOCH" ]; then
+  read -r TH TM <<< "$(python3 -c "import datetime; dt=datetime.datetime.fromtimestamp($START_EPOCH-180, tz=datetime.timezone.utc); print(f'{dt:%H} {dt:%M}')")"
+  grn S8 "预约起时刻账本实锤（StartEpoch=$START_EPOCH，拨钟 $(printf '%02d:%02d' $((10#$TH)) $((10#$TM)))）"
+else
+  # 兜底：任务卡 UI 读 MM-dd HH:mm-
+  STIME=$(grep -oE '[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}-' ui.xml 2>/dev/null | head -1 | grep -oE '[0-9]{2}:[0-9]{2}' | head -1)
+  [ -z "$STIME" ] && { red S8 "预约卡无起时刻（账本无预约中且 dump 无 MM-dd HH:mm-）"; echo "LEDGER[S8]: $(ledger_dump | tr '\n' ' ' | head -c 700)"; shot diag-S8-notime; evd S8; return 0; }
+  HH=${STIME%%:*}; MM=${STIME##*:}
+  TH=$(printf '%02d' $((10#$HH))); TM=$(printf '%02d' $((10#$MM)))
+  echo "S8: 预约起时刻=$STIME（任务卡）"
+fi
 shot 09-task-booked
 # 拨钟到起录线：StartEpoch-90s 提前量再留 3 分钟余量；auto_time 已关防授时回拨
-HH=${STIME%%:*}; MM=${STIME##*:}
-TARGET=$(( 10#$HH * 60 + 10#$MM - 3 )); [ "$TARGET" -lt 0 ] && TARGET=0
-TH=$(printf '%02d' $((TARGET / 60))); TM=$(printf '%02d' $((TARGET % 60)))
 adb shell date "${D:0:2}${D:2:2}${TH}${TM}${D:4:4}.00" >/dev/null 2>&1 || adb shell su 0 date "${D:0:2}${D:2:2}${TH}${TM}${D:4:4}.00" >/dev/null 2>&1 || true
 echo "CLOCK[S8]: $(adb shell date | tr -d '\r')（起录线 ${TH}:${TM}）"
-# 等调度泵起录：轮询任务页「录制中」，同时盯 logcat「[录制]」（失败也落账，红绿都报）
+# 等调度泵起录：轮询任务页「录制中」或 logcat「[录制] 测试码率参数生效」（起录即有，免 UI 依赖）
 adb logcat -c 2>/dev/null || true
 RECORDING=0
 for i in $(seq 1 12); do
   sleep 10
   dump
-  if python3 scripts/tapfind.py "录制中" >/dev/null 2>&1; then RECORDING=1; echo "S8: 起录（第${i}拍）"; break; fi
+  if python3 scripts/tapfind.py "录制中" >/dev/null 2>&1; then RECORDING=1; echo "S8: 起录（第${i}拍，任务页）"; break; fi
+  if adb logcat -d 2>/dev/null | tr -d '\r' | grep -q "\[录制\] 测试码率参数生效"; then RECORDING=1; echo "S8: 起录（第${i}拍，logcat 实锤）"; break; fi
   if adb logcat -d 2>/dev/null | tr -d '\r' | grep -q "\[录制\] 失败"; then echo "S8: 起录即败（logcat 实锤）"; break; fi
 done
 if [ "$RECORDING" != "1" ]; then
