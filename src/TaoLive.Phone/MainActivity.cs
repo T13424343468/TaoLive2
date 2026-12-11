@@ -451,6 +451,9 @@ public partial class MainActivity : Activity
                 if (_manager.Current is not { } c || !ReferenceEquals(c.Kernel, kernel)) return;
                 _gateDot = GateDotState.Opened;
                 _surfaceAttachConfirmed = true; // 挂面守卫：首帧真渲染=输出面在班实锤
+                // 出画稳定窗（老板 2026-12-11 令「出画必须稳」）：首帧起 5 秒冻结爬升——升档=硬解重配置卡画面，
+                // 出画后 1 秒内连升即卡。窗内画面先稳，画质晚几秒到位；降档兆头照判不受冻结影响
+                _smartBitrate?.FreezeRamp(5_000, System.Environment.TickCount64);
             });
             kernel.ErrorOccurred += (_, _) => _main.Post(() =>
             {
@@ -1932,7 +1935,17 @@ public partial class MainActivity : Activity
             ShowLoading(ch);    // 真换台才亮牌（老板 2026-12-10 令）：切台瞬间同步铺遮罩，新台第一帧真出画才撤
         }
         ShowToast(ch.Name); // 信息条：台名顶条闪现（vc53 口径；节目单走底部节目条）
-        RefreshEpg(ch);     // 底部节目单：换台先清场再拉，有数据才亮
+        // 节目单延后（老板 2026-12-11 令「出画必须稳」）：清场即时（旧台节目名不挂着说谎），
+        // 拉取回调+回填渲染挪到 2.5 秒后——出画稳定窗内主线程减负，不与出画沿收尾动作抢主线程
+        _epgSeq++;
+        _epgNowTitle = null;
+        _epgNextText = null;
+        RefreshControlBarInfo();
+        _main.PostDelayed(() =>
+        {
+            if (_currentIndex >= 0 && _channels.Count > 0 && _channels[_currentIndex].Id == ch.Id)
+                RefreshEpg(ch); // 仍在原台才拉（快速连切旧台节目单作废）
+        }, 2_500);
     }
 
     /// <summary>切台被静默丢弃的端壳对账（老板令 12-04）：索引回实播台+刷列表+信息条如实告知，
@@ -2098,9 +2111,10 @@ public partial class MainActivity : Activity
         UpdateVeilSuppression(); // 浮层透字治理（2026-12-09 反馈批）：抽屉/面板开合即重判换台遮罩让位
     }
 
-    /// <summary>浮层透字治理（2026-12-09 反馈批「遮罩文字透过抽屉成重影」）：换台遮罩底是不透明水墨，
-    /// 抽屉/设置面板是透光水墨（vc111 令）——遮罩亮着时开浮层，遮罩文字透过面板成重影。
-    /// 浮层在位即让遮罩让位（隐形不撤账、倒计时照走），全收后仍在待出画则回场；保 vc111 半透明观感不动底色。</summary>
+    /// <summary>浮层透字治理（2026-12-09 反馈批「遮罩文字透过抽屉成重影」）＋残帧治理（2026-12-11 老板令
+    /// 「打开列表页或设置页遮罩被顶掉，残留帧又会出现」）：换台遮罩底是不透明水墨，让位只藏文字——
+    /// 底保留挡住 SurfaceView 旧帧（浮层透光水墨透出深底而非残帧），文字不透过面板成重影；
+    /// 全收后仍在待出画则字回场；遮罩账与倒计时全程不动。</summary>
     private bool _veilSuppressed;
     private void UpdateVeilSuppression()
     {
@@ -2110,14 +2124,15 @@ public partial class MainActivity : Activity
         {
             if (_loadingPanel.Visibility == ViewStates.Visible)
             {
-                _loadingPanel.Visibility = ViewStates.Invisible; // 让位不撤账：_veilAwaitingReveal 原样保留
+                _loadingText.Visibility = ViewStates.Invisible; // 让位不撤账：底保留挡残帧，只藏文字
                 _veilSuppressed = true;
             }
         }
         else if (_veilSuppressed)
         {
             _veilSuppressed = false;
-            if (_veilAwaitingReveal) _loadingPanel.Visibility = ViewStates.Visible; // 仍在待出画：回场继续亮
+            if (_veilAwaitingReveal)
+                _loadingText.Visibility = _veilChannelName is null ? ViewStates.Gone : ViewStates.Visible; // 仍在待出画：字回场
         }
     }
 

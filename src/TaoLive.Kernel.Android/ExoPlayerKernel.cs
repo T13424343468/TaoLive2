@@ -1749,5 +1749,18 @@ public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelEx
             }
             catch { /* 打点不致命 */ }
         }
+
+        /// <summary>音频断供打点（老板 2026-12-11 令「出画必须稳」三嫌疑定罪用）：AudioTrack underrun
+        /// =音频时钟卡实锤——播放时钟跟音频走，音频断供画面跟着冻。只落账不改行为，真机日志据此定罪。</summary>
+        public void OnAudioUnderrun(AnalyticsListenerEventTime? eventTime, int underrunCount,
+            long audioBufferDurationUs, bool isRecoveringAfterUnderRun)
+        {
+            try
+            {
+                ExoPlayerKernel.DiagSink?.Invoke(
+                    $"[AudioUnderrun] 第{underrunCount}次断供，音频缓冲 {audioBufferDurationUs / 1000}ms，恢复中={isRecoveringAfterUnderRun}");
+            }
+            catch { /* 打点不致命 */ }
+        }
     }
 }

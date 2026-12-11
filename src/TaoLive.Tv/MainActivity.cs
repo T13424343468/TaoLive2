@@ -388,6 +388,9 @@ public partial class MainActivity : Activity
                 if (_manager.Current is not { } c || !ReferenceEquals(c.Kernel, kernel)) return;
                 _gateDot = GateDotState.Opened;
                 _surfaceAttachConfirmed = true; // 挂面守卫：首帧真渲染=输出面在班实锤（12-11 令与手机同口径）
+                // 出画稳定窗（老板 2026-12-11 令「出画必须稳」，与手机同口径）：首帧起 5 秒冻结爬升——
+                // 升档=硬解重配置卡画面。窗内画面先稳，画质晚几秒到位；降档兆头照判不受冻结影响
+                _smartBitrate?.FreezeRamp(5_000, System.Environment.TickCount64);
             });
             kernel.ErrorOccurred += (_, _) => _main.Post(() =>
             {
