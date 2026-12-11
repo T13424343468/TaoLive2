@@ -19,20 +19,26 @@ public class RecForegroundService : Service
     private const int NotifyId = 3041;
     private const string ChannelId = "taotv_recording";
     private const string DoneChannelId = "taotv_rec_done";
+    // 在班守卫（Run#48742233420 实锤）：startForegroundService 后 42ms 内被 StopService，
+    // 系统判 ForegroundServiceDidNotStartInTimeException 直接杀进程——升前台前不许撤
+    private static volatile bool _fgStarted;
 
     public override IBinder? OnBind(Intent? intent) => null;
 
     public override StartCommandResult OnStartCommand(Intent? intent, StartCommandFlags flags, int startId)
     {
-        // 开机/服务点火即装配调度器（账本+恢复扫描）；壳启动路径经壳 OnCreate 同款装配，幂等
-        RecScheduler.I.EnsureStarted(this, new RecLedger(FilesDir!.AbsolutePath));
+        // 升前台第一动作（5 秒死线），装配调度器放其后
         var title = intent?.GetStringExtra(ExtraTitle) ?? "录制中";
         var text = intent?.GetStringExtra(ExtraText) ?? "";
         StartForeground(NotifyId, BuildNotification(title, text, progress: -1));
+        _fgStarted = true;
+        // 开机/服务点火即装配调度器（账本+恢复扫描）；壳启动路径经壳 OnCreate 同款装配，幂等
+        RecScheduler.I.EnsureStarted(this, new RecLedger(FilesDir!.AbsolutePath));
         return StartCommandResult.NotSticky;
     }
 
-    /// <summary>同步出入口：有录制中任务=起服务刷通知；无=撤服务（幂等，泵拍与状态沿都调）。</summary>
+    /// <summary>同步出入口：有录制中任务=起服务刷通知；无=撤服务（幂等，泵拍与状态沿都调）。
+    /// 撤服务以在班守卫为前提：服务未升前台（OnStartCommand 未跑）时只跳过不撤，防系统杀进程。</summary>
     public static void Sync(Context ctx, RecLedger ledger)
     {
         try
@@ -41,7 +47,11 @@ public class RecForegroundService : Service
             var intent = new Intent(ctx, typeof(RecForegroundService));
             if (rec is null)
             {
-                ctx.StopService(intent);
+                if (_fgStarted)
+                {
+                    ctx.StopService(intent);
+                    _fgStarted = false;
+                }
                 return;
             }
             bool trimming = rec.State == RecTaskEntity.Trimming; // 裁剪期前台服务保持在班（进程不能撤，撤了裁剪就断）
