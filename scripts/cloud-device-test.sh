@@ -630,7 +630,12 @@ if [ -n "$RECMIN" ] && [ "$RECMIN" -ge 1 ]; then
 else
   red S8 "录制中但 100s 无分片落账（已录=0，取流/写盘疑点，见 logcat）"
 fi
-# 停止录制：验「已停止＋已录部分保留」（PRD 4.7 口径）
+# 停止录制：先确保在任务页（Run#48745273065 实锤：起录判定走 logcat 时页面可能停在主页，
+# 停止按钮在任务页上，直接 tap 扑空）——回主页再进任务页，找不到按钮才记红
+adb shell input keyevent 4; sleep 2
+tap S8 "录制任务" 2 || true
+sleep 2
+dump
 tap S8 "停止录制" 2
 tap S8 "确认停止 · " 3
 sleep 2

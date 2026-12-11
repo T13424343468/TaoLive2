@@ -30,6 +30,7 @@ public sealed class HlsRecorder
     private readonly string _albumHandle;      // 合集目录句柄
     private readonly RecStorage _storage;
     private readonly Action<string> _trace;
+    private bool _urlDiagDone;   // 取流诊断一次性开关（分片全 404 取证用）
 
     public HlsRecorder(RecStorage storage, string albumHandle, IReadOnlyDictionary<string, string>? headers, Action<string> trace)
     {
@@ -105,6 +106,14 @@ public sealed class HlsRecorder
                 catch (OperationCanceledException) { throw; }
                 catch (Exception ex)
                 {
+                    // 首片失败打一次全量取证（Run#48745273065 实锤：分片全 404 但清单 200，
+                    // 需媒体清单地址与分片地址定位是鉴权、域名还是窗口旋转问题）
+                    if (!_urlDiagDone)
+                    {
+                        _urlDiagDone = true;
+                        _trace($"[录制] 取流诊断：media={mediaUrl}");
+                        _trace($"[录制] 取流诊断：seg[{seg.Seq}]={seg.Url}");
+                    }
                     _trace($"[录制] 分片 {seg.Seq} 抓取失败跳过：{ex.Message}");   // 单片失败不致命，下轮清单补
                 }
             }
