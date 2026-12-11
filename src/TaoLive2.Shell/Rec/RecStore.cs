@@ -29,9 +29,10 @@ public sealed class RecTaskEntity
     public const string Done = "已完成";
     public const string Stopped = "已停止";
 
-    /// <summary>预计体积（字节）：时长 × 码率（PRD 4.3 空间估算按实际钉住的源码率；预约期按 16M 档估算）。</summary>
+    /// <summary>预计体积（字节）：时长 × 码率（PRD 4.3 空间估算按实际钉住的源码率；预约期按 16M 档估算；
+    /// 测试码率参数生效时按测试码率——老板令 2026-12-11 云测带宽/磁盘受限口径）。</summary>
     public long EstimateBytes(long? bitrateBps = null) =>
-        Math.Max(0, EndEpoch - StartEpoch) * (bitrateBps ?? (BitrateBps > 0 ? BitrateBps : RecConst.DefaultBitrateBps)) / 8;
+        Math.Max(0, EndEpoch - StartEpoch) * (bitrateBps ?? (BitrateBps > 0 ? BitrateBps : RecTestParams.EstimateBitrateBps)) / 8;
 }
 
 /// <summary>录制常量（PRD 4.2/4.6 口径）。</summary>

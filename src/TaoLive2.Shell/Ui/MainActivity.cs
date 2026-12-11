@@ -730,7 +730,7 @@ public class MainActivity : Activity
             ShowToast(this, "与已预约节目时间冲突（同时最多录 1 路）");
             return;
         }
-        long need = (it.EndEpoch - it.StartEpoch) * RecConst.DefaultBitrateBps / 8;
+        long need = (it.EndEpoch - it.StartEpoch) * RecTestParams.EstimateBitrateBps / 8;
         var storage = RecStorage.Open(this);
         if (storage is not null && need > storage.FreeBytes())
         {

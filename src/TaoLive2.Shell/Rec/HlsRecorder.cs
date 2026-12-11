@@ -48,8 +48,11 @@ public sealed class HlsRecorder
         string playlistUrl, long startEpoch, long endEpoch, CancellationToken ct, Action? onTrimStart = null)
     {
         var sessionTag = $"rec_{DateTime.Now:yyyyMMdd_HHmmss}";
+        // 测试码率参数（老板令 2026-12-11：云真机带宽受限，选合适码率做测试参数，出包恢复满档）
+        if (RecTestParams.BitrateBps is long tb)
+            _trace($"[录制] 测试码率参数生效：{tb / 1_000_000.0:F1}Mbps（云测钩子，交付包无此文件=满档）");
         // 先连后录（PRD 4.2）：宁可早连多录——调用方在 st−提前量即进本流程
-        var mediaUrl = await PinHighestVariantAsync(playlistUrl, ct).ConfigureAwait(false);
+        var mediaUrl = await PinHighestVariantAsync(playlistUrl, ct, RecTestParams.BitrateBps).ConfigureAwait(false);
         var segs = new List<Seg>();
         long bytesTotal = 0;
         var nextSeq = -1L;
@@ -125,12 +128,16 @@ public sealed class HlsRecorder
         return (manifestName, bitrate, recordedSec);
     }
 
-    /// <summary>主清单 → 钉最高码率变体（PRD 4.2：可达源中钉最高码率；单清单原样返回）。</summary>
-    private async Task<string> PinHighestVariantAsync(string url, CancellationToken ct)
+    /// <summary>
+    /// 主清单 → 钉码率变体：无测试参数钉最高档（PRD 4.2：可达源中钉最高码率）；
+    /// 有测试码率（老板令 2026-12-11 云测带宽受限）钉「不超测试码率的最大档」，全超则钉最低档（受限带宽下低档最稳）；
+    /// 单清单原样返回。
+    /// </summary>
+    private async Task<string> PinHighestVariantAsync(string url, CancellationToken ct, long? maxBitrate = null)
     {
         var body = await FetchTextAsync(url, ct).ConfigureAwait(false);
         if (!body.Contains("#EXT-X-STREAM-INF", StringComparison.Ordinal)) return url;   // 直接是媒体清单
-        (string Url, long Bandwidth)? best = null;
+        var variants = new List<(string Url, long Bandwidth)>();
         var lines = body.Split('\n');
         for (int i = 0; i < lines.Length; i++)
         {
@@ -140,13 +147,23 @@ public sealed class HlsRecorder
             var next = lines.Skip(i + 1).Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0 && !l.StartsWith('#'));
             if (next is null) continue;
             var abs = AbsoluteUrl(url, next);
-            if (bwText is not null && long.TryParse(bwText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v)
-                && (best is null || v > best.Value.Bandwidth))
-                best = (abs, v);
+            if (bwText is not null && long.TryParse(bwText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v))
+                variants.Add((abs, v));
         }
-        if (best is null) throw new IOException("主清单无变体");
-        _trace($"[录制] 钉最高码率变体：{best.Value.Bandwidth / 1_000_000.0:F1}Mbps");
-        return best.Value.Url;
+        if (variants.Count == 0) throw new IOException("主清单无变体");
+        (string Url, long Bandwidth) pick;
+        if (maxBitrate is long cap)
+        {
+            var under = variants.Where(v => v.Bandwidth <= cap).OrderByDescending(v => v.Bandwidth).ToList();
+            pick = under.Count > 0 ? under[0] : variants.OrderBy(v => v.Bandwidth).First();
+            _trace($"[录制] 测试码率选档：钉 {pick.Bandwidth / 1_000_000.0:F1}Mbps 档（上限 {cap / 1_000_000.0:F1}Mbps）");
+        }
+        else
+        {
+            pick = variants.OrderByDescending(v => v.Bandwidth).First();
+            _trace($"[录制] 钉最高码率变体：{pick.Bandwidth / 1_000_000.0:F1}Mbps");
+        }
+        return pick.Url;
     }
 
     /// <summary>裁剪：PDT 在账按 PDT 中点落窗；否则按首片落盘墙钟回推起点逐片推算。</summary>

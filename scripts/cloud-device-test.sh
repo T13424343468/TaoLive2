@@ -441,6 +441,35 @@ sleep 2
 ledger_dump(){ adb shell su 0 sh -c "ls -la /data/user/0/com.taotv.shell/files/ 2>&1 | head -6; echo ---; cat /data/user/0/com.taotv.shell/files/rec_tasks.json 2>&1 | head -c 300"; echo; }
 echo "LEDGER[S8]: $(ledger_dump | tr '\n' ' ' | head -c 400)"
 echo "DISK[S8]: $(adb shell df -h /data 2>/dev/null | tr -d '\r' | tail -1)（预约估算 16Mbps≈2MB/s，长档需数 GB）"
+# ---------- 带宽实测 + 测试码率注入（老板令 2026-12-11：拉满带宽前提下选合适码率做测试参数，出包再改回来） ----------
+# 云真机真实带宽先行实测（3 次取中位），按 70% 余量从常见档位选档，root 写入壳私有目录 test_bitrate.txt；
+# App 侧 RecTestParams 每次实读该文件：变体钉取按不超测试码率选档、预约空间估算按测试码率；
+# 交付包无此文件=16M 满档口径不变。设备无 curl 时按保守 2Mbps 兜底。
+SPEEDS=""
+for i in 1 2 3; do
+  S=$(adb shell curl -s -o /dev/null -w '%{speed_download}' --max-time 12 'https://speed.cloudflare.com/__down?bytes=20000000' 2>/dev/null | tr -d '\r')
+  [ -n "$S" ] && SPEEDS="$SPEEDS $S"
+done
+BW_Mbps=$(printf '%s' "$SPEEDS" | python3 -c "
+import sys
+xs = sorted(float(x) for x in sys.stdin.read().split())
+print(f'{(xs[len(xs)//2] if xs else 0)*8/1_000_000:.1f}')" 2>/dev/null || echo 0)
+if [ -n "$SPEEDS" ]; then
+  echo "BANDWIDTH[S8]: 云真机实测 ${BW_Mbps}Mbps（3 次中位，cloudflare 20MB 下行）"
+else
+  echo "BANDWIDTH[S8]: 设备无 curl 无法实测，按保守 2Mbps 兜底"
+fi
+TEST_BR=$(printf '%s' "$BW_Mbps" | python3 -c "
+import sys
+m = float(sys.stdin.read().strip() or 0)
+tiers = [16, 10, 8, 6, 4, 3, 2, 1]
+print(next((t for t in tiers if t <= m*0.7), 1) * 1_000_000)" 2>/dev/null || echo 2000000)
+adb shell su 0 sh -c "echo $TEST_BR > /data/user/0/com.taotv.shell/files/test_bitrate.txt" >/dev/null 2>&1
+U=$(adb shell su 0 stat -c %u /data/user/0/com.taotv.shell/files 2>/dev/null | tr -d '\r')
+G=$(adb shell su 0 stat -c %g /data/user/0/com.taotv.shell/files 2>/dev/null | tr -d '\r')
+[ -n "$U" ] && adb shell su 0 chown "$U:$G" /data/user/0/com.taotv.shell/files/test_bitrate.txt >/dev/null 2>&1
+adb shell su 0 chmod 660 /data/user/0/com.taotv.shell/files/test_bitrate.txt >/dev/null 2>&1
+echo "TESTBR[S8]: 测试码率=${TEST_BR}bps（$((TEST_BR / 1000000))Mbps 档）注入 files/test_bitrate.txt：$(adb shell su 0 cat /data/user/0/com.taotv.shell/files/test_bitrate.txt 2>/dev/null | tr -d '\r')"
 dump; tapo S8 "☰" 6
 # 预约第一档可预约节目（同 S6 口径：拨钟 08:00 保证有未播档）
 D=$(adb shell date +%m%d%Y | tr -d '\r')
