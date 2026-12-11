@@ -55,13 +55,15 @@ public sealed class PlaybackSession : IPlaybackSession
     // 定时读真实状态（出画账、水位、解码帧账、当前源），循环里统一判定推进：
     // 装载中无出画超线推进下一源、出画后无帧超线帧停自愈、竞速超时重建。
     // 沿只留记账，动作全收进循环——沿不响也有循环兜底，缝隙不存在。
+    // 判据旋钮（老板 12-11 令「有旋钮的必须用旋钮值」）：三线全走 StandbyWaterOptions
+    // 注入档，出厂档兜底——判据不写死，测试与端壳按档注入。
 
-    /// <summary>状态循环拍间隔（毫秒）。</summary>
-    private const int StateLoopTickMs = 500;
-    /// <summary>装载中无出画推进线（毫秒，老板 12-11 令）：装载态无出画超此线循环推进下一源。</summary>
-    internal const long LoadNoDrawAdvanceMs = 8_000;
-    /// <summary>出画后无帧自愈线（毫秒，老板 12-11 令「白屏停滞判据 10s→4s」）：出画后无帧超此线帧停自愈。</summary>
-    internal const long DrawnNoFrameHealMs = 4_000;
+    /// <summary>状态循环判据旋钮（注入档优先，出厂档兜底）：拍间隔。</summary>
+    private int LoopTickMs => _standbyOptions?.StateLoopTickMs ?? 500;
+    /// <summary>状态循环判据旋钮：装载中无出画推进线（毫秒，出厂 8 秒）。</summary>
+    private long LoadNoDrawAdvance => _standbyOptions?.LoadNoDrawAdvanceMs ?? 8_000;
+    /// <summary>状态循环判据旋钮：出画后无帧自愈线（毫秒，出厂 4 秒）。</summary>
+    private long DrawnNoFrameHeal => _standbyOptions?.DrawnNoFrameHealMs ?? 4_000;
 
     private readonly IPlayerKernel _kernel;
     private readonly ISourceService _sourceReader;
@@ -279,6 +281,9 @@ public sealed class PlaybackSession : IPlaybackSession
             ProxyPort = src.ProxyPort,
             ProxyBase = src.ProxyBase,
             RaceTimeout = src.RaceTimeout,
+            StateLoopTickMs = src.StateLoopTickMs,
+            LoadNoDrawAdvanceMs = src.LoadNoDrawAdvanceMs,
+            DrawnNoFrameHealMs = src.DrawnNoFrameHealMs,
             Library = src.Library,
             WaterMaintainMs = src.WaterMaintainMs,
         };
@@ -394,12 +399,12 @@ public sealed class PlaybackSession : IPlaybackSession
 
     // ============ 状态循环（老板 2026-12-11 令「状态＋循环判定」） ============
 
-    /// <summary>起状态循环（幂等）：500ms 一拍挂时钟，停机沿释放。</summary>
+    /// <summary>起状态循环（幂等）：拍间隔走旋钮（出厂 500ms），停机沿释放。</summary>
     private void StartStateLoop()
     {
         if (_stateLoop is not null) return;
         _loadStartedAtMs = _clock.GetTimestampMs();   // 起播即装载期起算
-        _stateLoop = _clock.CreateTimer(StateLoopTick, null, TimeSpan.FromMilliseconds(StateLoopTickMs), TimeSpan.FromMilliseconds(StateLoopTickMs));
+        _stateLoop = _clock.CreateTimer(StateLoopTick, null, TimeSpan.FromMilliseconds(LoopTickMs), TimeSpan.FromMilliseconds(LoopTickMs));
     }
 
     /// <summary>循环拍入口：单飞不叠拍，拍体后台跑（拍内动作有装载等待，不占计时器线程）。</summary>
@@ -435,9 +440,9 @@ public sealed class PlaybackSession : IPlaybackSession
         if (!_everDrawn && state == PlaybackState.Loading && _currentSource is not null)
         {
             var loadStart = Interlocked.Read(ref _loadStartedAtMs);
-            if (loadStart != 0 && nowMs - loadStart >= LoadNoDrawAdvanceMs)
+            if (loadStart != 0 && nowMs - loadStart >= LoadNoDrawAdvance)
             {
-                SessionTrace.Emit($"[状态循环] 装载 {LoadNoDrawAdvanceMs / 1000} 秒无出画，推进下一源");
+                SessionTrace.Emit($"[状态循环] 装载 {LoadNoDrawAdvance / 1000} 秒无出画，推进下一源");
                 if (Interlocked.CompareExchange(ref _failoverInFlight, 1, 0) == 0)
                 {
                     try { await AdvanceToNextSourceAsync("loop_load_stall", CancellationToken.None).ConfigureAwait(false); }
@@ -456,10 +461,10 @@ public sealed class PlaybackSession : IPlaybackSession
             if (total != Interlocked.Exchange(ref _lastFrameTotal, total))
                 Interlocked.Exchange(ref _lastFrameAtMs, nowMs);   // 帧在跳：刷新帧活账
             var lastFrame = Interlocked.Read(ref _lastFrameAtMs);
-            if (lastFrame != 0 && nowMs - lastFrame >= DrawnNoFrameHealMs)
+            if (lastFrame != 0 && nowMs - lastFrame >= DrawnNoFrameHeal)
             {
                 Interlocked.Exchange(ref _lastFrameAtMs, nowMs);   // 自愈即重置起算：自愈动作本身要装载时间
-                SessionTrace.Emit($"[状态循环] 出画后 {DrawnNoFrameHealMs / 1000} 秒无帧，帧停自愈");
+                SessionTrace.Emit($"[状态循环] 出画后 {DrawnNoFrameHeal / 1000} 秒无帧，帧停自愈");
                 await StallSilentRebuildAsync("loop_frame_stall", CancellationToken.None).ConfigureAwait(false);
             }
         }

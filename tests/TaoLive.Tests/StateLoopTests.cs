@@ -109,4 +109,49 @@ public class StateLoopTests
         Assert.True(kernel.LoadCount >= 2,
             $"diag: state={session.State} loads={kernel.LoadCount} frames={kernel.RenderedFrames} flowing={kernel.FramesFlowing}");
     }
+
+    // ============ 判据旋钮（老板 12-11 令「有旋钮的必须用旋钮值，而不是写死」） ============
+
+    [Fact]
+    public async Task 装载推进线走旋钮_注入短窗提前推进()
+    {
+        // 注入推进线 1 秒：若判据写死 8 秒，5 秒内到不了 Error——旋钮生效即提前收口
+        var kernel = new Playback.FakeKernel { AutoFirstFrame = false };
+        var sources = new FakeSourceService { Rows = [Src(1, "a.example")] };
+        var session = new L3PlaybackSession(1, kernel, sources, new FakeWatchStats(), TimeProvider.System,
+            fetcherFactory: _ => Fetch,
+            standbyOptions: new L3StandbyWaterOptions { PollIntervalMs = 50, ReadyWaterMs = 1_200, LoadNoDrawAdvanceMs = 1_000 });
+        var reasons = new List<string>();
+        session.StateChanged += (_, e) => reasons.Add(e.Reason);
+
+        await session.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => kernel.LoadCount >= 1 && session.State == PlaybackState.Loading, 3000);
+
+        await WaitUntilAsync(() => session.State == PlaybackState.Error, 5000);   // 1 秒线 + 拍间隔余量
+
+        Assert.True(session.State == PlaybackState.Error,
+            $"diag: state={session.State} loads={kernel.LoadCount}");
+        Assert.Contains(reasons, r => r.Contains("loop_load_stall", StringComparison.Ordinal));   // 推进沿=循环按旋钮线执行
+    }
+
+    [Fact]
+    public async Task 帧停自愈线走旋钮_注入短窗提前自愈()
+    {
+        // 注入自愈线 1 秒：若判据写死 4 秒，4 秒内到不了第 2 次装载——旋钮生效即提前自愈
+        var kernel = new Playback.FakeKernel();
+        var sources = new FakeSourceService { Rows = [Src(1, "a.example"), Src(2, "b.example")] };
+        var session = new L3PlaybackSession(1, kernel, sources, new FakeWatchStats(), TimeProvider.System,
+            fetcherFactory: _ => Fetch,
+            standbyOptions: new L3StandbyWaterOptions { PollIntervalMs = 50, ReadyWaterMs = 1_200, DrawnNoFrameHealMs = 1_000 });
+
+        await session.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => kernel.LoadCount >= 1 && session.State == PlaybackState.Playing, 3000);
+        await Task.Delay(600);   // 让帧账先攒出读数（帧泵 100ms 一拍）：出画后帧活账已立，冻结才可判停
+        kernel.FramesFlowing = false;
+
+        await WaitUntilAsync(() => kernel.LoadCount >= 2, 4500);   // 1 秒线 + 自愈装载余量
+
+        Assert.True(kernel.LoadCount >= 2,
+            $"diag: state={session.State} loads={kernel.LoadCount} frames={kernel.RenderedFrames} flowing={kernel.FramesFlowing}");
+    }
 }

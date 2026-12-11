@@ -676,6 +676,12 @@ public sealed class StandbyWaterOptions
     public string ProxyBase { get; init; } = "/standby/";
     /// <summary>竞速超时（方案档五.2，出厂 15 秒；测试注入短窗）。</summary>
     public TimeSpan RaceTimeout { get; init; } = TimeSpan.FromSeconds(15);
+    /// <summary>状态循环拍间隔（毫秒，老板 2026-12-11 令「状态＋循环判定」；出厂 500）。</summary>
+    public int StateLoopTickMs { get; init; } = 500;
+    /// <summary>装载中无出画推进线（毫秒，老板 2026-12-11 令；出厂 8 秒）：装载态无出画超此线循环推进下一源。</summary>
+    public long LoadNoDrawAdvanceMs { get; init; } = 8_000;
+    /// <summary>出画后无帧自愈线（毫秒，老板 2026-12-11 令「白屏停滞判据 10s→4s」；出厂 4 秒）：出画后无帧超此线帧停自愈。</summary>
+    public long DrawnNoFrameHealMs { get; init; } = 4_000;
     /// <summary>共享段库（多源叠加加速定稿条 6）：备道拉到的段入库喂主画面；null=不入库（旧口径）。
     /// 可写：会话层建池时按频道注入（共享段库实例由库注册表按频道发放）。</summary>
     public SharedSegmentLibrary? Library { get; set; }
