@@ -6,6 +6,12 @@
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
   <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+  <!-- 精确闹钟权限（Run#48780565055 实锤：RecAlarm set failed SecurityException——Android 12 起
+       SetAlarmClock 同样要 SCHEDULE_EXACT_ALARM/USE_EXACT_ALARM，缺权限则闹钟设不上，
+       冻结进程到点无人唤醒，S8 拨钟 120s 未起录）。USE_EXACT_ALARM 系统自动授予（API 33+）；
+       SCHEDULE_EXACT_ALARM 覆盖 31/32，侧载应用不适用商店政策限制。两者并存保各版本可用 -->
+  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+  <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
   <!-- 网络权限收归壳清单（2026-12-09 老板真机「取流全失败」实锤收口）：界面层类库（TaoLive.Phone）
        的 AndroidManifest.xml 不随 ProjectReference 并入合并清单（Release 包 aapt2 实锤：无 INTERNET，
        套接字全被系统拒 EACCES——取票「失败（返回空）」×8/秒、共享水代理 Permission denied、

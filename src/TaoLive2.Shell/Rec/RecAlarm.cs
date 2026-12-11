@@ -7,9 +7,11 @@ namespace TaoLive2.Shell.Rec;
 /// <summary>
 /// 到点起录闹钟（Run#48770084754 实锤：进程被系统冻结（cached app freezer）时 10 秒泵不跑，
 /// 拨钟到点 120 秒不起录——纯进程内计时器调度在后台不可靠，真机同样受 Doze/冻结约束）。
-/// 预约落账即设 SetAlarmClock 精确闹钟（免权限、Doze 豁免、系统级唤醒）：到点拉起进程并起
+/// 预约落账即设 SetAlarmClock 精确闹钟（Doze 豁免、系统级唤醒）：到点拉起进程并起
 /// 前台服务保在班，泵恢复跑动即按统一口径起录。竞速起录/留片单源机制不变——闹钟只负责
 /// 「把进程叫醒」，起录判定仍走泵（提前量/并发上限/失败处置全在泵内，不旁路）。
+/// 权限：Android 12 起 SetAlarmClock 须 SCHEDULE_EXACT_ALARM/USE_EXACT_ALARM
+/// （Run#48780565055 实锤缺权限 SecurityException 闹钟设不上），清单已声明，此处设前核验留痕。
 /// </summary>
 public static class RecAlarm
 {
@@ -33,6 +35,12 @@ public static class RecAlarm
             if (next is null) { am.Cancel(pi); return; }
             var triggerMs = (next.StartEpoch - RecPrefs.LeadSec - 5) * 1000L;  // 提前量再留 5s 唤醒余量
             if (triggerMs <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) return;  // 已进提前量窗口：泵自会处理
+            if (OperatingSystem.IsAndroidVersionAtLeast(31) && !am.CanScheduleExactAlarms())
+            {
+                // 权限被拒（清单已声明，正常不会走到）：闹钟设不上=冻结进程到点无人唤醒，留痕取证
+                Android.Util.Log.Error("RecAlarm", "exact alarm not permitted (SCHEDULE_EXACT_ALARM denied)");
+                return;
+            }
             am.SetAlarmClock(new AlarmManager.AlarmClockInfo(triggerMs, pi), pi);
             Android.Util.Log.Info("RecAlarm", $"alarm set at {triggerMs} for {next.Program}");
         }
