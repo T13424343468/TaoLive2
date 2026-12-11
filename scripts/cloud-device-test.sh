@@ -546,8 +546,16 @@ if [ -z "$STIME" ]; then
     shot diag-S8-nobook; evd S8; return 0
   fi
   if ! python3 scripts/tapfind.py "已预约" >/dev/null 2>&1; then
+    # 账本权威复核：JSON 中文被转义成 \uXXXX（Run#5461162 实锤 grep「预约中」扑空冤枉红），解码后判 State
     LEDGER_JSON=$(adb shell su 0 cat /data/user/0/com.taotv.shell/files/rec_tasks.json 2>/dev/null | tr -d '\r')
-    if [ -n "$LEDGER_JSON" ] && echo "$LEDGER_JSON" | grep -q "预约中"; then
+    LEDGER_BOOKED=$(printf '%s' "$LEDGER_JSON" | python3 -c "
+import sys, json
+try:
+    d = json.load(sys.stdin)
+    print('yes' if any(t.get('State') == '预约中' for t in d) else 'no')
+except Exception:
+    print('no')" 2>/dev/null || echo no)
+    if [ "$LEDGER_BOOKED" = "yes" ]; then
       grn S8 "预约落账（账本 rec_tasks.json 权威实锤，UI a11y 滞后）"
     else
       red S8 "预约未落账（节目单无「已预约」态且账本无「预约中」，toast 未捕获）"
