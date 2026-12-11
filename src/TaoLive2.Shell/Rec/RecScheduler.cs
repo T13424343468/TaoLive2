@@ -150,25 +150,44 @@ public sealed class RecScheduler
         {
             try
             {
-                var (url, headers) = await ResolveStreamAsync(t, cts.Token).ConfigureAwait(false);
                 var storage = RecStorage.Open(_ctx) ?? throw new IOException("录制总目录未设置");
                 var albumHandle = storage.EnsureAlbum(t.Album);
-                var recorder = new HlsRecorder(storage, albumHandle, headers, Trace);
-                var (manifest, bitrate, recordedSec) = await recorder.RecordAsync(url, t.StartEpoch, t.EndEpoch, cts.Token,
-                    onTrimStart: () =>
+                // 源级失败换源重试（Run#48748056915 实锤：第三方死源清单 200 分片全 404，原口径
+                // 换源只覆盖取票阶段，录制中源死直接判停）——一帧未录的源不可用异常换下一源重试，
+                // 已录到分片的中途失败不换源（已录部分保留口径不变）
+                var (ordered, channelId) = await ResolveSourcesAsync(t, cts.Token).ConfigureAwait(false);
+                var tickets = AppHost.Services.GetRequiredService<ITicketGate>();
+                Exception? last = null;
+                for (int attempt = 0; attempt < Math.Min(3, ordered.Count); attempt++)
+                {
+                    try
                     {
-                        // 进裁剪沿（2026-12-09 反馈批）：任务页「裁剪中」态亮出，停录到出产物不再黑箱
-                        t.State = RecTaskEntity.Trimming;
+                        var src = ordered[attempt];
+                        var url = await tickets.ResolveAsync(src, channelId, cts.Token).ConfigureAwait(false);
+                        if (string.IsNullOrEmpty(url)) { last = new IOException($"源{attempt + 1}取流空地址"); continue; }
+                        var headers = ParseHeaders(src.Headers);
+                        var recorder = new HlsRecorder(storage, albumHandle, headers, Trace);
+                        var (manifest, bitrate, recordedSec) = await recorder.RecordAsync(url, t.StartEpoch, t.EndEpoch, cts.Token,
+                            onTrimStart: () =>
+                            {
+                                // 进裁剪沿（2026-12-09 反馈批）：任务页「裁剪中」态亮出，停录到出产物不再黑箱
+                                t.State = RecTaskEntity.Trimming;
+                                ledger.Persist();
+                            }).ConfigureAwait(false);
+                        t.State = RecTaskEntity.Done;
+                        t.FilePath = manifest;
+                        t.FilePathIsSaf = storage.IsSaf;
+                        t.BitrateBps = bitrate;
+                        t.RecordedSec = recordedSec;
                         ledger.Persist();
-                    }).ConfigureAwait(false);
-                t.State = RecTaskEntity.Done;
-                t.FilePath = manifest;
-                t.FilePathIsSaf = storage.IsSaf;
-                t.BitrateBps = bitrate;
-                t.RecordedSec = recordedSec;
-                ledger.Persist();
-                Trace($"[录制] 完成：{t.Program}（{recordedSec / 60} 分钟，{bitrate / 1_000_000.0:F1}Mbps）");
-                if (RecPrefs.NotifyOnDone) RecForegroundService.NotifyDone(_ctx, t);
+                        Trace($"[录制] 完成：{t.Program}（{recordedSec / 60} 分钟，{bitrate / 1_000_000.0:F1}Mbps）");
+                        if (RecPrefs.NotifyOnDone) RecForegroundService.NotifyDone(_ctx, t);
+                        return;
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    catch (SourceUnavailableException ex) { last = ex; Trace($"[录制] 源{attempt + 1}不可用换下一源：{ex.Message}"); }
+                }
+                throw last ?? new IOException("全部源不可用");
             }
             catch (OperationCanceledException)
             {
@@ -202,9 +221,9 @@ public sealed class RecScheduler
         if (_active.TryGetValue(taskId, out var cts)) cts.Cancel();
     }
 
-    /// <summary>取流解析（与播放同源同票种）：源清单 → 逐源取票 → 可用流地址+请求头。
-    /// 重试 3 次按源序降档（PRD 4.7）。</summary>
-    private static async Task<(string Url, IReadOnlyDictionary<string, string>? Headers)> ResolveStreamAsync(
+    /// <summary>源清单解析（与播放同源同票种）：频道名→DB id→按质量排序的源列表。
+    /// 取票移到会话换源循环内（Run#48748056915 实锤：录制中源死需换源，取票须逐源重试）。</summary>
+    private static async Task<(IReadOnlyList<SourceInfo> Ordered, long ChannelId)> ResolveSourcesAsync(
         RecTaskEntity t, CancellationToken ct)
     {
         if (!AppHost.Initialized) throw new IOException("服务未就绪");
@@ -213,21 +232,7 @@ public sealed class RecScheduler
             .GetSourcesAsync(channelId, ct).ConfigureAwait(false);
         var ordered = sources.OrderByDescending(s => s.QualityScore).ThenBy(s => s.Priority).ToList();
         if (ordered.Count == 0) throw new IOException("频道无可用源");
-        var tickets = AppHost.Services.GetRequiredService<ITicketGate>();
-        Exception? last = null;
-        for (int attempt = 0; attempt < Math.Min(3, ordered.Count); attempt++)
-        {
-            try
-            {
-                var src = ordered[attempt];
-                var url = await tickets.ResolveAsync(src, channelId, ct).ConfigureAwait(false);
-                if (string.IsNullOrEmpty(url)) continue;
-                var headers = ParseHeaders(src.Headers);
-                return (url, headers);
-            }
-            catch (Exception ex) { last = ex; }
-        }
-        throw new IOException($"取流失败（重试 3 次）：{last?.Message ?? "全部源不可用"}");
+        return (ordered, channelId);
     }
 
     private static long? MainPlaybackManagerChannelId(string channelName)

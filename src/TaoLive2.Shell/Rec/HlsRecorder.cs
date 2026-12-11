@@ -3,6 +3,13 @@ using System.Text;
 
 namespace TaoLive2.Shell.Rec;
 
+/// <summary>源不可用（一帧未录的源级失败，Run#48748056915 实锤第三方死源清单 200 分片全 404）：
+/// 调度器捕获后换下一源重试；已录到分片的中途失败不抛此型（已录部分保留口径不变）。</summary>
+public sealed class SourceUnavailableException : IOException
+{
+    public SourceUnavailableException(string message) : base(message) { }
+}
+
 /// <summary>
 /// HLS 录制会话（PRD 4.2/4.4：先连后录、直落不转码、事后裁剪）。
 /// 纯拉流写盘不经解码：清单轮询 → 新分片逐片落盘（TS 原样）→ 停录后按 EPG [st, et]
@@ -58,6 +65,8 @@ public sealed class HlsRecorder
         long bytesTotal = 0;
         var nextSeq = -1L;
         var lastSpaceCheck = DateTime.MinValue;
+        var segFailStreak = 0;   // 连续分片失败计数（Run#48748056915 实锤：第三方死源清单 200 但分片全 404，
+                                 // 原口径只在清单拉不到时换源，坏源被死磕到录完——连续失败即快速换源）
         var sw = System.Diagnostics.Stopwatch.StartNew();
 
         while (true)
@@ -102,6 +111,7 @@ public sealed class HlsRecorder
                     bytesTotal += bytes;
                     segs.Add(new Seg(seg.Seq, file, seg.DurSec, seg.Pdt, DateTime.Now));
                     nextSeq = seg.Seq + 1;
+                    segFailStreak = 0;
                 }
                 catch (OperationCanceledException) { throw; }
                 catch (Exception ex)
@@ -115,6 +125,15 @@ public sealed class HlsRecorder
                         _trace($"[录制] 取流诊断：seg[{seg.Seq}]={seg.Url}");
                     }
                     _trace($"[录制] 分片 {seg.Seq} 抓取失败跳过：{ex.Message}");   // 单片失败不致命，下轮清单补
+                    segFailStreak++;
+                    // 连续 8 片失败=源不可用（Run#48748056915 实锤：第三方死源清单 200 分片全 404，
+                    // 原口径只在清单拉不到时换源，坏源被死磕到录完）——一帧未录时抛源不可用换下一源
+                    if (segFailStreak >= 8)
+                    {
+                        if (segs.Count == 0)
+                            throw new SourceUnavailableException($"分片连续{segFailStreak}片抓取失败，源不可用：{ex.Message}");
+                        throw new IOException($"分片连续{segFailStreak}片抓取失败：{ex.Message}（已录部分保留）");
+                    }
                 }
             }
 
