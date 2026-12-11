@@ -31,7 +31,7 @@ namespace TaoLive.Kernel.Android;
 /// 引擎挂点（AI 版基线纠偏批 2026-12-03，老板令「拿历史版本去做」）：宿主注入 VideoSinkFactory 时，
 /// 解码输出经引擎管线（AI 优化→音画质收尾→上屏）；工厂未注入/挂点失败/失活=直出，播放永不被引擎挡住。
 /// </summary>
-public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelExtensions, IPreloadCapableKernel, IPlaybackSpeedKernel, IPositionSeekKernel, IDecoderCapacity, IVideoSinkDiagnostics, IFingerprintCapableKernel, IPreloadDecodeControlKernel, ISourceLadderKernel, IDisposable
+public sealed class ExoPlayerKernel : KernelBase, IPlayerKernel, IPlayerKernelExtensions, IPreloadCapableKernel, IPlaybackSpeedKernel, IPositionSeekKernel, IDecoderCapacity, IVideoSinkDiagnostics, IFingerprintCapableKernel, IPreloadDecodeControlKernel, ISourceLadderKernel, IFrameAccountKernel, IDisposable
 {
     private readonly Context _context;
     private readonly Handler _main = new Handler(Looper.MainLooper!);

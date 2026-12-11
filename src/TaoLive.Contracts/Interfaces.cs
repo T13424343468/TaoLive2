@@ -100,6 +100,17 @@ public interface IPositionSeekKernel
 }
 
 /// <summary>
+/// 解码帧账能力（状态循环判定输入，老板 2026-12-11 令「状态＋循环判定」）：内核累计出帧数。
+/// 会话层状态循环每拍读差值判「帧在不在跳」；内核不支持此能力时（Win 内核不发帧信号）
+/// 会话层跳过帧停判定，交端壳守卫兜底。
+/// </summary>
+public interface IFrameAccountKernel
+{
+    /// <summary>累计出帧数（每帧自增；跨装载不清零，会话层按差值判帧活）。</summary>
+    long RenderedFrames { get; }
+}
+
+/// <summary>
 /// 源码率台阶能力（画质档位九级台阶·源自适应，老板 2026-12-06 定稿）：内核探得的当前流
 /// 可选视频码率集合（升序）。内核不支持此能力或未探得返回 null（端壳按全台阶口径走）。
 /// </summary>

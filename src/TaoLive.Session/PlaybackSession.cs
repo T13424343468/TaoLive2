@@ -51,6 +51,18 @@ public sealed class PlaybackSession : IPlaybackSession
     /// <summary>追帧速率（拍板 C）：1.1x 慢追，音调不变口径，听感可忽略。</summary>
     public const float ChaseSpeed = 1.1f;
 
+    // ============ 状态循环（老板 2026-12-11 令「状态＋循环判定」） ============
+    // 定时读真实状态（出画账、水位、解码帧账、当前源），循环里统一判定推进：
+    // 装载中无出画超线推进下一源、出画后无帧超线帧停自愈、竞速超时重建。
+    // 沿只留记账，动作全收进循环——沿不响也有循环兜底，缝隙不存在。
+
+    /// <summary>状态循环拍间隔（毫秒）。</summary>
+    private const int StateLoopTickMs = 500;
+    /// <summary>装载中无出画推进线（毫秒，老板 12-11 令）：装载态无出画超此线循环推进下一源。</summary>
+    internal const long LoadNoDrawAdvanceMs = 8_000;
+    /// <summary>出画后无帧自愈线（毫秒，老板 12-11 令「白屏停滞判据 10s→4s」）：出画后无帧超此线帧停自愈。</summary>
+    internal const long DrawnNoFrameHealMs = 4_000;
+
     private readonly IPlayerKernel _kernel;
     private readonly ISourceService _sourceReader;
     private readonly IWatchStatsService _watchStats;
@@ -95,6 +107,14 @@ public sealed class PlaybackSession : IPlaybackSession
     private readonly Func<SourceInfo, SegmentFetcher> _fetcherFactory;   // 热备分片抓取口（测试注入）
     private readonly StandbyWaterOptions? _standbyOptions;               // 攒水旋钮覆盖（测试注入短窗；null=出厂档）
     private readonly StandbyNetworkHooks? _networkHooks;                 // 双网抢水端壳钩子（令 6/7/11/12；null=无第二网，旧口径）
+
+    // 状态循环账（老板 2026-12-11 令）：沿只留记账，动作全收进循环
+    private System.Threading.ITimer? _stateLoop;     // 常驻状态循环（Start 起、Stop 停）
+    private int _loopTickInFlight;                   // 循环拍单飞守卫：上一拍没跑完不叠拍
+    private long _loadStartedAtMs;                   // 装载起算账：装载沿记、出画/收口清（循环判「装载中无出画」用）
+    private long _lastFrameTotal;                    // 解码帧账：上拍读到的累计出帧数（差值判帧活）
+    private long _lastFrameAtMs;                     // 解码帧账：最近帧增长时刻（帧停判定用；无帧账内核恒 0=不判）
+    private long _raceTimeoutAtMs;                   // 竞速超时记账沿：池报超时只记时刻，重建动作收进循环
 
     /// <summary>出厂抓取口：每路热备共用生产 HTTP 抓取器（UA 兜底与内核装载同纪律）。</summary>
     private static readonly Func<SourceInfo, SegmentFetcher> DefaultFetcherFactory = _ => StandbyHttpFetcher.Fetch;
@@ -173,6 +193,7 @@ public sealed class PlaybackSession : IPlaybackSession
     {
         SetState(PlaybackState.Loading, "start");
         Interlocked.Exchange(ref _raceRebuildCount, 0);   // 新会话重置静默重连账
+        StartStateLoop();   // 状态循环（老板 12-11 令）：随会话起、随停机停，幂等
         await LoadSourceListAsync(ct).ConfigureAwait(false);
         // 指定源起播（老板令 12-02 19:2x 手动选源）：点名 URL 在队列中则定位到该线，找不到按评分序兜底
         if (!string.IsNullOrWhiteSpace(pinUrl))
@@ -292,6 +313,7 @@ public sealed class PlaybackSession : IPlaybackSession
             _currentSource = source;
             SetState(PlaybackState.Loading, "race_winner");
             _watchStartMs = _clock.GetTimestampMs();
+            Interlocked.Exchange(ref _loadStartedAtMs, _watchStartMs);   // 状态循环装载起算账（老板 12-11 令）
             // 取票闸（云测 48278880284 实锤）：冠军无本地水（非 HLS 直出）且为票种源时，先换真实流
             // 地址再喂内核——非 HLS 票种源的探活只证明取票 API 活着（JSON 200 也算探活成功），
             // 原始 API 地址直喂内核=UnrecognizedInputFormatException 根因。换不到票按装载失败走：
@@ -332,8 +354,16 @@ public sealed class PlaybackSession : IPlaybackSession
 
     /// <summary>竞速超时沿（方案档五.2）：报「频道暂不可用」，池不散后台继续攒水，后续就绪仍可上屏。
     /// 竞速超时静默重连（老板 12-06 04:2x 令）：老板还没换台就静默重连——主动重建当前频道，
-    /// 不等被动攒水。会话未停、未换台（池未被替换）才触发，走既有重建路径，封顶 3 次。</summary>
+    /// 不等被动攒水。会话未停、未换台（池未被替换）才触发，走既有重建路径，封顶 3 次。
+    /// 状态循环收编（老板 12-11 令）：沿只记时刻，重建动作由循环下一拍执行。</summary>
     private void OnRaceTimedOut(object? sender, EventArgs e)
+    {
+        if (_stopped || _everDrawn) return;
+        Interlocked.Exchange(ref _raceTimeoutAtMs, _clock.GetTimestampMs());   // 沿只记账：动作收进循环
+    }
+
+    /// <summary>竞速超时重建动作（原 OnRaceTimedOut 动作体，状态循环收编后由循环执行）。</summary>
+    private void RebuildAfterRaceTimeout()
     {
         // 整改红3（2026-12-09 老板令）：出画判据改挂 _everDrawn（真实首帧账）——原挂 _raceLoaded
         //（装载账），假活源装载即置真，超时看护被假账骗过放弃看护→黑屏挂死
@@ -360,6 +390,79 @@ public sealed class PlaybackSession : IPlaybackSession
             }
             catch (Exception _ex) { SessionTrace.Emit($"[会话] 竞速静默重连失败交被动攒水：{_ex.Message}"); }
         });
+    }
+
+    // ============ 状态循环（老板 2026-12-11 令「状态＋循环判定」） ============
+
+    /// <summary>起状态循环（幂等）：500ms 一拍挂时钟，停机沿释放。</summary>
+    private void StartStateLoop()
+    {
+        if (_stateLoop is not null) return;
+        _loadStartedAtMs = _clock.GetTimestampMs();   // 起播即装载期起算
+        _stateLoop = _clock.CreateTimer(StateLoopTick, null, TimeSpan.FromMilliseconds(StateLoopTickMs), TimeSpan.FromMilliseconds(StateLoopTickMs));
+    }
+
+    /// <summary>循环拍入口：单飞不叠拍，拍体后台跑（拍内动作有装载等待，不占计时器线程）。</summary>
+    private void StateLoopTick(object? state)
+    {
+        if (_stopped) return;
+        if (Interlocked.CompareExchange(ref _loopTickInFlight, 1, 0) != 0) return;
+        _ = Task.Run(async () =>
+        {
+            try { await RunStateLoopOnceAsync().ConfigureAwait(false); }
+            catch (Exception _ex) { SessionTrace.Emit($"[状态循环] 拍异常不致命：{_ex.Message}"); }
+            finally { Interlocked.Exchange(ref _loopTickInFlight, 0); }
+        });
+    }
+
+    /// <summary>状态循环一拍：读真实状态（出画账、水位、解码帧账、当前源），统一判定推进。
+    /// 三判定互斥按序：竞速超时重建 → 装载无出画推进 → 出画无帧自愈；单拍至多一个动作。</summary>
+    private async Task RunStateLoopOnceAsync()
+    {
+        if (_stopped) return;
+        var nowMs = _clock.GetTimestampMs();
+        var state = _state;
+
+        // 判定一：竞速超时重建（收编 OnRaceTimedOut 沿动作）——沿只记时刻，循环执行重建
+        if (Interlocked.Exchange(ref _raceTimeoutAtMs, 0) != 0)
+        {
+            RebuildAfterRaceTimeout();
+            return;   // 本拍动作已做：下一拍再判后续
+        }
+
+        // 判定二：装载中无出画超线 → 推进下一源（竞速期不抢：currentSource 为空=竞速进行中，
+        // 池有 15 秒超时看护；顺序装载/冠军装载挂死正是沿不响的缝隙，循环兜底）
+        if (!_everDrawn && state == PlaybackState.Loading && _currentSource is not null)
+        {
+            var loadStart = Interlocked.Read(ref _loadStartedAtMs);
+            if (loadStart != 0 && nowMs - loadStart >= LoadNoDrawAdvanceMs)
+            {
+                SessionTrace.Emit($"[状态循环] 装载 {LoadNoDrawAdvanceMs / 1000} 秒无出画，推进下一源");
+                if (Interlocked.CompareExchange(ref _failoverInFlight, 1, 0) == 0)
+                {
+                    try { await AdvanceToNextSourceAsync("loop_load_stall", CancellationToken.None).ConfigureAwait(false); }
+                    catch (Exception _ex) { SessionTrace.Emit($"[会话] 收口已走 Error 态事件，端壳按状态提示：{_ex.Message}"); }
+                    finally { Interlocked.Exchange(ref _failoverInFlight, 0); }
+                }
+            }
+            return;
+        }
+
+        // 判定三：出画后无帧超线 → 帧停自愈（收编 StallSilentRebuild）。
+        // 解码帧账按拍差值刷新（内核无帧账能力=恒 0 不判，交端壳守卫兜底，Win 口径）
+        if (_everDrawn && state == PlaybackState.Playing && _kernel is IFrameAccountKernel frameAccount)
+        {
+            var total = frameAccount.RenderedFrames;
+            if (total != Interlocked.Exchange(ref _lastFrameTotal, total))
+                Interlocked.Exchange(ref _lastFrameAtMs, nowMs);   // 帧在跳：刷新帧活账
+            var lastFrame = Interlocked.Read(ref _lastFrameAtMs);
+            if (lastFrame != 0 && nowMs - lastFrame >= DrawnNoFrameHealMs)
+            {
+                Interlocked.Exchange(ref _lastFrameAtMs, nowMs);   // 自愈即重置起算：自愈动作本身要装载时间
+                SessionTrace.Emit($"[状态循环] 出画后 {DrawnNoFrameHealMs / 1000} 秒无帧，帧停自愈");
+                await StallSilentRebuildAsync("loop_frame_stall", CancellationToken.None).ConfigureAwait(false);
+            }
+        }
     }
 
     /// <summary>断流提前静默重连封顶：帧停沿同源静默重连最多次数（防死源空转，超封顶升级换线）。</summary>
@@ -469,6 +572,7 @@ public sealed class PlaybackSession : IPlaybackSession
         _currentSource = _sources[_sourceIndex];
         SetState(PlaybackState.Loading, $"load_source_{_sourceIndex}");
         _watchStartMs = _clock.GetTimestampMs();
+        Interlocked.Exchange(ref _loadStartedAtMs, _watchStartMs);   // 状态循环装载起算账（老板 12-11 令）
         // 取票闸（vc8 主链切换致命项，对账清单#1）：Web 取票口先换真实流地址再喂内核；
         // 取不到票不吃死票硬撞——未出画报错收口（老板 12-01 令），出过画换下一线
         var url = _currentSource.Url;
@@ -999,6 +1103,7 @@ public sealed class PlaybackSession : IPlaybackSession
         _onScreenSource = null;   // 整改红3：全停重装沿清真实上屏账（等新首帧再标）
         Interlocked.Exchange(ref _bufferedStockMs, 0);   // 水位读数账随清（2026-12-09 老板令核水位账）：旧源读数不挂账到新源——界面读数/对准回退量不吃旧源假读数，等新源首个真实读数再记
         SetState(PlaybackState.Loading, "manual_retry");
+        Interlocked.Exchange(ref _loadStartedAtMs, _clock.GetTimestampMs());   // 状态循环装载起算账（老板 12-11 令）
         _lastLoadedUrl = url;
         _lastHeaders = BuildLoadHeaders(_currentSource, url);
         _reissueCount = 0;
@@ -1193,6 +1298,7 @@ public sealed class PlaybackSession : IPlaybackSession
         if (LastFaultInternal)
             reason = $"{reason}|internal_render";
         SetState(PlaybackState.Error, reason);
+        Interlocked.Exchange(ref _loadStartedAtMs, 0);   // 收口出装载期：循环装载判定账随清
         _gate?.SetPlaybackActive(false);   // 收口即停播：资源闸回无播放口径
         try { await _kernel.StopAsync(CancellationToken.None).ConfigureAwait(false); }
         catch (Exception _ex) { SessionTrace.Emit($"[会话] 停止失败不阻断收口：{_ex.Message}"); }
@@ -1202,6 +1308,7 @@ public sealed class PlaybackSession : IPlaybackSession
     {
         if (_stopped) return;
         _everDrawn = true;   // 出画账先记再走状态机（重复首帧事件也保账）
+        Interlocked.Exchange(ref _loadStartedAtMs, 0);   // 出画即出装载期：循环装载判定账随清
         _onScreenSource = _currentSource;   // 整改红3：真实上屏账随首帧走（正播金字/列表高亮读此账）
         _pool?.ConfirmWinnerLoaded();   // 整改红3：确认账挂首帧上屏沿——装载成功不算出画，画面真上屏才算
         Interlocked.Exchange(ref _fatalErrorStreak, 0);   // 出画即清连击账：恢复播放重新计（拍板③口径）
@@ -1335,6 +1442,7 @@ public sealed class PlaybackSession : IPlaybackSession
             Interlocked.Exchange(ref _bufferedStockMs, 0);   // 水位读数账随清（2026-12-09 老板令核水位账）：旧源读数不挂账到新源——界面读数/对准回退量不吃旧源假读数，等新源首个真实读数再记
             await _kernel.LoadAsync(newUrl, _lastHeaders, CancellationToken.None).ConfigureAwait(false);
             await _kernel.PlayAsync(CancellationToken.None).ConfigureAwait(false);
+            Interlocked.Exchange(ref _loadStartedAtMs, _clock.GetTimestampMs());   // 状态循环装载起算账（换票重装也是装载期）
         }
         catch (Exception ex)
         {
@@ -1360,6 +1468,8 @@ public sealed class PlaybackSession : IPlaybackSession
     {
         if (_stopped) return;
         _stopped = true;
+        _stateLoop?.Dispose();   // 状态循环随停机停（老板 12-11 令：循环随会话生命周期）
+        _stateLoop = null;
         var watched = (int)Math.Clamp((_clock.GetTimestampMs() - _watchStartMs) / 1000, 0, int.MaxValue);
         if (_state is PlaybackState.Playing or PlaybackState.Recovering && watched > 0)
         {
