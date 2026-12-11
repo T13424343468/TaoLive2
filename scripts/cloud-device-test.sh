@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # TaoLive2 壳云真机分段全测（老板令 2026-12-08：分段全测，覆盖所有界面功能和场景）。
-# 八段：S0 准备(安装·启动·SAF目录授权) / S1 主页(页签·收藏链路) / S2 合集管理(新建·重命名·删除) /
+# 九段：S0 准备(安装·启动·SAF目录授权) / S1 主页(页签·收藏链路) / S2 合集管理(新建·重命名·删除) /
 #       S3 录制文件(回放·重命名·删除全链路) / S4 录制任务(空态) / S5 设置与子页(开关·诊断) /
-#       S6 节目单(EPG·预约) / S7 播放页(进台·退出)。
+#       S6 节目单(EPG·预约) / S7 播放页(进台·退出) / S8 实弹录制(预约→拨钟到点→真录一集)。
 # 红绿都报：每段独立记红绿，必验步失败该段红；截图与日志全量上传 artifact。
 # 弹窗输入用 ASCII（adb input text 不支持中文）；合集页列表按名称序，重命名/删除用 nth 定位。
 set -u
@@ -363,9 +363,9 @@ seg S7 "播放页：进台·真实拉流起播·退出·重复进台"
 adb shell monkey -p com.taotv.shell -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
 sleep 2
 # 真实拉流起播断言（2026-12-10 老板令「谁告诉你覆盖不到的」→ Run#57 实锤分层）：
-# 模拟器出口在海外，央视直播取票 bkliveinfo.ysp.cctv.cn 对海外 IP 返回空（退避自救循环实锤，logcat 61 条 taolive 全是取票退避），
-# EPG 接口全球通但直播票不发——模拟器永远等不到 [首帧]。断言分两层不造假：
-#   绿=真出画（[首帧] 上屏）；黄=取票链路活（[取票] 记录在，海外无票，首帧留真机验）；红=连取票记录都没有（播放链路死）。
+# 2026-12-11 沙箱复核推翻「海外无票」：取票 iretcode=0（livepid 用对即出票，Run#57 系 livepid 用错），
+# 海外可出票可拉流——黄层只代表「取票链路活但首帧未观察到」，不再断言海外无票。断言分两层不造假：
+#   绿=真出画（[首帧] 上屏）；黄=取票链路活（[取票] 记录在，首帧未观察到，留下一轮实锤）；红=连取票记录都没有（播放链路死）。
 wait_first_frame(){
   local sg=$1 timeout=${2:-120} i
   for i in $(seq 1 $((timeout/5))); do
@@ -379,7 +379,7 @@ wait_first_frame(){
   adb logcat -d > shots/logcat-$sg-nofirstframe.txt 2>&1 || true
   shot "diag-$sg-nofirstframe"
   if grep -q "\[取票\]" shots/logcat-$sg-nofirstframe.txt 2>/dev/null; then
-    echo "YELLOW[$sg]: 海外出口无直播票（取票退避自救运转实锤，Run#57 同因），首帧断言留真机——不算绿不造假"
+    echo "YELLOW[$sg]: 取票链路活但首帧未观察到（2026-12-11 复核：海外可出票，非无票；首帧疑点留下轮实锤）——不算绿不造假"
     return 0
   fi
   red "$sg" "播放链路死（${timeout}s 内无 [首帧] 且无 [取票] 记录）"
@@ -425,11 +425,98 @@ fi
 evd S7
 }
 
-# 分段重跑（老板令 2026-12-09：只跑红的段，不陪跑）：ONLY="S5 S7" 只跑 S0+选中段；缺省全量八段
+# ---------- S8 实弹录制：预约→拨钟到点→真录一集（老板令 2026-12-11「找个台真录一集看效果」） ----------
+seg_S8(){
+seg S8 "实弹录制：预约→拨钟到点→真录一集"
+# 2026-12-11 沙箱实锤：海外出口取票 iretcode=0（cnlid=2024078201/livepid=600001859，
+# vkey_renew_interval=14400，HLS 分片 2.6MB 真实 TS）——Run#57「海外无票」系 livepid 用错
+# （2000247901 是测试向量值，非频道表真值），「有EPG的台连不上流」两难不存在，实弹录制云测可验。
+# 链路：节目单预约 → 读任务卡起时刻 → 关自动授时拨钟过起录线（StartEpoch-90s 提前量）→
+# 调度泵（10s 一拍）起录 → 验「录制中＋已录分钟数增长」（真分片落 SAF）→ 停止录制验已录保留。
+# 不造假口径：绿=真录到分片（已录≥1 分钟）；红=到点未起录或起录即败（logcat 取证）。
+adb shell am set-debug-app --persistent com.taotv.shell 2>/dev/null || true
+adb shell monkey -p com.taotv.shell -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+sleep 2
+dump; tapo S8 "☰" 6
+# 预约第一档可预约节目（同 S6 口径：拨钟 08:00 保证有未播档）
+D=$(adb shell date +%m%d%Y | tr -d '\r')
+adb shell settings put global auto_time 0 >/dev/null 2>&1 || true
+adb root >/dev/null 2>&1; sleep 3; adb wait-for-device
+adb shell date "${D:0:2}${D:2:2}0800${D:4:4}.00" >/dev/null 2>&1 || adb shell su 0 date "${D:0:2}${D:2:2}0800${D:4:4}.00" >/dev/null 2>&1 || true
+echo "CLOCK[S8]: $(adb shell date | tr -d '\r')（拨 08:00 保可预约档）"
+BOOKED=0
+for i in 1 2 3 4 5 6 7 8 9 10; do
+  dump; BB=$(python3 scripts/tapfind.py "预约录制" 2>/dev/null || true)
+  if [ -n "$BB" ]; then adb shell input tap $BB; sleep 2; BOOKED=1; echo "TAP[S8]: 预约录制"; break; fi
+  swipe_up; sleep 1
+done
+[ "$BOOKED" = "1" ] || { red S8 "无可预约档（拨钟后仍无）"; evd S8; return 0; }
+dump; BAT=$(python3 scripts/tapfind.py "ALLOW" 2>/dev/null || python3 scripts/tapfind.py "允许" 2>/dev/null || true)
+if [ -n "$BAT" ]; then adb shell input tap $BAT; sleep 2; echo "TAPO[S8]: 电池白名单"; fi
+# 进录制任务页读预约卡起时刻（任务卡文案 MM-dd HH:mm-HH:mm，MainActivity.TaskCard 实锤）
+adb shell input keyevent 4; sleep 2
+tap S8 "录制任务" 2
+sleep 2
+dump
+STIME=$(grep -oE '[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}-' ui.xml 2>/dev/null | head -1 | grep -oE '[0-9]{2}:[0-9]{2}' | head -1)
+if [ -z "$STIME" ]; then red S8 "预约卡无起时刻（dump 无 MM-dd HH:mm-）"; shot diag-S8-notime; evd S8; return 0; fi
+echo "S8: 预约起时刻=$STIME"
+shot 09-task-booked
+# 拨钟到起录线：StartEpoch-90s 提前量再留 3 分钟余量；auto_time 已关防授时回拨
+HH=${STIME%%:*}; MM=${STIME##*:}
+TARGET=$(( 10#$HH * 60 + 10#$MM - 3 )); [ "$TARGET" -lt 0 ] && TARGET=0
+TH=$(printf '%02d' $((TARGET / 60))); TM=$(printf '%02d' $((TARGET % 60)))
+adb shell date "${D:0:2}${D:2:2}${TH}${TM}${D:4:4}.00" >/dev/null 2>&1 || adb shell su 0 date "${D:0:2}${D:2:2}${TH}${TM}${D:4:4}.00" >/dev/null 2>&1 || true
+echo "CLOCK[S8]: $(adb shell date | tr -d '\r')（起录线 ${TH}:${TM}）"
+# 等调度泵起录：轮询任务页「录制中」，同时盯 logcat「[录制]」（失败也落账，红绿都报）
+adb logcat -c 2>/dev/null || true
+RECORDING=0
+for i in $(seq 1 12); do
+  sleep 10
+  dump
+  if python3 scripts/tapfind.py "录制中" >/dev/null 2>&1; then RECORDING=1; echo "S8: 起录（第${i}拍）"; break; fi
+  if adb logcat -d 2>/dev/null | tr -d '\r' | grep -q "\[录制\] 失败"; then echo "S8: 起录即败（logcat 实锤）"; break; fi
+done
+if [ "$RECORDING" != "1" ]; then
+  adb logcat -d > shots/logcat-S8-nostart.txt 2>&1 || true
+  shot diag-S8-nostart
+  if adb logcat -d 2>/dev/null | tr -d '\r' | grep -q "\[录制\] 失败"; then
+    red S8 "起录即败（[录制] 失败，见 logcat-S8-nostart）"
+  else
+    red S8 "拨钟到点 120s 未起录（调度泵未触发或授时回拨）"
+  fi
+  evd S8; return 0
+fi
+grn S8 "到点起录（任务页「录制中」实锤）"
+# 真录验证：等 100s 再验「已录 N 分钟」——N≥1 即真实分片落 SAF（HlsRecorder 只写真流分片）
+sleep 100
+dump
+RECMIN=$(grep -oE '已录 [0-9]+ 分钟' ui.xml 2>/dev/null | head -1 | grep -oE '[0-9]+' | head -1)
+shot 09b-recording
+if [ -n "$RECMIN" ] && [ "$RECMIN" -ge 1 ]; then
+  grn S8 "真录分片实锤（已录 ${RECMIN} 分钟，海外取票真出流）"
+else
+  red S8 "录制中但 100s 无分片落账（已录=0，取流/写盘疑点，见 logcat）"
+fi
+# 停止录制：验「已停止＋已录部分保留」（PRD 4.7 口径）
+tap S8 "停止录制" 2
+tap S8 "确认停止 · " 3
+sleep 2
+dump
+if python3 scripts/tapfind.py "已停止" >/dev/null 2>&1 || python3 scripts/tapfind.py "用户停止录制" >/dev/null 2>&1; then
+  grn S8 "停止落账（已录部分保留）"
+else
+  red S8 "停止未落账"
+fi
+shot 09c-stopped
+evd S8
+}
+
+# 分段重跑（老板令 2026-12-09：只跑红的段，不陪跑）：ONLY="S5 S7" 只跑 S0+选中段；缺省全量九段
 if [ -n "${ONLY:-}" ]; then
   case " $ONLY " in *" S0 "*) RUN_SEGS="$ONLY";; *) RUN_SEGS="S0 $ONLY";; esac
 else
-  RUN_SEGS="S0 S1 S2 S3 S4 S5 S6 S7"
+  RUN_SEGS="S0 S1 S2 S3 S4 S5 S6 S7 S8"
 fi
 for s in $RUN_SEGS; do "seg_$s"; done
 
