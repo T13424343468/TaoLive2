@@ -387,7 +387,7 @@ wait_first_frame(){
 }
 adb logcat -c 2>/dev/null || true
 tapo S7 "CCTV1综合" 6
-wait_first_frame S7 120
+wait_first_frame S7 180  # Run#48718232833 实锤：CCTV1 首帧 133s，120s 超时线太贴边
 shot 08-player
 adb shell input keyevent 4; sleep 2  # 返回=收播放页回壳首页（2026-12-09 收口：不再退整个后台）
 # 返回落点验证（2026-12-09 收口：返回必须回壳首页——见顶栏「设置」入口即壳在位）
@@ -434,9 +434,11 @@ seg S8 "实弹录制：预约→拨钟到点→真录一集"
 # 链路：节目单预约 → 读任务卡起时刻 → 关自动授时拨钟过起录线（StartEpoch-90s 提前量）→
 # 调度泵（10s 一拍）起录 → 验「录制中＋已录分钟数增长」（真分片落 SAF）→ 停止录制验已录保留。
 # 不造假口径：绿=真录到分片（已录≥1 分钟）；红=到点未起录或起录即败（logcat 取证）。
-adb shell am set-debug-app --persistent com.taotv.shell 2>/dev/null || true
+# Run#48720645075 实锤：S8 重复执行 am set-debug-app 会 Force stopping 强杀壳（S0 已设过，勿重设）；
+# 强杀重启后任务页账本空（rec_tasks.json 存疑），故本段加 run-as 账本文件诊断取证。
 adb shell monkey -p com.taotv.shell -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
 sleep 2
+echo "LEDGER[S8]: $(adb shell run-as com.taotv.shell cat files/rec_tasks.json 2>/dev/null | head -c 300 || echo '(读不到/不存在)')"
 dump; tapo S8 "☰" 6
 # 预约第一档可预约节目（同 S6 口径：拨钟 08:00 保证有未播档）
 D=$(adb shell date +%m%d%Y | tr -d '\r')
@@ -453,13 +455,21 @@ done
 [ "$BOOKED" = "1" ] || { red S8 "无可预约档（拨钟后仍无）"; evd S8; return 0; }
 dump; BAT=$(python3 scripts/tapfind.py "ALLOW" 2>/dev/null || python3 scripts/tapfind.py "允许" 2>/dev/null || true)
 if [ -n "$BAT" ]; then adb shell input tap $BAT; sleep 2; echo "TAPO[S8]: 电池白名单"; fi
+# 预约落账验证（Run#48720645075 实锤：预约后账本可能空，先验再走）：节目单该档应变「已预约」
+dump
+if ! python3 scripts/tapfind.py "已预约" >/dev/null 2>&1; then
+  red S8 "预约未落账（节目单无「已预约」态）"
+  echo "LEDGER[S8]: $(adb shell run-as com.taotv.shell cat files/rec_tasks.json 2>/dev/null | head -c 300 || echo '(读不到/不存在)')"
+  shot diag-S8-nobook; evd S8; return 0
+fi
+grn S8 "预约落账（节目单「已预约」实锤）"
 # 进录制任务页读预约卡起时刻（任务卡文案 MM-dd HH:mm-HH:mm，MainActivity.TaskCard 实锤）
 adb shell input keyevent 4; sleep 2
 tap S8 "录制任务" 2
 sleep 2
 dump
 STIME=$(grep -oE '[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}-' ui.xml 2>/dev/null | head -1 | grep -oE '[0-9]{2}:[0-9]{2}' | head -1)
-if [ -z "$STIME" ]; then red S8 "预约卡无起时刻（dump 无 MM-dd HH:mm-）"; shot diag-S8-notime; evd S8; return 0; fi
+if [ -z "$STIME" ]; then red S8 "预约卡无起时刻（dump 无 MM-dd HH:mm-）"; echo "LEDGER[S8]: $(adb shell run-as com.taotv.shell cat files/rec_tasks.json 2>/dev/null | head -c 300 || echo '(读不到/不存在)')"; shot diag-S8-notime; evd S8; return 0; fi
 echo "S8: 预约起时刻=$STIME"
 shot 09-task-booked
 # 拨钟到起录线：StartEpoch-90s 提前量再留 3 分钟余量；auto_time 已关防授时回拨
