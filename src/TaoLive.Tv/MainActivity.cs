@@ -61,6 +61,9 @@ public partial class MainActivity : Activity
     private readonly TaoLive.Session.NetGuard _netGuard = new();
     private readonly Handler _main = new(Looper.MainLooper!);
     private bool _onPlayerPage;
+    private bool _surfaceAttachConfirmed; // 挂面守卫：本台输出面已确认出画（帧节拍/首帧沿置真，换台/换面清零）
+    private long _surfaceGuardSinceMs = System.Environment.TickCount64; // 挂面守卫：起算时刻（换台/换面重置，满窗未见出画即补挂）
+    private int _attachTriesStateEdge, _attachTriesShowPlayer, _attachTriesTexture; // 挂面守卫取证：三挂面沿尝试计数（与手机同口径）
     private bool _listOpen; // vc53 抽屉口径：抽屉开着=列表键位，画面在面板下继续
     private int _currentIndex;
     private string _digits = "";
@@ -384,6 +387,7 @@ public partial class MainActivity : Activity
             {
                 if (_manager.Current is not { } c || !ReferenceEquals(c.Kernel, kernel)) return;
                 _gateDot = GateDotState.Opened;
+                _surfaceAttachConfirmed = true; // 挂面守卫：首帧真渲染=输出面在班实锤（12-11 令与手机同口径）
             });
             kernel.ErrorOccurred += (_, _) => _main.Post(() =>
             {
@@ -428,6 +432,7 @@ public partial class MainActivity : Activity
                     return;
                 }
                 _lastVideoFrameAtMs = System.Environment.TickCount64; // #75 音画同出兜底：视频帧活着，账随帧走
+                _surfaceAttachConfirmed = true; // 挂面守卫：帧节拍在跳=输出面在班实锤（帧回调只认当前会话内核；12-11 令与手机同口径）
                 pulse.Record(atUtc);
                 // 实测帧率滑窗（老板 12-04 令「不要码率 要帧率FPS」，电视端同步手机）：2 秒窗实测出帧率。
                 // 12-04 真机实锤（老板点破）：账必须数内核全量出帧（每帧自增），不能数本事件 10Hz 节流拍——
@@ -814,6 +819,13 @@ public partial class MainActivity : Activity
         e.Session.WeakFillDetected += _weakFillRelay;
         if (e.Session != _manager.Current) return;
         if (e.State == PlaybackState.Playing) _backupPrefill?.Dispose(); // 灌水版：当前源出画即停灌水（与 Phone 包7 同步）
+        // 出音不出画根治（12-11 老板令拍板，手机 vc11 同口径移植）：换台入口异步建会话（400ms 防抖+串行闸），
+        // 壳层 ShowPlayer/OnTextureAvailable 两个挂面点都抢在会话存在之前挂空——新内核装载时
+        // _surfaceHandle=0，纯音频渲染零帧，遮罩永挂。补挂点收口到状态沿：当前会话每次迁移
+        // 都补挂一次（幂等，重复 SetVideoSurface 无害），会话一存在面就到位，
+        // 先于装载则装载直接带上，后于装载则对在播播放器补挂即出画。
+        AttachSurfaceIfShown();
+        _attachTriesStateEdge++; // 挂面守卫取证：状态沿挂面尝试计数
         if (e.State == PlaybackState.Failed)
         {
             // 全量审核 2026-12-08（老板令「假性全线路不可达」）：打点从失败沿挪到终态沿——
@@ -1366,6 +1378,7 @@ public partial class MainActivity : Activity
         _listPage.Visibility = ViewStates.Gone;
         _playerPage.Visibility = ViewStates.Visible;
         _onPlayerPage = true;
+        _attachTriesShowPlayer++; // 挂面守卫取证：显面沿挂面尝试计数
         EnsureWatchdog();
         EnsureWaterPump(); // vc85 水位跟手令：1 秒独立秒泵（抽屉开着才刷数字）
         // 播放页已就绪而 Surface 就绪（返回再进场景）：补挂输出面
@@ -1719,6 +1732,9 @@ public partial class MainActivity : Activity
         var ch = _channels[_currentIndex];
         WatchSeal(); // 观看时长记账（刀三）：换台即封上一段账（账本口径=真实观看时长）
         _lastVideoFrameAtMs = System.Environment.TickCount64; // #75：换台即续账，防旧台陈帧误触只出声兜底
+        _surfaceAttachConfirmed = false; // 挂面守卫：换台清出画确认账，新台未见出画前守卫在班
+        _surfaceGuardSinceMs = System.Environment.TickCount64;
+        _attachTriesStateEdge = 0; _attachTriesShowPlayer = 0; _attachTriesTexture = 0; // 挂面守卫取证：换台重新计数
         _stallRebuildCount = 0;
         _videoW = 0; _videoH = 0; // 换台清视频宽高账（老板 2026-12-02 令）：新台探得前回落 16:9
         _gateDot = GateDotState.Accumulating; // 换台圆点回灰（攒流中），首帧到沿变绿
@@ -1923,6 +1939,7 @@ public partial class MainActivity : Activity
     {
         _textureSurface?.Release();
         _textureSurface = new Surface(texture);
+        _attachTriesTexture++; // 挂面守卫取证：纹理沿挂面尝试计数
         AttachSurfaceIfShown();
     }
 
@@ -2004,6 +2021,24 @@ public partial class MainActivity : Activity
     /// ②遮罩挂起期（出画倒计时中）同样值守——音频先出视频死时立刻走递进，不再干等安全网掀盖露黑；
     /// ③计数只认用户换台与帧恢复归零（Buffering 过渡清账缺陷已修），2 次重建→切线路→线路走完强制进换源队列，
     ///   备源耗尽即全线路不可达终态（空态文案接管），全程递进不原地打转。</summary>
+    /// <summary>挂面守卫（12-11 老板令拍板，手机 2026-12-09 反馈批同口径，3 秒泵节拍内调）：
+    /// 会话在播、输出面在手、人在播放页，起播满 10 秒仍未见出画（帧节拍/首帧沿均未确认）→ 补挂输出面。
+    /// 根因=挂面沿丢失（ShowPlayer/OnTextureAvailable 抢在会话存在之前挂空后无人补，12-10 查实）。
+    /// 补挂幂等（AttachSurface 重复调无害），自愈+台账落账双收；补挂后重新起算，仍未出画 10 秒后再补，不连发；
+    /// 真零帧断供仍交只出声兜底递进，本守卫不掺和。</summary>
+    private void PumpSurfaceGuard()
+    {
+        if (_surfaceAttachConfirmed) return;
+        if (!_onPlayerPage || _textureSurface is null) return;
+        if (_manager.Current is not { } cur
+            || cur.State is not (PlaybackState.Playing or PlaybackState.Buffering)
+            || cur.CurrentChannel is null) return;
+        if (System.Environment.TickCount64 - _surfaceGuardSinceMs < 10_000) return;
+        _surfaceGuardSinceMs = System.Environment.TickCount64;
+        CrashNet.Record($"[挂面守卫] 起播未见出画，补挂输出面（出音不出画自愈）台={cur.CurrentChannel?.Name} 会话={cur.State} 挂面沿计数 状态沿={_attachTriesStateEdge} 显面={_attachTriesShowPlayer} 纹理={_attachTriesTexture}");
+        AttachSurfaceIfShown();
+    }
+
     private void PumpAudioOnlyGuard()
     {
         if (_manager.Current is not { } cur
@@ -2438,6 +2473,7 @@ public partial class MainActivity : Activity
                 if (_watchdogStopped) return; // OnDestroy 后停泵（闪退镜黄⑦）：不泄漏 Activity
                 // 抽屉开着画面也在播：自救泵跟会话走，不跟面板键位走（vc53 画面常驻口径）
                 PumpAudioOnlyGuard(); // #75 音画同出兜底：播放中 5 秒零视频帧即介入（内核 READY 态看门狗覆盖不到）
+                PumpSurfaceGuard(); // 挂面守卫（12-11 老板令拍板，手机 2026-12-09 反馈批同口径）：起播满窗未见出画即补挂输出面
                 PumpBitrateCap(); // 画质档位（接线4）：换源对账+智能档信号喂账（3 秒拍同口径）
                 PumpWifiAssist(); // 双通道竞速（老板 2026-12-03 拍板）：WiFi 辅路按水位档出手/退下
                 Pump();

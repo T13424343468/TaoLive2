@@ -2546,24 +2546,8 @@ public partial class MainActivity : Activity
         }
         _lastVideoFrameAtMs = System.Environment.TickCount64; // 介入即重置：3 秒泵不连发
         _zeroFrameSinceMs = null; // vc160 刀②⑤：递进即清宽限账，下一轮重新起算
-        // 断粮快切刀（vc177，2026-12-01 云测实锤）：源在冷却账上（429/403 未出冷却期）=源已知断供，
-        // 水位豁免与同源重建全是白费劲（重建必再 403，vc176 云测 05:04 实锤重建→换票→再 403 打转）——
-        // 跳过前几梯直切线路/备源，黑屏时间从 80 秒+ 压到一个递进拍。
-        if (cur.CurrentSourceCooling)
-        {
-            _stallRebuildCount = 0;
-            if (cur.CurrentLineIndex + 1 < cur.LineCount)
-            {
-                CrashNet.Record($"[只出声兜底] 源在冷却账（断供实锤），跳过重建直切线路 {cur.CurrentLineIndex + 2}/{cur.LineCount}（{ch.Name}）——vc177 断粮快切");
-                cur.SwitchLine(cur.CurrentLineIndex + 1);
-            }
-            else
-            {
-                CrashNet.Record($"[只出声兜底] 源在冷却账且线路走完，强制换源队列（{ch.Name}）——vc177 断粮快切");
-                cur.ForceFailover("source-cooling zero-frame");
-            }
-            return;
-        }
+        // 断粮快切刀整个摘除（12-11 老板令「不要冷却 等就是白等」）：冷却账已拆，
+        // 零帧递进走既有即时静默重连→封顶强制换源链，源好不好判活说了算。
         // 水位闸摘引擎退场（老板 2026-12-04 拍板「无论水多水少必须过 AI 出」）：vc172 口径作废——
         // 零帧不再因「有货」摘引擎回直出；AI 在班让路（下两行），AI 不在班仍零帧交回源侧递进（重建/切线/换源）。
         // AI 推理在班让路（2138 班甲同源口径）：忙非死，宽限窗内静默等首帧/预热，不递进不清账。

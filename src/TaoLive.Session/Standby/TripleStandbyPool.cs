@@ -6,7 +6,7 @@ namespace TaoLive.Session.Standby;
 /// 三备池（铁律 1/4/5）：候选族互斥选 ≤cap 路（cap 来自 IDecoderCapacity，钳 1..6）；
 /// 全员竞速（全部起跑，就绪判据=攒水就绪/探活就绪，谁先就绪谁上画面——质量分只定参赛资格）；
 /// 换屏目标=水最多的就绪热备；补位（死槽先同源同网静默重连（令 6），超封顶从剩余候选族互斥晋升，
-/// 耗尽→上抛会话重装载死源带退避）；Dispose 幂等弃装全部（切台清理，方案档五.5）。
+/// 耗尽→上抛会话立即重装载死源（12-11 令退避摘除））；Dispose 幂等弃装全部（切台清理，方案档五.5）。
 /// 双网抢水（老板 12-10 深夜口述令 3/6/7/11/12）：三备阶段最多 6 路——双网放行时同源
 /// 主网/第二网各一路（源数×2），net1 用第二网绑定抓取器、票种源经第二取票口取本网卡票
 /// （防盗链绑 IP 不共用）；SetSecondNetAllowed 闸沿进退（收闸弃装 net1 路，放行补装）。
@@ -17,7 +17,8 @@ public sealed class TripleStandbyPool : IAsyncDisposable
     public const int MinCap = 1;
     /// <summary>池容量上限（双网抢水令 3「三备阶段最多 6 路」：2 源 4 路、3 源 6 路）。</summary>
     public const int MaxCap = 6;
-    /// <summary>竞速超时出厂值（方案档五.2）：三路 15 秒均未就绪→报「频道暂不可用」+后台继续攒水重试。</summary>
+    /// <summary>竞速超时封顶（方案档五.2；12-11 老板令改水位账判活后仅作极端收口——
+    /// 冠军未宣布全池零增长提前判死，冠军宣布后真活一直装不上才吃满窗）：报「频道暂不可用」+后台继续攒水重试。</summary>
     public static readonly TimeSpan RaceTimeout = TimeSpan.FromSeconds(15);
 
     private readonly Func<SourceInfo, SegmentFetcher> _fetcherFactory;
@@ -359,11 +360,43 @@ public sealed class TripleStandbyPool : IAsyncDisposable
         }
     }
 
-    /// <summary>竞速超时看护：超时窗内冠军未确认装载→报超时沿；池不散，后台继续攒水重试（方案档五.2）。
+    /// <summary>竞速超时看护（12-11 老板令「状态+循环判定」「等就是白等」）：不再一次性干等满窗——
+    /// 循环每拍（状态巡检间隔旋钮）读全池水位账：任一路水位在涨/就绪路数在涨/补位进路=真活，刷新观察锚点；
+    /// 冠军未宣布且全池零增长超过观察窗（同吃帧停自愈线旋钮，不另立数值）→提前报超时沿判死重建。
+    /// 冠军已宣布后竞速已定，剩余问题交会话层帧账判活，本看护只留竞速超时封顶收口
+    /// （真活一直装不上的极端场景）。池不散，后台继续攒水重试（方案档五.2）。
     /// 判据用装载确认账而非宣布账：冠军宣布了但没装上（装载失败未退账的旧缺陷）也照报，不哑火。</summary>
     private async Task WatchRaceTimeoutAsync()
     {
-        await Task.Delay(_options.RaceTimeout).ConfigureAwait(false);
+        long capMs = (long)_options.RaceTimeout.TotalMilliseconds;
+        long tickMs = Math.Max(1, _options.StateLoopTickMs);
+        long windowMs = _options.DrawnNoFrameHealMs;
+        long elapsedMs = 0, staleMs = 0;
+        long lastWaterSum = -1;
+        int lastReadyCount = -1, lastRouteCount = -1;
+        while (!_disposed && !Volatile.Read(ref _winnerLoadConfirmed) && elapsedMs < capMs)
+        {
+            await Task.Delay((int)tickMs).ConfigureAwait(false);
+            if (_disposed || Volatile.Read(ref _winnerLoadConfirmed)) return;
+            elapsedMs += tickMs;
+            staleMs += tickMs;
+            List<StandbyWater> routes;
+            lock (_lock) routes = _routes.ToList();
+            int readyCount = routes.Count(r => r.IsReady);
+            long waterSum = routes.Sum(r => r.WaterMs);
+            // 真活判据：进路（补位）/就绪沿/水位在涨，任一即刷新锚点（首拍必刷，账从首拍起算）
+            if (routes.Count > lastRouteCount || readyCount > lastReadyCount || waterSum > lastWaterSum)
+                staleMs = 0;
+            lastWaterSum = waterSum;
+            lastReadyCount = readyCount;
+            lastRouteCount = routes.Count;
+            // 冠军未宣布（竞速未定）才吃水位判活；已宣布交会话帧账，只吃封顶
+            if (Volatile.Read(ref _winnerAnnounced) == 0 && staleMs >= windowMs)
+            {
+                try { RaceTimedOut?.Invoke(this, EventArgs.Empty); } catch { /* 通知失败不拖垮重试 */ }
+                return;
+            }
+        }
         if (_disposed || Volatile.Read(ref _winnerLoadConfirmed)) return;
         try { RaceTimedOut?.Invoke(this, EventArgs.Empty); } catch { /* 通知失败不拖垮重试 */ }
     }

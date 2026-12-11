@@ -55,10 +55,23 @@ public class TripleStandbySessionTests
                 Interlocked.Increment(ref ManifestHits);
                 var body = WaterlessPrefixes.Any(raw.StartsWith)
                     ? "#EXTM3U\n#EXT-X-TARGETDURATION:4\n"
+                    : GrowingManifest ? GrowingManifestBody()
                     : "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4.0,\nseg.ts\n";
                 return Task.FromResult(System.Text.Encoding.UTF8.GetBytes(body));
             }
             return Task.FromResult(new byte[] { 1, 2, 3 });
+        }
+
+        /// <summary>动态清单：每次刷新追加新段（累积最近 3 段防追边重置）——模拟水位持续在涨的真活源。</summary>
+        public bool GrowingManifest;
+        private int _manifestSeq;
+        private string GrowingManifestBody()
+        {
+            var seq = Interlocked.Increment(ref _manifestSeq);
+            var sb = new System.Text.StringBuilder("#EXTM3U\n#EXT-X-TARGETDURATION:4\n");
+            for (var i = Math.Max(1, seq - 2); i <= seq; i++)
+                sb.Append($"#EXTINF:4.0,\nseg{i}.ts\n");
+            return sb.ToString();
         }
     }
 
@@ -557,6 +570,97 @@ public class TripleStandbySessionTests
         await WaitUntilAsync(() => winners.Count >= 2, 8000);
 
         Assert.Equal(2, winners[1].Source.SourceId);                // 后续就绪路照常上岗
+    }
+
+    // ============ 19'. 竞速水位账判活（12-11 老板令「状态+循环判定」「等就是白等」） ============
+
+    [Fact]
+    public async Task 竞速全池零水增长_观察窗提前判死不等满封顶()
+    {
+        var fetcher = new ScriptedFetcher();
+        // 封顶 10 秒远未到；观察窗 200ms（帧停自愈线旋钮注入）、拍间隔 50ms——
+        // 全池零水增长应在观察窗内提前报超时，而不是干等 10 秒封顶
+        var pool = new L3TripleStandbyPool([Src(1, "a.example")], [], 3,
+            _ => fetcher.Delegate,
+            options: new L3StandbyWaterOptions
+            {
+                PollIntervalMs = 50,
+                ReadyWaterMs = 1_200,
+                RaceTimeout = TimeSpan.FromSeconds(10),
+                StateLoopTickMs = 50,
+                DrawnNoFrameHealMs = 200,
+            });
+        fetcher.WaterlessPrefixes.Add("http://a.example/");   // 断水：无水无就绪，全池零增长
+        var timedOut = false;
+        pool.RaceTimedOut += (_, _) => timedOut = true;
+
+        await pool.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => timedOut, 3000);
+
+        Assert.True(timedOut);   // 提前判死：远小于 10 秒封顶即报（旧口径一次性干等满窗）
+    }
+
+    [Fact]
+    public async Task 竞速水位在涨_不提前判死_封顶收口()
+    {
+        var fetcher = new ScriptedFetcher();
+        // 就绪线抬高到永远够不着：水位持续在涨（真活）但永不就绪、冠军不宣布——
+        // 水位账判活不得误报，只吃竞速超时封顶（1 秒）
+        fetcher.GrowingManifest = true;
+        var pool = new L3TripleStandbyPool([Src(1, "a.example")], [], 3,
+            _ => fetcher.Delegate,
+            options: new L3StandbyWaterOptions
+            {
+                PollIntervalMs = 50,
+                ReadyWaterMs = 500_000,
+                RaceTimeout = TimeSpan.FromSeconds(1),
+                StateLoopTickMs = 50,
+                DrawnNoFrameHealMs = 200,
+            });
+        var timedOutAt = (DateTime.MinValue, false);
+        pool.RaceTimedOut += (_, _) => timedOutAt = (DateTime.UtcNow, true);
+
+        var start = DateTime.UtcNow;
+        await pool.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => timedOutAt.Item2, 5000);
+
+        Assert.True(timedOutAt.Item2);
+        var elapsed = timedOutAt.Item1 - start;
+        Assert.True(elapsed.TotalMilliseconds >= 600,
+            $"水位在涨不得提前判死：实际 {elapsed.TotalMilliseconds}ms（观察窗 200ms 若误判会更早）");   // 封顶收口而非观察窗判死
+    }
+
+    [Fact]
+    public async Task 竞速全员就绪无可涨账_只吃封顶不吃观察窗()
+    {
+        var fetcher = new ScriptedFetcher();
+        // 水到就绪线即停涨（全员就绪后无可涨账）：冠军宣布后竞速已定，
+        // 剩余问题交会话帧账——池看护不得拿水位观察窗误杀，只吃封顶（1 秒）
+        var pool = new L3TripleStandbyPool([Src(1, "a.example")], [], 3,
+            _ => fetcher.Delegate,
+            options: new L3StandbyWaterOptions
+            {
+                PollIntervalMs = 50,
+                ReadyWaterMs = 1_200,
+                RaceTimeout = TimeSpan.FromSeconds(1),
+                StateLoopTickMs = 50,
+                DrawnNoFrameHealMs = 200,
+            });
+        var winnerFired = false;
+        var timedOutAt = (DateTime.MinValue, false);
+        pool.WinnerReady += (_, _) => winnerFired = true;
+        pool.RaceTimedOut += (_, _) => timedOutAt = (DateTime.UtcNow, true);
+
+        var start = DateTime.UtcNow;
+        await pool.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => winnerFired, 3000);
+        await WaitUntilAsync(() => timedOutAt.Item2, 5000);
+
+        Assert.True(winnerFired);
+        Assert.True(timedOutAt.Item2);
+        var elapsed = timedOutAt.Item1 - start;
+        Assert.True(elapsed.TotalMilliseconds >= 600,
+            $"全员就绪只吃封顶：实际 {elapsed.TotalMilliseconds}ms（观察窗 200ms 若误杀会更早）");
     }
 
     [Fact]

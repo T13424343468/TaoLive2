@@ -38,7 +38,6 @@ public sealed class ExoPlayerPlayer : IPlayer
         _kernel.ErrorOccurred += (_, e) =>
         {
             Reporter?.Invoke($"[内核] {e.Code}: {e.Message}");
-            _lastFaultUtc = DateTimeOffset.UtcNow; // 换源冷却退避账（老板 2026-12-02 令接线）：报错即记账
             OnVideoFault?.Invoke(this, $"{e.Code}: {e.Message}"); // 视频故障快速信号（老板 2026-12-02 令接线）：坏线秒级递进
             // 坏票轮换（vc165 口径，云测 46639412160 实锤补线）：清单 4xx（票失效/防盗链拒绝）或直播流
             // 提前结束，先按播放地址反查换新票重装同源——换不动或超封顶才上抛交自救，不吃缓存死票硬撞
@@ -93,12 +92,7 @@ public sealed class ExoPlayerPlayer : IPlayer
     public long? DiskAheadMs => null;
     public bool StartupGateAccumulating => false;
     public bool StartupGateOpened => true;
-    // 换源冷却读数（老板 2026-12-02 令接线）：内核报错即记退避账，60 秒窗固定值（无旋钮）——
-    // 守卫出手前看灯：冷却期内不主动换源，防坏源被高频重试打爆
-    public bool CurrentSourceCooling
-        => _lastFaultUtc != default && (DateTimeOffset.UtcNow - _lastFaultUtc).TotalSeconds < SourceCoolingWindowSec;
-    private DateTimeOffset _lastFaultUtc; // 最近一次内核报错时刻（退避账起点）
-    private const int SourceCoolingWindowSec = 60; // 冷却窗固定值（老板令：无旋钮）
+    // 换源冷却读数整个摘除（12-11 老板令「不要冷却 等就是白等」）：源好不好判活说了算
 
     public event EventHandler<PlayerFirstFrameEventArgs>? OnFirstFrame;
     public event EventHandler<PlayerBufferingEventArgs>? OnBufferingStart;

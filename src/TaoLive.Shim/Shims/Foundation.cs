@@ -21,10 +21,6 @@ public interface IPlayer : IDisposable
     /// 默认 true：无闸概念的内核/测试替身不改变既有守卫口径。</summary>
     bool StartupGateOpened => true;
 
-    /// <summary>当前源是否在冷却账上（vc177 断粮快切刀）：内核灌水管线对当前源键的退避账处于冷却期。
-    /// 默认 false：无管线概念的内核/测试替身不改变既有递进口径。</summary>
-    bool CurrentSourceCooling => false;
-
     void SeekBack(long backMs) { }
     void SeekForward(long forwardMs) { }
     event EventHandler<PlayerFirstFrameEventArgs>? OnFirstFrame;

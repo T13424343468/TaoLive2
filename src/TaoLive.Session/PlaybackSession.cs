@@ -33,7 +33,6 @@ public sealed class PlaybackSession : IPlaybackSession
     /// <summary>后台恢复重接阈值（毫秒）：后台超过此时长重接直播边缘（Shim ResumeAfterBackground 口径）。</summary>
     private const long ResumeRebuildThresholdMs = 10_000;
     /// <summary>源冷却窗（毫秒）：内核报错后此时长内视为源已知断供（vc177 断粮快切口径）。</summary>
-    private const long SourceCoolingWindowMs = 30_000;
     /// <summary>断流硬上限（老板 12-03 令「判据与提示同吃一个真实设置变量，不写死」）：
     /// 出画后连续致命错误达此数停止重试、终态收口提示。端壳经 PushTuningToRuntime 下发
     /// 「断流重试次数」旋钮（AdvancedTuning.SelfHealFailGate，出厂不限制）；未下发按出厂值。
@@ -103,7 +102,6 @@ public sealed class PlaybackSession : IPlaybackSession
     private IReadOnlyDictionary<string, string>? _lastHeaders;   // 装载请求头（轮换重装同头）
     private int _reissueCount;                     // 本次播放已轮换次数（封顶防循环）
     private long _bufferedStockMs;                 // 最近一次内核水位读数（界面读数泵直读，Shim BufferedStockMs 口径）
-    private long _lastKernelErrorAtMs;             // 当前源最近内核报错时刻（冷却账；新装载清零）
     private int _fatalErrorStreak;                 // 断流硬上限账：出画后连续致命错误连击（首帧清零，老板 12-02 拍板③）
     private string _lastErrorCode = "";            // 最近内核错误码（错误提示带码，老板 12-02 拍板②）
     private string _lastErrorMessage = "";         // 最近内核错误消息（同上）
@@ -147,10 +145,6 @@ public sealed class PlaybackSession : IPlaybackSession
     public int FailoverCount => _failoverCount;
     /// <summary>出画账（封顶换线判据；Start 重置）。</summary>
     public bool EverDrawn => _everDrawn;
-    /// <summary>当前源冷却账（vc177 断粮快切口径归位）：近期内核报错=源已知断供，守卫跳过重建直切线。
-    /// 判死改真（老板 2026-12-06 令）：账只认真断联——内部渲染类错误不记账（见 OnKernelError）。</summary>
-    public bool CurrentSourceCooling
-        => _lastKernelErrorAtMs != 0 && _clock.GetTimestampMs() - _lastKernelErrorAtMs < SourceCoolingWindowMs;
     /// <summary>最近内核错误是否内部渲染类（判死改真）：端壳失败终态沿据此决定是否写健康账红叉。</summary>
     public bool LastFaultInternal { get; private set; }
     /// <summary>开画闸放行读数（vc160 刀②④口径归位）：出过画或已有水位读数=攒流期已过，守卫可起算零帧窗。</summary>
@@ -343,7 +337,6 @@ public sealed class PlaybackSession : IPlaybackSession
             _lastLoadedUrl = feedUrl;   // 本地水整包喂入；非 HLS 直连原址/票种源换票址
             _lastHeaders = BuildLoadHeaders(source, _lastLoadedUrl);
             _reissueCount = 0;
-            _lastKernelErrorAtMs = 0;
             _preloadedRoute = null;   // 新装载即弃预热账（内核 Load 已释放预装载实例）
             _preDecodeActive = false;   // 按需解码账随清（预热路已弃）
             _chasing = false;
@@ -539,7 +532,7 @@ public sealed class PlaybackSession : IPlaybackSession
         });
     }
 
-    /// <summary>补位池耗尽沿（方案档五.3）：竞速未出画回退顺序装载；已出画在错误态重装载死源带退避。</summary>
+    /// <summary>补位池耗尽沿（方案档五.3）：竞速未出画回退顺序装载；已出画在错误态立即重装载死源（12-11 令退避摘除）。</summary>
     private void OnPoolExhausted(object? sender, EventArgs e)
         => _ = HandlePoolExhaustedAsync();
 
@@ -557,9 +550,8 @@ public sealed class PlaybackSession : IPlaybackSession
         }
         if (_state == PlaybackState.Error)
         {
-            // 已出画在错误态：重装载死源带退避（5 秒），给源池/网络恢复留窗口
-            try { await Task.Delay(TimeSpan.FromSeconds(5), _clock).ConfigureAwait(false); }
-            catch { return; }
+            // 已出画在错误态：立即重装载死源（12-11 老板令「不要退避 等就是白等」——
+            // 5 秒退避整个摘除，源好不好判活说了算；防空转由竞速超时封顶与静默重连封顶管着）
             if (_stopped || _state != PlaybackState.Error) return;
             try { await RebuildSameSourceAsync(CancellationToken.None).ConfigureAwait(false); }
             catch (Exception _ex) { SessionTrace.Emit($"[会话] 收口已走 Error 态事件，端壳按状态提示：{_ex.Message}"); }
@@ -647,7 +639,6 @@ public sealed class PlaybackSession : IPlaybackSession
         _lastLoadedUrl = url;                       // 坏票轮换反查锚点
         _lastHeaders = BuildLoadHeaders(_currentSource, url);
         _reissueCount = 0;                          // 新一次装载重置轮换账
-        _lastKernelErrorAtMs = 0;                   // 新装载清冷却账：新源按未断供起算
         _preloadedRoute = null;                     // 新装载即弃预热账（内核 Load 已释放预装载实例）
         _preDecodeActive = false;   // 按需解码账随清（预热路已弃）
         _chasing = false;
@@ -845,7 +836,6 @@ public sealed class PlaybackSession : IPlaybackSession
             _currentSource = newSource;
             _retryCountOnCurrentSource = 0;
             _reissueCount = 0;
-            _lastKernelErrorAtMs = 0;
             _failoverCount++;
             RaiseLineAdvanced(from, newSource, _failoverCount, reason);
             // 喂水窗口对齐（拍板 B）：旧水位=落后直播头深度，新会话起播位置≈旧播放位置
@@ -1388,7 +1378,6 @@ public sealed class PlaybackSession : IPlaybackSession
             SessionTrace.Emit($"[会话] 弱网期内核错误只记账不动作：{e.Message}");
             return;
         }
-        _lastKernelErrorAtMs = _clock.GetTimestampMs();   // 冷却账：源已知断供起算（vc177 断粮快切输入）
         // 坏票轮换（vc165 口径归位，对账清单#1）：清单 4xx（票失效/防盗链拒绝）或直播流提前结束，
         // 先按播放地址反查换新票重装同源——换不动或超封顶才上抛交自救，不吃缓存死票硬撞。
         // vc10 排查补：直连源没有票可换（轮换账按播放地址反查必落空），跳过轮换直接交自救，省一轮空转
