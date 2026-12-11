@@ -435,10 +435,16 @@ seg S8 "实弹录制：预约→拨钟到点→真录一集"
 # 调度泵（10s 一拍）起录 → 验「录制中＋已录分钟数增长」（真分片落 SAF）→ 停止录制验已录保留。
 # 不造假口径：绿=真录到分片（已录≥1 分钟）；红=到点未起录或起录即败（logcat 取证）。
 # Run#48720645075 实锤：S8 重复执行 am set-debug-app 会 Force stopping 强杀壳（S0 已设过，勿重设）；
-# 强杀重启后任务页账本空（rec_tasks.json 存疑），故本段加 run-as 账本文件诊断取证。
+# 强杀重启后任务页账本空（rec_tasks.json 存疑），故本段加账本文件诊断取证。
+# Run#48725919820 实锤：su 0 sh -c "..." 的引号被 adb shell 二次解析吃掉（ls 落到 / 列出根目录），
+# 诊断与注入一律改 su 0 <cmd> 直传参数，不经 sh -c。
 adb shell monkey -p com.taotv.shell -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
 sleep 2
-ledger_dump(){ adb shell su 0 sh -c "ls -la /data/user/0/com.taotv.shell/files/ 2>&1 | head -6; echo ---; cat /data/user/0/com.taotv.shell/files/rec_tasks.json 2>&1 | head -c 300"; echo; }
+ledger_dump(){
+  adb shell su 0 ls -la /data/user/0/com.taotv.shell/files/ 2>&1 | head -8
+  echo ---
+  adb shell su 0 cat /data/user/0/com.taotv.shell/files/rec_tasks.json 2>&1 | head -c 300
+}
 echo "LEDGER[S8]: $(ledger_dump | tr '\n' ' ' | head -c 400)"
 echo "DISK[S8]: $(adb shell df -h /data 2>/dev/null | tr -d '\r' | tail -1)（预约估算 16Mbps≈2MB/s，长档需数 GB）"
 # ---------- 带宽实测 + 测试码率注入（老板令 2026-12-11：拉满带宽前提下选合适码率做测试参数，出包再改回来） ----------
@@ -464,26 +470,39 @@ import sys
 m = float(sys.stdin.read().strip() or 0)
 tiers = [16, 10, 8, 6, 4, 3, 2, 1]
 print(next((t for t in tiers if t <= m*0.7), 1) * 1_000_000)" 2>/dev/null || echo 2000000)
-adb shell su 0 sh -c "echo $TEST_BR > /data/user/0/com.taotv.shell/files/test_bitrate.txt" >/dev/null 2>&1
+# 注入走 /data/local/tmp 中转（shell 可写），su 0 cp 直传参数落壳私有目录（不经 sh -c 防引号被吃）
+adb shell "echo $TEST_BR > /data/local/tmp/test_bitrate.txt" 2>/dev/null
+adb shell su 0 cp /data/local/tmp/test_bitrate.txt /data/user/0/com.taotv.shell/files/test_bitrate.txt 2>/dev/null
 U=$(adb shell su 0 stat -c %u /data/user/0/com.taotv.shell/files 2>/dev/null | tr -d '\r')
 G=$(adb shell su 0 stat -c %g /data/user/0/com.taotv.shell/files 2>/dev/null | tr -d '\r')
-[ -n "$U" ] && adb shell su 0 chown "$U:$G" /data/user/0/com.taotv.shell/files/test_bitrate.txt >/dev/null 2>&1
-adb shell su 0 chmod 660 /data/user/0/com.taotv.shell/files/test_bitrate.txt >/dev/null 2>&1
+[ -n "$U" ] && adb shell su 0 chown "$U:$G" /data/user/0/com.taotv.shell/files/test_bitrate.txt 2>/dev/null
+adb shell su 0 chmod 660 /data/user/0/com.taotv.shell/files/test_bitrate.txt 2>/dev/null
 echo "TESTBR[S8]: 测试码率=${TEST_BR}bps（$((TEST_BR / 1000000))Mbps 档）注入 files/test_bitrate.txt：$(adb shell su 0 cat /data/user/0/com.taotv.shell/files/test_bitrate.txt 2>/dev/null | tr -d '\r')"
-dump; tapo S8 "☰" 6
-# 预约第一档可预约节目（同 S6 口径：拨钟 08:00 保证有未播档）
+# 先拨钟再进节目单（同 S6 已验证顺序；Run#48725919820 实锤进页后回拨钟 EPG 页渲染成 5KB 空页）
 D=$(adb shell date +%m%d%Y | tr -d '\r')
 adb shell settings put global auto_time 0 >/dev/null 2>&1 || true
 adb root >/dev/null 2>&1; sleep 3; adb wait-for-device
 adb shell date "${D:0:2}${D:2:2}0800${D:4:4}.00" >/dev/null 2>&1 || adb shell su 0 date "${D:0:2}${D:2:2}0800${D:4:4}.00" >/dev/null 2>&1 || true
 echo "CLOCK[S8]: $(adb shell date | tr -d '\r')（拨 08:00 保可预约档）"
+dump; tapo S8 "☰" 6
 BOOKED=0
-for i in 1 2 3 4 5 6 7 8 9 10; do
-  dump; BB=$(python3 scripts/tapfind.py "预约录制" 2>/dev/null || true)
-  if [ -n "$BB" ]; then adb shell input tap $BB; sleep 2; BOOKED=1; echo "TAP[S8]: 预约录制"; break; fi
-  swipe_up; sleep 1
+# 两轮找档：第一轮 10 次滚动；全败走恢复兜底（回壳首页→重进节目单，Run#48725919820 实锤
+# S7 尾态残留时 ☰ 点开 5KB 空页），第二轮再 10 次，仍无才记红
+for round in 1 2; do
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    dump; BB=$(python3 scripts/tapfind.py "预约录制" 2>/dev/null || true)
+    if [ -n "$BB" ]; then adb shell input tap $BB; sleep 2; BOOKED=1; echo "TAP[S8]: 预约录制（第${round}轮）"; break; fi
+    swipe_up; sleep 1
+  done
+  [ "$BOOKED" = "1" ] && break
+  [ "$round" = "1" ] || break
+  echo "S8: 第一轮无档，走恢复兜底重进节目单"
+  adb shell input keyevent 4; sleep 2
+  adb shell monkey -p com.taotv.shell -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+  sleep 2
+  dump; tapo S8 "☰" 6
 done
-[ "$BOOKED" = "1" ] || { red S8 "无可预约档（拨钟后仍无）"; evd S8; return 0; }
+[ "$BOOKED" = "1" ] || { red S8 "无可预约档（拨钟后两轮仍无）"; evd S8; return 0; }
 dump; BAT=$(python3 scripts/tapfind.py "ALLOW" 2>/dev/null || python3 scripts/tapfind.py "允许" 2>/dev/null || true)
 if [ -n "$BAT" ]; then adb shell input tap $BAT; sleep 2; echo "TAPO[S8]: 电池白名单"; fi
 # 预约落账验证（Run#48723166018 实锤：预约被拒页面无变化——疑「空间不足」toast，16Mbps 长档需数 GB）：
@@ -493,7 +512,7 @@ TOAST=""
 if python3 scripts/tapfind.py "空间不足" >/dev/null 2>&1; then TOAST="空间不足"; fi
 if [ -z "$TOAST" ] && python3 scripts/tapfind.py "先选择录制总目录" >/dev/null 2>&1; then TOAST="未选录制目录"; fi
 if [ -n "$TOAST" ]; then
-  red S8 "预约被拒：$TOAST（估算 16Mbps×档长，模拟器盘装不下属环境约束，如实上报）"
+  red S8 "预约被拒：$TOAST（测试码率 ${TEST_BR}bps 估算×档长，仍被拒则如实上报）"
   echo "DISK[S8]: $(adb shell df -h /data 2>/dev/null | tr -d '\r' | tail -1)"
   echo "LEDGER[S8]: $(ledger_dump | tr '\n' ' ' | head -c 400)"
   shot diag-S8-nobook; evd S8; return 0
