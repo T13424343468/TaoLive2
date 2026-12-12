@@ -462,7 +462,7 @@ public class MainActivity : Activity
         ad.OnMoveFav = (from, to) => { _favs.Move(from, to); ad.Refill(); };
         ad.DragStarted = () => ShowToast(this, "拖动排序：跟手换位，松手落位");
         ad.LiveLookup = ch => _epgCache.TryGetValue($"{ch.Name}|{DateTime.Now:yyyyMMdd}", out var items)
-            ? items.FirstOrDefault(e => e.IsLive)?.Name : null;
+            ? items.FirstOrDefault(e => e.IsLiveNow())?.Name : null;
         _list.Adapter = ad;
         // 节目单随屏拉取（12-11 老板令「滑到哪里就更新到哪里」）：滚动停稳/滑动中取可见行拉官方节目单，
         // 去重账保证每台只发一次；拖动排序态不拉（OnTouchEvent 已吃掉手势，滚动事件也不来）
@@ -653,10 +653,10 @@ public class MainActivity : Activity
         _guideEmpty!.Visibility = ViewStates.Gone;
         ((GuideAdapter)_guideList!.Adapter!).SetItems(items);
         // 进页默认定位到正播条目（2026-12-09 反馈批：进节目单要手动划半天才能找到正播行）——
-        // 条目自带 IsLive 标记，定位首个正播行；老板令「正播要在屏幕节目单列表的第一行」：
+        // 条目按当前时刻实时判正播（IsLiveNow），定位首个正播行；老板令「正播要在屏幕节目单列表的第一行」：
         // SmoothScrollToPosition 只保证看得见（常落屏底/屏中），改 SetSelectionFromTop 顶到列表首行；
         // 缓存路径先灌后显，Post 一拍等布局落地再滚
-        int liveIdx = items.FindIndex(i => i.IsLive);
+        int liveIdx = items.FindIndex(i => i.IsLiveNow());
         if (liveIdx > 0) _guideList!.Post(() => _guideList.SetSelectionFromTop(liveIdx, 0));
     }
 
@@ -1160,6 +1160,8 @@ public class MainActivity : Activity
             var ver = GlassCard();
             ver.AddView(Text("TaoTV", 18, InkGlass.Ink, bold: true));
             ver.AddView(Text($"版本 {verName} · 材质 水玻璃·瓷釉 v3.3", 12, InkGlass.Ink3));
+            // 构建指纹（防装错包）：提交号+构建时刻随包可见，装没装对包一眼可核
+            ver.AddView(Text($"构建 {BuildInfo.Commit} · {BuildInfo.BuiltAt}", 12, InkGlass.Ink3));
             ver.AddView(Gap(6));
             ver.AddView(Text("壳层：新主界面 + 节目单 + 定时录制 + 合集管理；直播播放内核随常规版整体搬入（IPlaybackHost 缝）。", 12, InkGlass.Ink2));
             body.AddView(ver);
@@ -1484,7 +1486,9 @@ public class MainActivity : Activity
             card.AddView(barBg, barLp);
             long free = RecStorage.Open(this)?.FreeBytes() ?? 0;
             card.AddView(Text(t.State == RecTaskEntity.Trimming
-                ? $"已录 {t.RecordedSec / 60} 分钟 · 正在裁剪产物…（按节目时段截取，原始分片保留）"
+                ? (t.TrimProgressSec > 0
+                    ? $"已录 {t.RecordedSec / 60} 分钟 · 正在合成 MP4 {Math.Clamp(100 * t.TrimProgressSec / Math.Max(1, t.RecordedSec), 0, 100)}%（无损重封装，原始分片保留）"
+                    : $"已录 {t.RecordedSec / 60} 分钟 · 正在裁剪产物…（按节目时段截取，原始分片保留）")
                 : $"已录 {t.RecordedSec / 60} 分钟 · 剩余空间 {FmtBytes(free)}", 12, InkGlass.Ink3));
         }
         if (t.State == RecTaskEntity.Done && t.FilePath.Length > 0)
@@ -1590,14 +1594,18 @@ public class MainActivity : Activity
             bytes = files.Where(f => !f.IsDir).Sum(f => f.Bytes);
         }
         catch { /* 目录读取失败按空合集呈现 */ }
-        var playables = files.Where(f => f.Name.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase)).ToList();
+        // 可播产物（PRD 4.4 老板令修订）：合成 MP4 后站内播放走该 MP4；合成前仍走本地清单
+        var playables = files.Where(f => f.Name.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase)
+            || f.Name.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)).ToList();
         // 孤儿分片（Run#90 打磨实锤：删清单后分片残留=界面上看不见、删不掉还占空间）：
         // 未被任何清单引用的非清单文件，列出给管理入口，否则「0 个录制 · 512KB」语义矛盾。
         var refNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var p in playables)
-            foreach (var n in storage.ReadM3u8Refs(a.Handle, p.Handle)) refNames.Add(n);
+            if (p.Name.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase))
+                foreach (var n in storage.ReadM3u8Refs(a.Handle, p.Handle)) refNames.Add(n);
         var orphans = files.Where(f => !f.IsDir
             && !f.Name.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase)
+            && !f.Name.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)
             && !refNames.Contains(f.Name)).ToList();
 
         var head = new LinearLayout(this) { Orientation = Orientation.Horizontal };
@@ -1695,7 +1703,7 @@ public class MainActivity : Activity
         return card;
     }
 
-    /// <summary>打开录制文件：装配同合集播放队列后进回放页（真实 ExoPlayer 播本地 m3u8）。</summary>
+    /// <summary>打开录制文件：装配同合集播放队列后进回放页（真实 ExoPlayer 播本地 m3u8 / MP4）。</summary>
     private void OpenRecFile(string albumHandle, int index)
     {
         var storage = RecStorage.Open(this);
@@ -1703,8 +1711,10 @@ public class MainActivity : Activity
         List<RecEntry> queue;
         try
         {
+            // 可播队列（PRD 4.4 老板令修订）：MP4 产物与本地清单并列可播
             queue = storage.ListFiles(albumHandle)
-                .Where(f => f.Name.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase)).ToList();
+                .Where(f => f.Name.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase)
+                    || f.Name.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)).ToList();
         }
         catch (Exception ex) { ShowToast(this, "读取文件失败：" + ex.Message); return; }
         if (index < 0 || index >= queue.Count) return;

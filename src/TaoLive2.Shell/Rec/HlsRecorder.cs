@@ -51,11 +51,15 @@ public sealed class HlsRecorder
 
     /// <summary>
     /// 录制主流程：连流（重试 3 次换源交调用方）→ 循环抓新分片落盘 → 到点停录 → 裁剪出产物。
-    /// 返回（产物清单句柄, 实际码率 bps, 已录秒数）；取消/异常上抛交调度器记账。
+    /// 返回（产物句柄, 实际码率 bps, 已录秒数）；取消/异常上抛交调度器记账。
     /// onTrimStart：进裁剪沿回调（任务页「裁剪中」态亮出，2026-12-09 反馈批：停录到出产物之间不再黑箱）。
+    /// onRemuxProgress：MP4 重封装进度回调（已合成秒数，任务页进度条）。
+    /// 产物形态（PRD 4.4 老板令 2026-12-10 修订）：裁剪后无损重封装成单个 MP4，合成成功删分片与中间清单，
+    /// 一个节目最终留一个视频文件、站内播放走该 MP4；合成失败保留分片与清单待重试（产物退回本地清单口径）。
     /// </summary>
     public async Task<(string ManifestHandle, long BitrateBps, long RecordedSec)> RecordAsync(
-        string playlistUrl, long startEpoch, long endEpoch, CancellationToken ct, Action? onTrimStart = null)
+        string playlistUrl, long startEpoch, long endEpoch, CancellationToken ct, Action? onTrimStart = null,
+        Action<long>? onRemuxProgress = null)
     {
         var sessionTag = $"rec_{DateTime.Now:yyyyMMdd_HHmmss}";
         // 测试码率参数（老板令 2026-12-11：云真机带宽受限，选合适码率做测试参数，出包恢复满档）
@@ -191,7 +195,30 @@ public sealed class HlsRecorder
         var manifestName = $"{sessionTag}.m3u8";
         WriteManifest(manifestName, trimmed);
         _trace($"[录制] 裁剪完成：{trimmed.Count}/{segs.Count} 片入产物，码率 {bitrate / 1_000_000.0:F1}Mbps");
-        return (manifestName, bitrate, recordedSec);
+
+        // 无损重封装成 MP4（PRD 4.4 老板令 2026-12-10 修订）：合成成功删分片与中间清单，
+        // 一个节目最终留一个视频文件、站内播放走该 MP4；合成失败保留分片与清单待重试
+        var mp4Name = $"{sessionTag}.mp4";
+        try
+        {
+            TsRemuxer.Remux(_storage, _albumHandle,
+                [.. trimmed.Select(s => (s.File, s.DurSec))], mp4Name, onRemuxProgress, ct);
+            foreach (var s in segs)
+            {
+                try { var h = _storage.FindFileHandle(_albumHandle, s.File); if (h is not null) _storage.DeleteFile(h); }
+                catch { /* 单分片删除失败不阻断收口（孤儿分片有管理入口兜底） */ }
+            }
+            try { var mh = _storage.FindFileHandle(_albumHandle, manifestName); if (mh is not null) _storage.DeleteFile(mh); }
+            catch { }
+            _trace($"[录制] MP4 合成完成：{mp4Name}（无损重封装，分片与清单已清）");
+            return (mp4Name, bitrate, recordedSec);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            _trace($"[录制] MP4 合成失败（分片与清单保留待重试）：{ex.Message}");
+            return (manifestName, bitrate, recordedSec);
+        }
     }
 
     /// <summary>

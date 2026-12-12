@@ -102,23 +102,27 @@ public static class Epg
         public string Time { get; set; } = "";   // 开档 HH:mm
         public string End { get; set; } = "";    // 落档 HH:mm
         public string Name { get; set; } = "";
-        public bool IsLive { get; set; }         // 正播档（连播表口径判定）
         public long StartEpoch { get; set; }     // 开档 Unix 秒（预约落账用）
         public long EndEpoch { get; set; }       // 落档 Unix 秒
         public string Range => $"{Time} – {End}";
-        public bool Bookable => !IsLive && EndEpoch > DateTimeOffset.Now.ToUnixTimeSeconds(); // 未播且未过档可预约
+        // 正播按当前时刻实时判定（2026-12-12 老板截图实锤：IsLive 在取单时算死存进缓存/落盘，
+        // 16:50 进页还标着凌晨 01:44 的档——节目单当天只取一次，标记必须随看随算）
+        public bool IsLiveNow()
+        {
+            long n = DateTimeOffset.Now.ToUnixTimeSeconds();
+            return StartEpoch <= n && n < EndEpoch;
+        }
+        public bool Bookable => !IsLiveNow() && EndEpoch > DateTimeOffset.Now.ToUnixTimeSeconds(); // 未播且未过档可预约
     }
 
-    /// <summary>官方节目单条目 → 壳层节目单档（正播按当前时刻判定；epoch 随档携带供预约落账）。</summary>
+    /// <summary>官方节目单条目 → 壳层节目单档（正播由 IsLiveNow 随看随算；epoch 随档携带供预约落账）。</summary>
     public static List<Item> FromCntv(string channel, IReadOnlyList<CntvEpg.Entry> entries)
     {
-        var now = DateTime.Now;
         return [.. entries.Select(e => new Item
         {
             Time = e.Start.ToString("HH:mm"),
             End = e.End.ToString("HH:mm"),
             Name = e.Title,
-            IsLive = e.Start <= now && now < e.End,
             StartEpoch = new DateTimeOffset(e.Start).ToUnixTimeSeconds(),
             EndEpoch = new DateTimeOffset(e.End).ToUnixTimeSeconds(),
         })];

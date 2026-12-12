@@ -289,6 +289,56 @@ public sealed class RecStorage
     public bool FileExists(string albumHandle, string fileName)
         => ListFiles(albumHandle).Any(f => f.Name == fileName);
 
+    // ---------- 重封装（PRD 4.4 MP4 合成）辅助 ----------
+
+    /// <summary>应用缓存目录（SAF 合成临时落位用）。</summary>
+    public string CacheDirPath => _ctx.CacheDir!.AbsolutePath!;
+
+    /// <summary>合集内按文件名解析句柄（SAF=文档 URI；直连=完整路径）。找不到返回 null。</summary>
+    public string? FindFileHandle(string albumHandle, string fileName)
+    {
+        if (IsSaf)
+            return ListFiles(albumHandle).FirstOrDefault(f => !f.IsDir && f.Name == fileName)?.Handle;
+        var path = Path.Combine(albumHandle, fileName);
+        return File.Exists(path) ? path : null;
+    }
+
+    /// <summary>在合集目录内建文件（重封装 MP4 落位；返回句柄，不打开流——MediaMuxer 需路径/描述符）。</summary>
+    public string CreateFileHandle(string albumHandle, string fileName, string mime)
+    {
+        if (IsSaf)
+        {
+            if (Android.Net.Uri.Parse(albumHandle) is not { } dir) throw new IOException("合集句柄失效");
+            var uri = DocumentsContract.CreateDocument(_ctx.ContentResolver!, dir, mime, fileName)
+                ?? throw new IOException("SAF 建文件失败");
+            return uri.ToString()!;
+        }
+        return Path.Combine(albumHandle, fileName);
+    }
+
+    /// <summary>按句柄开写（已存在的文件；SAF 走输出流，直连覆盖写）。</summary>
+    public Stream OpenWriteByHandle(string fileHandle)
+    {
+        if (IsSaf)
+        {
+            if (Android.Net.Uri.Parse(fileHandle) is not { } uri) throw new IOException("文件句柄失效");
+            return _ctx.ContentResolver!.OpenOutputStream(uri) ?? throw new IOException("SAF 打开输出流失败");
+        }
+        return new FileStream(fileHandle, FileMode.Create, FileAccess.Write, FileShare.None);
+    }
+
+    /// <summary>按句柄打开只读文件描述符（SAF=ContentResolver；直连=ParcelFileDescriptor.Open）。</summary>
+    public Android.OS.ParcelFileDescriptor OpenReadDescriptor(string fileHandle)
+    {
+        if (IsSaf)
+        {
+            if (Android.Net.Uri.Parse(fileHandle) is not { } uri) throw new IOException("文件句柄失效");
+            return _ctx.ContentResolver!.OpenFileDescriptor(uri, "r") ?? throw new IOException("SAF 打开文件失败");
+        }
+        return Android.OS.ParcelFileDescriptor.Open(new Java.IO.File(fileHandle), Android.OS.ParcelFileMode.ReadOnly)
+            ?? throw new IOException("打开文件描述符失败");
+    }
+
     // ---------- SAF 内部 ----------
 
     private Android.Net.Uri TreeDocUri()

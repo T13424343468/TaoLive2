@@ -22,6 +22,7 @@ public sealed class RecTaskEntity
     public long BookedAtEpoch { get; set; }           // 预约时刻
     public long RecordedSec { get; set; }             // 已录秒数（空间不足等停止时注明「已录 N 分钟」）
     public long BitrateBps { get; set; }              // 实际钉住的源码率（空间估算按此，PRD 4.3）
+    public long TrimProgressSec { get; set; }         // MP4 重封装已合成秒数（任务页进度条，PRD 4.4）
 
     public const string Booked = "预约中";
     public const string Recording = "录制中";

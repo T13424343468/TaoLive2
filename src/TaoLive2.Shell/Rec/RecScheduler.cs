@@ -185,6 +185,12 @@ public sealed class RecScheduler
                                     // 进裁剪沿（2026-12-09 反馈批）：任务页「裁剪中」态亮出，停录到出产物不再黑箱
                                     t.State = RecTaskEntity.Trimming;
                                     ledger.Persist();
+                                },
+                                onRemuxProgress: sec =>
+                                {
+                                    // MP4 重封装进度（PRD 4.4 老板令修订）：任务页进度条随片推进
+                                    t.TrimProgressSec = sec;
+                                    ledger.Persist();
                                 }).ConfigureAwait(false);
                             t.State = RecTaskEntity.Done;
                             t.FilePath = manifest;

@@ -34,4 +34,19 @@
   <PropertyGroup>
     <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
   </PropertyGroup>
+  <!-- 构建指纹（防装错包，老板应承项）：每次编译生成提交号+构建时刻，关于页可见可核 -->
+  <Target Name="GenBuildFingerprint" BeforeTargets="BeforeBuild">
+    <Exec Command="git rev-parse --short HEAD 2>/dev/null || echo unknown" ConsoleToMsBuild="true" IgnoreExitCode="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="BuildCommit" />
+    </Exec>
+    <PropertyGroup>
+      <BuildStamp>$([System.DateTime]::UtcNow.ToString(yyyy-MM-dd HH:mm)) UTC</BuildStamp>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)BuildFingerprint.g.cs"
+                      Overwrite="true"
+                      Lines="namespace TaoLive2.Shell%3B public static partial class BuildInfo { public const string Commit = &quot;$(BuildCommit)&quot;%3B public const string BuiltAt = &quot;$(BuildStamp)&quot;%3B }" />
+  </Target>
+  <ItemGroup>
+    <Compile Include="$(IntermediateOutputPath)BuildFingerprint.g.cs" />
+  </ItemGroup>
 </Project>

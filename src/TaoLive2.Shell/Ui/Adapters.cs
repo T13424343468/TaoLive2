@@ -490,9 +490,13 @@ public sealed class GuideAdapter : BaseAdapter<Epg.Item>
 
         h.It = it;
         h.Time.Text = it.Time;
-        h.Name.Text = it.Name + (it.IsLive ? "  ● 正播" : "");
+        bool live = it.IsLiveNow(); // 正播随看随算（缓存/落盘的档不再带死标记）
+        bool aired = !live && it.EndEpoch <= DateTimeOffset.Now.ToUnixTimeSeconds(); // 已播完的档打标（老板 2026-12-12 令）
+        h.Name.Text = it.Name + (live ? "  ● 正播" : (aired ? "  已播" : ""));
+        h.Name.SetTextColor(InkGlass.Col(aired ? InkGlass.Ink3 : InkGlass.Ink)); // 已播档整行调灰（回收复用须重设色）
+        h.Time.SetTextColor(InkGlass.Col(aired ? InkGlass.Ink3 : InkGlass.Azure));
         h.Range.Text = it.Range;
-        bool showPlay = it.IsLive;
+        bool showPlay = live;
         bool showBook = it.Bookable;
         h.Btns.Visibility = (showPlay || showBook) ? ViewStates.Visible : ViewStates.Gone;
         h.Play.Visibility = showPlay ? ViewStates.Visible : ViewStates.Gone;
