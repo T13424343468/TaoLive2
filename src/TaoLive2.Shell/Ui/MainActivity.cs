@@ -381,7 +381,7 @@ public class MainActivity : Activity
                     Num = number,
                     Key = $"sub_{name}", // 与播放页并入键同式（sub_{name}），收藏/断点账跨壳连续
                     Name = name,
-                    Cat = ChannelCat.City,
+                    Cat = ChannelCat.Local, // 订阅并入台归地方（真实分类口径）
                     Sources = entries.Select(e => e.Url).ToArray(),
                 });
             }
@@ -432,13 +432,13 @@ public class MainActivity : Activity
         RegisterSafeBar(top, 10, 14, 14); // 孔区避让：顶栏让开状态栏/挖孔（2026-12-09 老板令）
         RegisterSafeBottom(page);
 
-        // 页签行（源码 ListTabs 口径：全部/收藏/央视/卫视/地方台/海外；带图标）
+        // 页签行（老板 2026-12-12 令：真实分类——全部/收藏/央视/卫视/海外/地方；带图标）
         var tabsRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         tabsRow.SetPadding((int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 6), (int)InkGlass.Dp(this, 8), (int)InkGlass.Dp(this, 6));
         tabsRow.Background = InkGlass.GlassBar(this);
         var tabViews = new List<TextView>();
-        var tabIcons = new Dictionary<string, int> { ["全部"] = Resource.Drawable.ic_menu, ["收藏"] = Resource.Drawable.ic_star_filled, ["央视"] = Resource.Drawable.ic_tv, ["卫视"] = Resource.Drawable.ic_live_tv, ["地方台"] = Resource.Drawable.ic_place, ["海外"] = Resource.Drawable.ic_globe };
-        foreach (var t in new[] { "全部", "收藏", "央视", "卫视", "地方台", "海外" })
+        var tabIcons = new Dictionary<string, int> { ["全部"] = Resource.Drawable.ic_menu, ["收藏"] = Resource.Drawable.ic_star_filled, ["央视"] = Resource.Drawable.ic_tv, ["卫视"] = Resource.Drawable.ic_live_tv, ["海外"] = Resource.Drawable.ic_globe, ["地方"] = Resource.Drawable.ic_place };
+        foreach (var t in new[] { "全部", "收藏", "央视", "卫视", "海外", "地方" })
         {
             var tv = IconLabel(tabIcons[t], t, 13, InkGlass.Ink2);
             tv.Gravity = GravityFlags.Center;
