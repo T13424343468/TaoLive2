@@ -198,7 +198,7 @@ public sealed class TripleStandbyPool : IAsyncDisposable
 
     private void OnRouteReady(object? sender, StandbyWater route)
     {
-        // 连死账清零（首死重连令 12-12，自 TaoLive f6b7911e 同步）：路就绪=真缓过来，之后再死算新一轮首死
+        // 连死账清零（首死重连令 12-12）：路就绪=真缓过来，之后再死算新一轮首死
         lock (DeadStreakByUrl) DeadStreakByUrl[route.Source.Url] = 0;
         // 闸四修复（P1-5）：检查+置位合并为一次 CAS，双路同时就绪只放一条宣布冠军
         if (Interlocked.CompareExchange(ref _winnerAnnounced, 1, 0) != 0) return;
@@ -232,7 +232,7 @@ public sealed class TripleStandbyPool : IAsyncDisposable
         PromoteReplacement(route);
     }
 
-    // ============ 死源处置（2026-12-12 令改「首死重连、连死冷却」，自 TaoLive f6b7911e 同步） ============
+    // ============ 死源处置（2026-12-12 令改「首死重连、连死冷却」） ============
     // 首次判死：立即同源同网静默重连——瞬时抖动不罚 5 分钟白等；重连后再死（连死）才入 5 分钟
     // 冷却（进程级，跨池重建存活）：期内同源同网静默重连不回池——防双源台另一源死时两条路撞墙
     // 空转；期满轻量探针试活（3 秒封顶），活才回池，探死重记冷却。连死账挂路就绪沿清零
@@ -340,7 +340,7 @@ public sealed class TripleStandbyPool : IAsyncDisposable
         _ = Task.Run(() => StartReplacementAsync(promoted, deadRoute.NetworkIndex));   // 晋升路保持死路网序
     }
 
-    /// <summary>补位路起跑（首死重连与晋升共用）：建路入池即异步起跑，起跑失败交死亡账走再补位。</summary>
+    /// <summary>补位路起跑（静默重连与晋升共用）：建路入池即异步起跑，起跑失败交死亡账走再补位。</summary>
     private async Task StartReplacementAsync(SourceInfo source, int networkIndex)
     {
         var route = CreateRoute(source, networkIndex);

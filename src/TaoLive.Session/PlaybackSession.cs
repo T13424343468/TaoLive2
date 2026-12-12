@@ -30,8 +30,12 @@ public sealed class PlaybackSession : IPlaybackSession
     public const int MainSignalWaterFloorMs = 1_000;
     /// <summary>坏票轮换封顶：本次播放最多换新票次数（vc165 口径，超封顶上抛自救）。</summary>
     private const int MaxReissuePerPlay = 2;
+    /// <summary>接棒对齐容差（毫秒，老板 12-11 令「备源升主上屏也是 ±0.1 秒」）：跨源实测偏移
+    /// 新源落后超此值=对不齐不换屏，保持旧画面续播。</summary>
+    private const long SeamToleranceMs = 100;
     /// <summary>后台恢复重接阈值（毫秒）：后台超过此时长重接直播边缘（Shim ResumeAfterBackground 口径）。</summary>
     private const long ResumeRebuildThresholdMs = 10_000;
+    /// <summary>源冷却窗（毫秒）：内核报错后此时长内视为源已知断供（vc177 断粮快切口径）。</summary>
     /// <summary>断流硬上限（老板 12-03 令「判据与提示同吃一个真实设置变量，不写死」）：
     /// 出画后连续致命错误达此数停止重试、终态收口提示。端壳经 PushTuningToRuntime 下发
     /// 「断流重试次数」旋钮（AdvancedTuning.SelfHealFailGate，出厂不限制）；未下发按出厂值。
@@ -278,6 +282,9 @@ public sealed class PlaybackSession : IPlaybackSession
         pool.RaceTimedOut += OnRaceTimedOut;
         pool.PoolExhausted += OnPoolExhausted;
         pool.RouteDied += OnPoolRouteDied;
+        // 性能刀③「备路候而不跑」（2026-12-11 令全部落码）：主路忙闲探针=资源闸播放健康口径——
+        // 在播且水位中线以上=健康，备路只轮清单不拉分片；竞速期/无播放/水位掉档探针放行，备路升全量。
+        StandbyWater.MainBusyHealthy = () => _gate is { } g && g.IsPlaybackActive && g.PlaybackHealthy;
         _pool = pool;
         SetState(PlaybackState.Loading, "race_start");
         try
@@ -418,7 +425,7 @@ public sealed class PlaybackSession : IPlaybackSession
                 await LoadSourceListAsync(CancellationToken.None).ConfigureAwait(false);
                 await StartTripleStandbyRaceAsync(CancellationToken.None).ConfigureAwait(false);
             }
-            catch (Exception _ex) { SessionTrace.Emit($"[会话] 竞速静默重连失败交被动攒水：{_ex.Message}"); }
+            catch (Exception _ex) { SessionTrace.Emit($"[会话] 竞速静默重连失败交被动攒水：{_ex.Message}", detail: true); }
         });
     }
 
@@ -440,7 +447,7 @@ public sealed class PlaybackSession : IPlaybackSession
         _ = Task.Run(async () =>
         {
             try { await RunStateLoopOnceAsync().ConfigureAwait(false); }
-            catch (Exception _ex) { SessionTrace.Emit($"[状态循环] 拍异常不致命：{_ex.Message}"); }
+            catch (Exception _ex) { SessionTrace.Emit($"[状态循环] 拍异常不致命：{_ex.Message}", detail: true); }
             finally { Interlocked.Exchange(ref _loopTickInFlight, 0); }
         });
     }
@@ -497,7 +504,7 @@ public sealed class PlaybackSession : IPlaybackSession
                     {
                         await AdvanceToNextSourceAsync(_pool is null ? "loop_load_dead_频道暂不可用" : "loop_load_dead", CancellationToken.None).ConfigureAwait(false);
                     }
-                    catch (Exception _ex) { SessionTrace.Emit($"[会话] 收口已走 Error 态事件，端壳按状态提示：{_ex.Message}"); }
+                    catch (Exception _ex) { SessionTrace.Emit($"[会话] 收口已走 Error 态事件，端壳按状态提示：{_ex.Message}", detail: true); }
                     finally { Interlocked.Exchange(ref _failoverInFlight, 0); }
                 }
                 else Interlocked.Exchange(ref _loadFrameAtMs, nowMs);   // 守卫被占（他路换线在跑）：重立观察窗下一拍再判
@@ -587,7 +594,7 @@ public sealed class PlaybackSession : IPlaybackSession
             // 竞速未出画且候选耗尽：回退顺序装载路径（评分序第一线直连起播），不空转等死
             if (_currentSource is not null) return;   // 防重入：回退沿重复触发不重复装载
             try { await PlayCurrentSourceAsync(CancellationToken.None).ConfigureAwait(false); }
-            catch (Exception _ex) { SessionTrace.Emit($"[会话] 收口已走 Error 态事件，端壳按状态提示：{_ex.Message}"); }
+            catch (Exception _ex) { SessionTrace.Emit($"[会话] 收口已走 Error 态事件，端壳按状态提示：{_ex.Message}", detail: true); }
             return;
         }
         if (_state == PlaybackState.Error)
@@ -596,7 +603,7 @@ public sealed class PlaybackSession : IPlaybackSession
             // 5 秒退避整个摘除，源好不好判活说了算；防空转由竞速超时封顶与静默重连封顶管着）
             if (_stopped || _state != PlaybackState.Error) return;
             try { await RebuildSameSourceAsync(CancellationToken.None).ConfigureAwait(false); }
-            catch (Exception _ex) { SessionTrace.Emit($"[会话] 收口已走 Error 态事件，端壳按状态提示：{_ex.Message}"); }
+            catch (Exception _ex) { SessionTrace.Emit($"[会话] 收口已走 Error 态事件，端壳按状态提示：{_ex.Message}", detail: true); }
         }
     }
 
@@ -802,7 +809,7 @@ public sealed class PlaybackSession : IPlaybackSession
                 var parsed = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(source.Headers);
                 if (parsed is not null) headers = new Dictionary<string, string>(parsed);
             }
-            catch (Exception _ex) { SessionTrace.Emit($"[会话] 头解析失败按空头走，UA 兜底照注入：{_ex.Message}"); }
+            catch (Exception _ex) { SessionTrace.Emit($"[会话] 头解析失败按空头走，UA 兜底照注入：{_ex.Message}", detail: true); }
         }
         headers ??= new Dictionary<string, string>();
         var hasUa = headers.Keys.Any(k => k.Equals("User-Agent", StringComparison.OrdinalIgnoreCase));
@@ -862,7 +869,7 @@ public sealed class PlaybackSession : IPlaybackSession
     /// </summary>
     internal async Task<bool> SwitchToStandbyAsync(string reason, CancellationToken ct)
     {
-        SessionTrace.Emit($"[会话] 换屏动作进入：stopped={_stopped} pool={_pool is not null}");
+        SessionTrace.Emit($"[会话] 换屏动作进入：stopped={_stopped} pool={_pool is not null}", detail: true);
         if (_stopped || _pool is null) return false;
         if (Interlocked.CompareExchange(ref _failoverInFlight, 1, 0) != 0) { SessionTrace.Emit("[会话] 换屏放弃：单飞守卫占用"); return false; }
         try { return await SwitchToStandbyCoreAsync(reason, ct).ConfigureAwait(false); }
@@ -905,8 +912,22 @@ public sealed class PlaybackSession : IPlaybackSession
         var feedUrl = target.TakeFeedUrl() ?? newSource.Url;   // 本地水整包喂入；非 HLS 直连原址
         var headers = BuildLoadHeaders(newSource, feedUrl);
         // 对帧原子切换（拍板 A）：预热命中直接激活；未命中现场预装载——旧画面全程播到激活沿，零冻结。
-        // 先对后播（先对后播批 2026-12-09）：对准参数随入，寻位在激活沿之前挂账落预装实例
-        var (switched, _) = await TryAtomicSwitchAsync(target, feedUrl, headers, alignOffsetMs, alignBackMs).ConfigureAwait(false);
+        // 先对后播（先对后播批 2026-12-09）：对准参数随入，寻位在激活沿之前挂账落预装实例。
+        // 接棒 ±0.1 秒闸（老板 12-11 令「备源升主上屏也是 ±0.1 秒」）：跨源实测偏移新源落后
+        // 超 0.1 秒=对不齐不换屏（aborted），保持旧画面续播，不走降级不黑屏。
+        var (switched, _, aborted) = await TryAtomicSwitchAsync(target, feedUrl, headers, alignOffsetMs, alignBackMs).ConfigureAwait(false);
+        if (aborted)
+        {
+            SessionTrace.Emit("[会话] 换屏放弃：跨源偏移超 ±0.1 秒对不齐（不达标不换屏）");
+            _currentSource = from;   // 账回滚：旧源继续在播，换屏计数与换线账一并还原
+            _failoverCount--;
+            if (from is not null)
+            {
+                var oldIdx = _sources.FindIndex(s => s.SourceId == from.SourceId);
+                if (oldIdx >= 0) _sourceIndex = oldIdx;
+            }
+            return false;
+        }
         if (switched)
         {
             _lastLoadedUrl = feedUrl;
@@ -961,7 +982,7 @@ public sealed class PlaybackSession : IPlaybackSession
             // 日志瘦身令 2026-12-06：换屏对准属正常流程，不落账（对准失败仍落账）
             return (Math.Min(off, winDur - 1500), backMs);
         }
-        catch (Exception _ex) { SessionTrace.Emit($"[对帧] 对准准备失败按回退口径：{_ex.Message}"); return (0, backMs); }
+        catch (Exception _ex) { SessionTrace.Emit($"[对帧] 对准准备失败按回退口径：{_ex.Message}", detail: true); return (0, backMs); }
     }
 
     /// <summary>对帧寻位（对帧精度批）：窗口偏移优先（PDT 锚点，亚秒级）；无锚点回退水位回退。
@@ -979,27 +1000,29 @@ public sealed class PlaybackSession : IPlaybackSession
                 await seek.SeekBackAsync(fallbackBackMs, CancellationToken.None).ConfigureAwait(false);
             }
         }
-        catch (Exception _ex) { SessionTrace.Emit($"[对帧] 寻位失败不致命：{_ex.Message}"); }
+        catch (Exception _ex) { SessionTrace.Emit($"[对帧] 寻位失败不致命：{_ex.Message}", detail: true); }
     }
 
     /// <summary>对帧原子切换（拍板 A）：预热命中零等待激活；未命中现场预装载（第二实例离屏解码到
     /// 首帧）再激活。返回 false=内核不支持或预装载/激活失败，调用方走先停后建降级。
     /// 对帧对音（老板 2026-12-06 终版口径）：激活前指纹比对——同源硬比对双对上才激活；跨源感知
     /// 对齐算实测偏移随激活返回交寻位；指纹未就绪不空等、2 秒对不上落账，均走兜底
-    /// （直接激活+静音过渡已接住）。返回 (是否切换成功, 跨源实测偏移毫秒)。
+    /// （直接激活+静音过渡已接住）。返回 (是否切换成功, 跨源实测偏移毫秒, 是否放弃换屏)。
+    /// 接棒 ±0.1 秒闸（老板 12-11 令「备源升主上屏也是 ±0.1 秒」）：跨源实测偏移新源落后超
+    /// 0.1 秒=直播无法前进对准，aborted=true 交调用方放弃换屏（旧画面续播，不降级不黑屏）。
     /// 先对后播（先对后播批 2026-12-09，老板令「播几秒又突然退回去播」）：对准寻位前置到激活沿
     /// 之前——指纹比对后、激活前挂账（内核缺省目标=预装实例），激活出画即在对准位置；
     /// 旧口径激活后寻位=画面先露直播头再倒回重播，废。</summary>
-    private async Task<(bool Switched, long? CrossOffsetMs)> TryAtomicSwitchAsync(StandbyWater target, string feedUrl, IReadOnlyDictionary<string, string>? headers, long alignOffsetMs, long alignBackMs)
+    private async Task<(bool Switched, long? CrossOffsetMs, bool Aborted)> TryAtomicSwitchAsync(StandbyWater target, string feedUrl, IReadOnlyDictionary<string, string>? headers, long alignOffsetMs, long alignBackMs)
     {
-        if (_kernel is not IPreloadCapableKernel pre) return (false, null);
+        if (_kernel is not IPreloadCapableKernel pre) return (false, null, false);
         try
         {
             if (!ReferenceEquals(_preloadedRoute, target))
             {
                 // 未预热（或预热的是别的路）：现场预装载，旧画面继续播不被打断
                 var ok = await pre.PreloadAsync(feedUrl, headers, CancellationToken.None).ConfigureAwait(false);
-                if (!ok || _stopped) { await pre.DiscardPreloadedAsync().ConfigureAwait(false); return (false, null); }
+                if (!ok || _stopped) { await pre.DiscardPreloadedAsync().ConfigureAwait(false); return (false, null, false); }
             }
             // 对帧对音比对（终版口径①②③）：预热路径指纹已前置积累，即刻出结果；
             // 现场预装载指纹未就绪不空等直接兜底（静音过渡接住）
@@ -1010,7 +1033,11 @@ public sealed class PlaybackSession : IPlaybackSession
                     _preDecodeActive = true;
             }
             var crossOffsetMs = await CompareFingerprintsBeforeActivateAsync().ConfigureAwait(false);
-            if (_stopped) { await pre.DiscardPreloadedAsync().ConfigureAwait(false); return (false, null); }
+            if (_stopped) { await pre.DiscardPreloadedAsync().ConfigureAwait(false); return (false, null, false); }
+            // 接棒 ±0.1 秒闸（12-11 令）：跨源实测偏移新源落后超 0.1 秒=对不齐，放弃换屏
+            // （旧画面续播；负偏移直播无法前进，硬换=画面跳变，违背无感知口径）
+            if (crossOffsetMs is { } off && off < -SeamToleranceMs)
+                return (false, crossOffsetMs, true);
             // 先对后播（先对后播批 2026-12-09）：对准寻位挂账前置到激活沿之前——挂账由内核落预装
             // 实例（激活沿同步落位），出画即在对准位置。跨源指纹对上=按实测偏移回退（比 PDT 估算准）；
             // 否则沿 PDT 窗口/水位回退口径。负偏移（新源落后）直播无法前进，交 PDT 口径
@@ -1021,15 +1048,15 @@ public sealed class PlaybackSession : IPlaybackSession
             if (!await pre.ActivatePreloadedAsync(CancellationToken.None).ConfigureAwait(false))
             {
                 await pre.DiscardPreloadedAsync().ConfigureAwait(false);
-                return (false, null);
+                return (false, null, false);
             }
-            return (true, crossOffsetMs);
+            return (true, crossOffsetMs, false);
         }
         catch (Exception activateEx)
         {
             try { await pre.DiscardPreloadedAsync().ConfigureAwait(false); }
-            catch (Exception discardEx) { SessionTrace.Emit($"[会话] 预装弃装失败不阻断：{discardEx.Message}（激活异常：{activateEx.Message}）"); }
-            return (false, null);
+            catch (Exception discardEx) { SessionTrace.Emit($"[会话] 预装弃装失败不阻断：{discardEx.Message}（激活异常：{activateEx.Message}）", detail: true); }
+            return (false, null, false);
         }
     }
 
@@ -1050,7 +1077,7 @@ public sealed class PlaybackSession : IPlaybackSession
                     return null;   // 指纹未就绪：不等待直接兜底（静音过渡已接住）
                 if (fpk.IsPreloadFrameSuspicious)
                 {
-                    SessionTrace.Emit("[对帧] 预装首帧疑似黑帧/静帧，落账走兜底");
+                    SessionTrace.Emit("[对帧] 预装首帧疑似黑帧/静帧，落账走兜底", detail: true);
                     return null;
                 }
                 if (FingerprintMatcher.MatchSameSource(mainAudio, preAudio))
@@ -1059,13 +1086,13 @@ public sealed class PlaybackSession : IPlaybackSession
                     return offMs;   // 跨源对上：实测偏移交寻位
                 if (Environment.TickCount64 >= deadline)
                 {
-                    SessionTrace.Emit("[对帧] 指纹 2 秒未对上，落账走兜底");
+                    SessionTrace.Emit("[对帧] 指纹 2 秒未对上，落账走兜底", detail: true);
                     return null;
                 }
                 await Task.Delay(100).ConfigureAwait(false);   // 窗口滚动再试
             }
         }
-        catch (Exception _ex) { SessionTrace.Emit($"[对帧] 指纹比对异常走兜底：{_ex.Message}"); return null; }
+        catch (Exception _ex) { SessionTrace.Emit($"[对帧] 指纹比对异常走兜底：{_ex.Message}", detail: true); return null; }
     }
 
     /// <summary>热备预热（拍板 D）：弱灌预警带即把水最多的就绪热备预装载到首帧待命，真换屏时
@@ -1086,7 +1113,7 @@ public sealed class PlaybackSession : IPlaybackSession
             var ok = await pre.PreloadAsync(feed, headers, CancellationToken.None).ConfigureAwait(false);
             if (ok && !_stopped) { _preloadedRoute = target; _preDecodeActive = false; }   // 首帧沿内核已自动停手（按需解码）
         }
-        catch (Exception _ex) { SessionTrace.Emit($"[会话] 预热失败不致命走降级：{_ex.Message}"); }
+        catch (Exception _ex) { SessionTrace.Emit($"[会话] 预热失败不致命走降级：{_ex.Message}", detail: true); }
         finally { Interlocked.Exchange(ref _prewarmInFlight, 0); }
     }
 
@@ -1131,7 +1158,7 @@ public sealed class PlaybackSession : IPlaybackSession
                     if (!_sources.Any(x => x.SourceId == s.SourceId))
                         _sources.Add(s);
             }
-            catch (Exception _ex) { SessionTrace.Emit($"[会话] 复核失败按原队列走收口：{_ex.Message}"); }
+            catch (Exception _ex) { SessionTrace.Emit($"[会话] 复核失败按原队列走收口：{_ex.Message}", detail: true); }
         }
         if (_sourceIndex + 1 < _sources.Count)
         {
@@ -1236,7 +1263,7 @@ public sealed class PlaybackSession : IPlaybackSession
     private void RaiseLineAdvanced(SourceInfo? from, SourceInfo to, int attempt, string reason)
     {
         try { LineAdvanced?.Invoke(this, new FailoverNoticeEventArgs(from, to, attempt, reason)); }
-        catch (Exception _ex) { SessionTrace.Emit($"[会话] 通知失败不拖垮换线：{_ex.Message}"); }
+        catch (Exception _ex) { SessionTrace.Emit($"[会话] 通知失败不拖垮换线：{_ex.Message}", detail: true); }
     }
 
     /// <summary>后台恢复（Shim ResumeAfterBackground 口径归位，对账清单#7）：后台超阈重接直播边缘，短后台直接续播。</summary>
@@ -1249,7 +1276,7 @@ public sealed class PlaybackSession : IPlaybackSession
             return;
         }
         try { await _kernel.PlayAsync(ct).ConfigureAwait(false); }
-        catch (Exception _ex) { SessionTrace.Emit($"[会话] 短后台续播失败交自救泵：{_ex.Message}"); }
+        catch (Exception _ex) { SessionTrace.Emit($"[会话] 短后台续播失败交自救泵：{_ex.Message}", detail: true); }
     }
 
     /// <summary>弱灌检测（Shim CheckProactiveFailover 口径）：库存低于主动线且读数可靠→报弱灌。
@@ -1294,7 +1321,7 @@ public sealed class PlaybackSession : IPlaybackSession
                 if (target is not null) _ = PrewarmStandbyAsync(target);
             }
         }
-        catch (Exception _ex) { SessionTrace.Emit($"[会话] 读数失败不报弱灌：{_ex.Message}"); }
+        catch (Exception _ex) { SessionTrace.Emit($"[会话] 读数失败不报弱灌：{_ex.Message}", detail: true); }
     }
 
     /// <summary>备路按需解码泵（卡屏审查高危批，老板 2026-12-06 令④）：预热实例备到首帧就停手，
@@ -1322,7 +1349,7 @@ public sealed class PlaybackSession : IPlaybackSession
                 _preDecodeActive = false;
             }
         }
-        catch (Exception _ex) { SessionTrace.Emit($"[会话] 按需解码泵异常不致命：{_ex.Message}"); }
+        catch (Exception _ex) { SessionTrace.Emit($"[会话] 按需解码泵异常不致命：{_ex.Message}", detail: true); }
     }
 
     /// <summary>码率爬升泵（双网抢水令 3「上屏后逐步爬升」）：水位健康（≥预警线）且距上次爬升
@@ -1383,7 +1410,7 @@ public sealed class PlaybackSession : IPlaybackSession
         Interlocked.Exchange(ref _loadFrameAtMs, 0);   // 收口出装载期：帧账观察窗随清
         _gate?.SetPlaybackActive(false);   // 收口即停播：资源闸回无播放口径
         try { await _kernel.StopAsync(CancellationToken.None).ConfigureAwait(false); }
-        catch (Exception _ex) { SessionTrace.Emit($"[会话] 停止失败不阻断收口：{_ex.Message}"); }
+        catch (Exception _ex) { SessionTrace.Emit($"[会话] 停止失败不阻断收口：{_ex.Message}", detail: true); }
     }
 
     private void OnFirstFrame(object? sender, FirstFrameEventArgs e)
@@ -1424,14 +1451,14 @@ public sealed class PlaybackSession : IPlaybackSession
         // 不触发换屏/换线/换源自救（源没死有水，撞源=白撞风控）；交壳层零帧守卫按水位分诊兜底。
         if (e.IsInternalRender)
         {
-            SessionTrace.Emit($"[会话] 内部渲染类错误不进断联链：{e.Message}");
+            SessionTrace.Emit($"[会话] 内部渲染类错误不进断联链：{e.Message}", detail: true);
             return;
         }
         // 弱网沿（解法4，老板 2026-12-06 令）：弱网期内核报错只留错误码/消息记账——不进冷却账、
         // 不进致命连击账、不触发换线；弱网下换源=白撞风控，等网络恢复由水位分诊自然续上
         if (_gate?.IsWeakNetwork == true)
         {
-            SessionTrace.Emit($"[会话] 弱网期内核错误只记账不动作：{e.Message}");
+            SessionTrace.Emit($"[会话] 弱网期内核错误只记账不动作：{e.Message}", detail: true);
             return;
         }
         // 坏票轮换（vc165 口径归位，对账清单#1）：清单 4xx（票失效/防盗链拒绝）或直播流提前结束，
@@ -1460,7 +1487,7 @@ public sealed class PlaybackSession : IPlaybackSession
                 _ = Task.Run(async () =>
                 {
                     try { await FailAllSourcesAsync("fatal_error_cap").ConfigureAwait(false); }
-                    catch (Exception _ex) { SessionTrace.Emit($"[会话] 收口已走 Error 态事件，端壳按状态提示：{_ex.Message}"); }
+                    catch (Exception _ex) { SessionTrace.Emit($"[会话] 收口已走 Error 态事件，端壳按状态提示：{_ex.Message}", detail: true); }
                 });
                 return;
             }
@@ -1473,7 +1500,7 @@ public sealed class PlaybackSession : IPlaybackSession
                     if (!await SwitchToStandbyAsync(e.Message, CancellationToken.None).ConfigureAwait(false))
                         await ForceFailoverAsync(e.Message, CancellationToken.None).ConfigureAwait(false);
                 }
-                catch (Exception _ex) { SessionTrace.Emit($"[会话] 收口已走 Error 态事件，端壳按状态提示：{_ex.Message}"); }
+                catch (Exception _ex) { SessionTrace.Emit($"[会话] 收口已走 Error 态事件，端壳按状态提示：{_ex.Message}", detail: true); }
             });
             return;
         }
@@ -1487,7 +1514,7 @@ public sealed class PlaybackSession : IPlaybackSession
         {
             if (Interlocked.CompareExchange(ref _failoverInFlight, 1, 0) != 0) return;
             try { await AdvanceToNextSourceAsync("startup_error", CancellationToken.None).ConfigureAwait(false); }
-            catch (Exception _ex) { SessionTrace.Emit($"[会话] 收口已走 Error 态事件，端壳按状态提示：{_ex.Message}"); }
+            catch (Exception _ex) { SessionTrace.Emit($"[会话] 收口已走 Error 态事件，端壳按状态提示：{_ex.Message}", detail: true); }
             finally { Interlocked.Exchange(ref _failoverInFlight, 0); }
         });
     }
@@ -1556,7 +1583,7 @@ public sealed class PlaybackSession : IPlaybackSession
         if (_state is PlaybackState.Playing or PlaybackState.Recovering && watched > 0)
         {
             try { await _watchStats.RecordAsync(ChannelId, watched, CancellationToken.None).ConfigureAwait(false); }
-            catch (Exception _ex) { SessionTrace.Emit($"[会话] 习惯统计失败不拖垮播放：{_ex.Message}"); }
+            catch (Exception _ex) { SessionTrace.Emit($"[会话] 习惯统计失败不拖垮播放：{_ex.Message}", detail: true); }
         }
         _gate?.SetPlaybackActive(false);   // 停播清水位：资源闸回无播放口径
         _onScreenSource = null;            // 整改红3：停机清真实上屏账（等新首帧再标，不虚标）
@@ -1571,7 +1598,7 @@ public sealed class PlaybackSession : IPlaybackSession
             var stopMs = _clock.GetTimestampMs() - swStop;
             if (stopMs > 1000) SessionTrace.Emit($"[会话] 内核停止耗时 {stopMs}ms（>1s 慢账）");
         }
-        catch (Exception _ex) { SessionTrace.Emit($"[会话] 停止失败不阻断换台：{_ex.Message}"); }
+        catch (Exception _ex) { SessionTrace.Emit($"[会话] 停止失败不阻断换台：{_ex.Message}", detail: true); }
         // 切台/停机弃装三路（方案档五.5）：幂等弃装全部攒水路与本地水服务，防快速连切实例累积。
         // 双网抢水令 4「换台清场：连接路/票路照收，备好的水不收」——只弃连接与票路，共享池
         // 不 Clear：留池按 90 秒存活窗自然过期，切回白得（令 8「切回立即从池接着播不重攒」）。
@@ -1590,7 +1617,7 @@ public sealed class PlaybackSession : IPlaybackSession
         pool.PoolExhausted -= OnPoolExhausted;
         pool.RouteDied -= OnPoolRouteDied;
         try { await pool.DisposeAsync().ConfigureAwait(false); }
-        catch (Exception _ex) { SessionTrace.Emit($"[会话] 弃装失败不阻断停机：{_ex.Message}"); }
+        catch (Exception _ex) { SessionTrace.Emit($"[会话] 弃装失败不阻断停机：{_ex.Message}", detail: true); }
     }
 
     public async ValueTask DisposeAsync()

@@ -219,6 +219,7 @@ internal sealed class FakeGate : IResourceGate, ProbeScheduler.IProbeNetworkRepo
     public bool PlaybackActive;
     public long WaterMs;
     public bool IsWeakNetwork => !Allow;
+    public bool IsPlaybackActive => PlaybackActive;
     public bool TryAcquire(string purpose, out IDisposable lease) { lease = new L(); return Allow; }
     private sealed class L : IDisposable { public void Dispose() { } }
     public void Report(bool success, int latencyMs) { }
