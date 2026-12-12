@@ -892,6 +892,41 @@ public class TripleStandbySessionTests
         Assert.Equal([0, 1], session.Pool.Routes.Select(r => r.NetworkIndex).OrderBy(i => i));
     }
 
+    /// <summary>取票闸假账：ResolveAsync 返回预置真实流地址（顺序装载取票闸回归用）。</summary>
+    private sealed class FakeTicketGate(string resolvedUrl) : ITicketGate
+    {
+        public string FallbackUserAgent => "test-ua";
+        public Task<string?> ResolveAsync(SourceInfo source, long channelId, CancellationToken ct)
+            => Task.FromResult<string?>(resolvedUrl);
+        public Task<string?> ReissueAsync(string failingUrl, CancellationToken ct)
+            => Task.FromResult<string?>(null);
+    }
+
+    [Fact]
+    public async Task 双网钩子_全非水路候选_不建池走顺序装载取票闸()
+    {
+        // Run#138/#139 实锤根因：候选全非水路（无 HLS 源）时建池必空转——非 HLS 票种源
+        // 「不 MarkReady 不 MarkDead 留池不参竞」，路由永不就绪永不死、零日志，竞速超时
+        // 静默重建 3 次封顶后界面永挂「正在连接」（CCTV5体育单 web 源 4 轮 8 秒周期实锤；
+        // CCTV1 因库中有 hls 直连备路故能出画）。全非水路候选不建池，走顺序装载取票闸。
+        var kernel = new TaoLive.Playback.FakeKernel();
+        var web = new SourceInfo(1, "https://bkliveinfo.ysp.cctv.cn/?cnlid=2024078401", SourceType.Other,
+            null, SourceStatus.Ok, 50, 0, TicketKind: "ysp_ckey");
+        var sources = new FakeSourceService { Rows = [web] };
+        var fetcher = new ScriptedFetcher();
+        var hooks = new FakeHooks();
+        var session = new L3PlaybackSession(5, kernel, sources, new FakeWatchStats(), TimeProvider.System,
+            tickets: new FakeTicketGate("https://stream.example/live.m3u8"),
+            fetcherFactory: _ => fetcher.Delegate, standbyOptions: FastOptions(), networkHooks: hooks.ToHooks());
+        await session.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => kernel.LoadCount >= 1 && session.State == PlaybackState.Playing);
+
+        Assert.Null(session.Pool);                                      // 不建池：票种源走顺序装载
+        Assert.Equal("https://stream.example/live.m3u8", kernel.LastLoadedUrl);   // 取票后真实流直喂内核（非本地水服务）
+        Assert.Equal(PlaybackState.Playing, session.State);
+        Assert.NotNull(session.CurrentSource);
+    }
+
     [Fact]
     public async Task 第二网闸沿_收闸弃装net1路_放行补装()
     {
