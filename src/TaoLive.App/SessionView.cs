@@ -87,7 +87,12 @@ public sealed class MainPlaybackManager
         {
             try { await l3.StartOrSwitchAsync(id.Value, CancellationToken.None, pinUrl).ConfigureAwait(false); }
             catch (TaoLiveException) { /* 收口已走 Error 态事件，端壳按状态提示 */ }
-            catch (Exception) { /* 网络/内核异常交状态机与守卫泵 */ }
+            catch (Exception ex)
+            {
+                // 进台异常不再无声吞（Run#137 排障实锤：异常无声吞=僵尸 Loading 会话+亮牌永挂零日志），
+                // 落会话日志交诊断账，端壳状态循环按失败终态收口
+                TaoLive.Session.SessionTrace.Emit($"[换台] 进台异常交状态机：{ex.Message}");
+            }
         });
     }
 
@@ -142,9 +147,13 @@ public sealed class MainPlaybackManager
     {
         var l3 = _l3();
         if (l3 is null) return;
+        // 定点停机（Run#137 实锤修）：退场点名「此刻在播的会话」，不交 StopAsync 停 _current——
+        // 迟到的退场停机与重进台换台竞速并发时，_current 已是换台新会话，原口径把它当旧台误杀
+        //（状态循环随停、竞速池随弃，界面永挂「正在连接」且全程零日志）。
+        var dying = l3.Current;
         _ = Task.Run(async () =>
         {
-            try { await l3.StopAsync(CancellationToken.None).ConfigureAwait(false); }
+            try { await l3.StopSessionAsync(dying, CancellationToken.None).ConfigureAwait(false); }
             catch { /* 停止失败随进程收口 */ }
         });
     }

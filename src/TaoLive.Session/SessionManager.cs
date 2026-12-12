@@ -194,6 +194,40 @@ public sealed class SessionManager : ISessionManager, IDisposable
         }
     }
 
+    /// <summary>
+    /// 定点停机（退场口径，Run#137 实锤修）：只停调用时刻在播的那个会话，绝不碰「闸放行时的 _current」。
+    /// 原 StopAsync 停的是闸放行时刻的 _current——退场停机（播放页 OnDestroy→Shutdown）经 Task.Run 迟到，
+    /// 与重进台换台竞速并发时序下，换台刚建的新会话已就位 _current，迟到的停机把它当旧台误杀：
+    /// 状态循环随停、竞速池随弃、内核随停，界面永挂「正在连接」且全程零日志（云测 132/133/135/137 四轮同签名实锤）。
+    /// 入参指名的会话若已被换台停掉，StopInternalAsync 幂等直接返回，不重停不误伤。
+    /// </summary>
+    public async Task StopSessionAsync(IPlaybackSession? session, CancellationToken ct)
+    {
+        if (session is null || _disposed) return;
+        await _switchGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (session is PlaybackSession p)
+            {
+                await p.StopInternalAsync().ConfigureAwait(false);
+                p.Dispose();
+            }
+            else
+            {
+                await session.DisposeAsync().ConfigureAwait(false);
+            }
+            if (ReferenceEquals(_current, session))
+            {
+                _current = null;
+                _currentChannelId = -1;
+            }
+        }
+        finally
+        {
+            _switchGate.Release();
+        }
+    }
+
     public void Dispose()
     {
         if (_disposed) return;

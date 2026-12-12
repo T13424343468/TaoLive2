@@ -68,6 +68,9 @@ public sealed class PlaybackSession : IPlaybackSession
     /// <summary>状态循环判据旋钮：出画后无帧自愈线（毫秒，出厂 4 秒）。装载期帧账零增长判假活的
     /// 观察窗同吃此线（老板 12-11 令「首帧定胜负」：同一「无帧」判据一个旋钮，不另立数值）。</summary>
     private long DrawnNoFrameHeal => _standbyOptions?.DrawnNoFrameHealMs ?? DrawnNoFrameHealOverride ?? 4_000;
+    /// <summary>起播装载看护线（毫秒，判定零）：会话在装、源未定、池未起超过此线=起播链挂死，
+    /// 收口报错交失败终态（Run#137 实锤修）。给足 DB 重试与建池余量，正常起播秒级远快于此线。</summary>
+    private const long StartLoadWatchdogMs = 20_000;
 
     private readonly IPlayerKernel _kernel;
     private readonly ISourceService _sourceReader;
@@ -439,6 +442,18 @@ public sealed class PlaybackSession : IPlaybackSession
         if (_stopped) return;
         var nowMs = _clock.GetTimestampMs();
         var state = _state;
+
+        // 判定零：起播装载看护（状态＋循环判定，Run#137 实锤修）——会话在装、源未定、池未起，
+        // 超过看护线=起播链挂死（装载清单异常/起播中途夭折），收口报错交端壳失败终态，
+        // 绝不永挂「正在连接」。装载期看护线给足 DB 重试与建池余量，正常起播远快于此线。
+        if (!_everDrawn && state == PlaybackState.Loading && _currentSource is null && _pool is null
+            && nowMs - Interlocked.Read(ref _loadStartedAtMs) >= StartLoadWatchdogMs)
+        {
+            Interlocked.Exchange(ref _loadStartedAtMs, 0);   // 收口出装载期：防重复判定
+            SessionTrace.Emit($"[状态循环] 起播装载 {StartLoadWatchdogMs / 1000} 秒源未定池未起，判起播链挂死收口");
+            await FailAllSourcesAsync("start_load_watchdog").ConfigureAwait(false);
+            return;
+        }
 
         // 判定一：竞速超时重建（收编 OnRaceTimedOut 沿动作）——沿只记时刻，循环执行重建
         if (Interlocked.Exchange(ref _raceTimeoutAtMs, 0) != 0)
