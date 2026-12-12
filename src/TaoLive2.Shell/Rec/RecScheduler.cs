@@ -270,12 +270,7 @@ public sealed class RecScheduler
         return TaoLive.App.MainPlaybackManager.ChannelIdMap.ResolveId(channelName);
     }
 
-    private static IReadOnlyDictionary<string, string>? ParseHeaders(string? json)
-    {
-        if (string.IsNullOrWhiteSpace(json)) return null;
-        try { return System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(json); }
-        catch { return null; }
-    }
+    private static IReadOnlyDictionary<string, string>? ParseHeaders(string? json) => HlsRecorder.ParseSourceHeaders(json);
 
     private static void Trace(string msg) => SessionTrace.Emit(msg);
 }

@@ -66,7 +66,19 @@ public sealed class HlsRecorder
         if (RecTestParams.BitrateBps is long tb)
             _trace($"[录制] 测试码率参数生效：{tb / 1_000_000.0:F1}Mbps（云测钩子，交付包无此文件=满档）");
         // 先连后录（PRD 4.2）：宁可早连多录——调用方在 st−提前量即进本流程
-        var mediaUrl = await PinVariantAsync(playlistUrl, ct, RecTestParams.BitrateBps, _trace).ConfigureAwait(false);
+        // 连流期失败（403/404/超时等）=源级失败交调度器换源（断流不限制次数：全源试尽 10 秒回头再试）——
+        // 2026-12-12 真机实锤：连流 403 Forbidden 原口径直接一枪毙任务停录，违背「不管是播放还是录制」令
+        string mediaUrl;
+        try
+        {
+            mediaUrl = await PinVariantAsync(playlistUrl, ct, RecTestParams.BitrateBps, _trace, _headers).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (SourceUnavailableException) { throw; }
+        catch (Exception ex)
+        {
+            throw new SourceUnavailableException($"起录连流失败：{ex.Message}");
+        }
         var segs = new List<Seg>();
         long bytesTotal = 0;
         var nextSeq = -1L;
@@ -95,7 +107,7 @@ public sealed class HlsRecorder
                 {
                     var file = $"{sessionTag}_{seg.Seq:D6}.ts";
                     using var stream = _storage.CreateWrite(_albumHandle, file);
-                    var bytes = await FetchBytesAsync(seg.Url, stream, rct).ConfigureAwait(false);
+                    var bytes = await FetchBytesAsync(seg.Url, stream, rct, _headers).ConfigureAwait(false);
                     bytesTotal += bytes;
                     segs.Add(new Seg(seg.Seq, file, seg.DurSec, seg.Pdt, DateTime.Now));
                     nextSeq = seg.Seq + 1;
@@ -123,7 +135,7 @@ public sealed class HlsRecorder
             List<MediaSeg> playlist;
             try
             {
-                var body = await FetchTextAsync(mediaUrl, ct).ConfigureAwait(false);
+                var body = await FetchTextAsync(mediaUrl, ct, _headers).ConfigureAwait(false);
                 playlist = ParseMediaPlaylist(body, mediaUrl);
             }
             catch (Exception ex)
@@ -143,7 +155,7 @@ public sealed class HlsRecorder
                 try
                 {
                     using var stream = _storage.CreateWrite(_albumHandle, file);
-                    var bytes = await FetchBytesAsync(seg.Url, stream, ct).ConfigureAwait(false);
+                    var bytes = await FetchBytesAsync(seg.Url, stream, ct, _headers).ConfigureAwait(false);
                     bytesTotal += bytes;
                     segs.Add(new Seg(seg.Seq, file, seg.DurSec, seg.Pdt, DateTime.Now));
                     nextSeq = seg.Seq + 1;
@@ -226,9 +238,10 @@ public sealed class HlsRecorder
     /// 有测试码率（老板令 2026-12-11 云测带宽受限）钉「不超测试码率的最大档」，全超则钉最低档（受限带宽下低档最稳）；
     /// 单清单原样返回。
     /// </summary>
-    internal static async Task<string> PinVariantAsync(string url, CancellationToken ct, long? maxBitrate = null, Action<string>? trace = null)
+    internal static async Task<string> PinVariantAsync(string url, CancellationToken ct, long? maxBitrate = null, Action<string>? trace = null,
+        IReadOnlyDictionary<string, string>? headers = null)
     {
-        var body = await FetchTextAsync(url, ct).ConfigureAwait(false);
+        var body = await FetchTextAsync(url, ct, headers).ConfigureAwait(false);
         if (!body.Contains("#EXT-X-STREAM-INF", StringComparison.Ordinal)) return url;   // 直接是媒体清单
         var variants = new List<(string Url, long Bandwidth)>();
         var lines = body.Split('\n');
@@ -347,18 +360,28 @@ public sealed class HlsRecorder
 
     // ---------- HTTP ----------
 
-    private static async Task<string> FetchTextAsync(string url, CancellationToken ct)
+    /// <summary>源头请求头解析（JSON→字典，竞速起录与调度器共用；坏 JSON 原样放弃不挡录制）。</summary>
+    internal static IReadOnlyDictionary<string, string>? ParseSourceHeaders(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try { return System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(json); }
+        catch { return null; }
+    }
+
+    private static async Task<string> FetchTextAsync(string url, CancellationToken ct, IReadOnlyDictionary<string, string>? headers = null)
     {
         using var req = new HttpRequestMessage(HttpMethod.Get, url);
-        ApplyFallbackUa(req);   // 静态化（竞速起录选档共用）：实例头账在录制主循环，选档只补兜底 UA
+        PrepareRequest(req, headers);
         using var resp = await Http.SendAsync(req, ct).ConfigureAwait(false);
         resp.EnsureSuccessStatusCode();
         return await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
     }
 
-    private static async Task<long> FetchBytesAsync(string url, Stream output, CancellationToken ct)
+    private static async Task<long> FetchBytesAsync(string url, Stream output, CancellationToken ct,
+        IReadOnlyDictionary<string, string>? headers = null)
     {
         using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        PrepareRequest(req, headers);
         using var resp = await Http.SendAsync(req, ct).ConfigureAwait(false);
         resp.EnsureSuccessStatusCode();
         await using var src = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
@@ -376,9 +399,34 @@ public sealed class HlsRecorder
 
     private void ApplyHeaders(HttpRequestMessage req)
     {
-        if (_headers is not null)
-            foreach (var kv in _headers)
-                req.Headers.TryAddWithoutValidation(kv.Key, kv.Value);
+        PrepareRequest(req, _headers);
+    }
+
+    /// <summary>对外请求装配（对齐播放侧 CdnRotateResolver 口径，2026-12-12 真机实锤录制侧 403 Forbidden）：
+    /// 池内主机每请求轮取 CDN 域名＋现挑随机 UA（相邻请求必不同，403 从根上避开）；Referer 随源头原样带上；
+    /// 池外主机原样放行（源头 UA/兜底 UA 口径不变）。装配异常不致命：退回原请求。</summary>
+    private static void PrepareRequest(HttpRequestMessage req, IReadOnlyDictionary<string, string>? headers)
+    {
+        try
+        {
+            var url = req.RequestUri?.ToString();
+            if (!string.IsNullOrEmpty(url))
+            {
+                var rewritten = global::TaoLive.Catalog.CdnHostPool.Rewrite(url);
+                if (rewritten != url)
+                {
+                    req.RequestUri = new Uri(rewritten);
+                    req.Headers.TryAddWithoutValidation("User-Agent", global::TaoLive.Catalog.CdnHostPool.RandomUa());
+                }
+            }
+            if (headers is not null)
+                foreach (var kv in headers)
+                {
+                    if (req.Headers.Contains(kv.Key)) continue;   // 池内已带随机 UA 不被源头覆盖
+                    req.Headers.TryAddWithoutValidation(kv.Key, kv.Value);
+                }
+        }
+        catch { /* 装配失败原样放行：录制永不被挡在本地 */ }
         ApplyFallbackUa(req);
     }
 

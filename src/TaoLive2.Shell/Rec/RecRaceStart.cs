@@ -69,7 +69,8 @@ public static class RecRaceStart
     {
         var url = await tickets.ResolveAsync(src, channelId, ct).ConfigureAwait(false);
         if (string.IsNullOrEmpty(url)) { trace($"[竞速] {label} 取票空，出局"); return null; }
-        var media = await HlsRecorder.PinVariantAsync(url, ct, RecTestParams.BitrateBps, trace).ConfigureAwait(false);
+        var media = await HlsRecorder.PinVariantAsync(url, ct, RecTestParams.BitrateBps, trace,
+            HlsRecorder.ParseSourceHeaders(src.Headers)).ConfigureAwait(false);
         trace($"[竞速] {label} 就绪，宣布冠军（留片单源锁 {label}）");
         return new Winner(src, media);
     }
@@ -80,7 +81,8 @@ public static class RecRaceStart
         var resolver = SecondTicketResolver!;
         var url = await resolver(src, 0, ct).ConfigureAwait(false);
         if (string.IsNullOrEmpty(url)) { trace($"[竞速] {label} 第二网取票空，出局"); return null; }
-        var media = await HlsRecorder.PinVariantAsync(url, ct, RecTestParams.BitrateBps, trace).ConfigureAwait(false);
+        var media = await HlsRecorder.PinVariantAsync(url, ct, RecTestParams.BitrateBps, trace,
+            HlsRecorder.ParseSourceHeaders(src.Headers)).ConfigureAwait(false);
         trace($"[竞速] {label} 第二网就绪，宣布冠军（留片单源锁 {label}）");
         return new Winner(src, media);
     }
