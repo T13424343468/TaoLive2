@@ -66,7 +66,10 @@ public sealed class SessionManager : ISessionManager, IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
+        var swGate = _clock.GetTimestampMs();   // Run#138 排障：闸等待慢账（退场停机持闸堵换台）
         await _switchGate.WaitAsync(ct).ConfigureAwait(false);
+        var gateMs = _clock.GetTimestampMs() - swGate;
+        if (gateMs > 1000) SessionTrace.Emit($"[换台] 台 {channelId} 等串行闸 {gateMs}ms（>1s 慢账）");
         try
         {
             // 幂等：同一频道且已在播，直接返回当前会话（闸内复核，防并发换台窗口期错判）
@@ -204,6 +207,7 @@ public sealed class SessionManager : ISessionManager, IDisposable
     public async Task StopSessionAsync(IPlaybackSession? session, CancellationToken ct)
     {
         if (session is null || _disposed) return;
+        var swStop = _clock.GetTimestampMs();   // Run#138 排障：退场停机慢账（持闸期间堵换台）
         await _switchGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
@@ -225,6 +229,8 @@ public sealed class SessionManager : ISessionManager, IDisposable
         finally
         {
             _switchGate.Release();
+            var stopMs = _clock.GetTimestampMs() - swStop;
+            if (stopMs > 1000) SessionTrace.Emit($"[停机] 定点停机耗时 {stopMs}ms（>1s 慢账）");
         }
     }
 

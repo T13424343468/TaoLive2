@@ -600,7 +600,10 @@ public sealed class PlaybackSession : IPlaybackSession
     private async Task LoadSourceListAsync(CancellationToken ct)
     {
         _sources.Clear();
+        var sw = _clock.GetTimestampMs();   // Run#138 排障：源单读取 20 秒+无返回无异常（看护实锤池未起源未定），落沿账定位卡点
+        SessionTrace.Emit($"[源单] 台 {ChannelId} 起读");
         var list = await _sourceReader.GetSourcesAsync(ChannelId, ct).ConfigureAwait(false);
+        SessionTrace.Emit($"[源单] 台 {ChannelId} 读毕 {list.Count} 路，耗时 {_clock.GetTimestampMs() - sw}ms");
         // 按优先级+质量分排序：主源在前，质量分高在前（播放自有口径，老板 12-11 令「播放和录制各走各的」）
         foreach (var s in list.OrderByDescending(s => s.QualityScore).ThenBy(s => s.Priority))
             _sources.Add(s);
@@ -1551,7 +1554,13 @@ public sealed class PlaybackSession : IPlaybackSession
         _preloadedRoute = null;            // 停机清预热账（内核 Stop 已释放预装载实例）
         _preDecodeActive = false;   // 按需解码账随清（预热路已弃）
         _chasing = false;
-        try { await _kernel.StopAsync(CancellationToken.None).ConfigureAwait(false); }
+        try
+        {
+            var swStop = _clock.GetTimestampMs();   // Run#138 排障：停机慢账（退场停机持闸期间换台被堵，慢则落账）
+            await _kernel.StopAsync(CancellationToken.None).ConfigureAwait(false);
+            var stopMs = _clock.GetTimestampMs() - swStop;
+            if (stopMs > 1000) SessionTrace.Emit($"[会话] 内核停止耗时 {stopMs}ms（>1s 慢账）");
+        }
         catch (Exception _ex) { SessionTrace.Emit($"[会话] 停止失败不阻断换台：{_ex.Message}"); }
         // 切台/停机弃装三路（方案档五.5）：幂等弃装全部攒水路与本地水服务，防快速连切实例累积。
         // 双网抢水令 4「换台清场：连接路/票路照收，备好的水不收」——只弃连接与票路，共享池
